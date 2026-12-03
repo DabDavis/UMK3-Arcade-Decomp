@@ -2,7 +2,8 @@
 //!
 //! Memory map from MAME's midwunit.cpp (bit addresses):
 //!   00000000-003FFFFF  VRAM (MAME's two-entries-per-word layout; reads are
-//!                      hardware until the blitter is emulated)
+//!                      hardware unless the graphics ROM is loaded, since
+//!                      the blitter needs it to draw)
 //!   01000000-013FFFFF  main RAM
 //!   01400000-0145FFFF  CMOS (write-enabled one write at a time)
 //!   01480000-014FFFFF  CMOS write enable
@@ -10,8 +11,8 @@
 //!   01680000-0168001F  sound board (DCS)   (hardware)
 //!   01800000-0187FFFF  I/O: inputs/DIPs emulated; word 4 (PIC/DCS status) is hardware
 //!   01880000-018FFFFF  palette RAM
-//!   01A00000-01A000FF  DMA blitter (+mirror 01A80000): registers kept; status
-//!                      reads and blits are hardware
+//!   01A00000-01A000FF  DMA blitter (+mirror 01A80000), see blitter.rs; busy
+//!                      bit and INT1 timed in CPU cycles (`now`)
 //!   01B00000-01B0001F  video control register
 //!   02000000-06FFFFFF  graphics ROM reads (when an image is loaded)
 //!   FF800000-FFFFFFFF  program ROM
@@ -20,6 +21,7 @@
 //! writes are dropped. Every access to them sets `touched_hw`, so a lockstep
 //! comparison can take the result from MAME instead.
 
+use crate::blitter;
 use tms34010::Bus;
 
 pub struct Wolf {
@@ -47,6 +49,21 @@ pub struct Wolf {
     pub touched_hw: bool,
     /// Address of the last such access.
     pub last_hw: u32,
+    /// CPU cycle count at the start of the current instruction (set by the
+    /// driver before each step).
+    pub now: u64,
+    /// Cycle at which the running blit finishes.
+    dma_done_at: Option<u64>,
+    /// DMA interrupt line (CPU INT1).
+    pub irq: bool,
+    /// Blits started (statistics).
+    pub blits: u64,
+}
+
+/// MAME's TMS34010 runs at 50 MHz / 8: 160 ns a cycle. A blit takes 41 ns
+/// a pixel.
+fn blit_cycles(pixels: u32) -> u64 {
+    pixels as u64 * 41 / 160
 }
 
 /// DIP switches as MAME's mk3 input defaults set them: test switch off,
@@ -77,12 +94,33 @@ impl Wolf {
             iodata: [0; 8],
             touched_hw: false,
             last_hw: 0,
+            now: 0,
+            dma_done_at: None,
+            irq: false,
+            blits: 0,
         }
     }
 
-    const DMA_COMMAND: usize = 1;
-    const DMA_PALETTE: usize = 8;
-    const DMA_CONFIG: usize = 15;
+    const DMA_COMMAND: usize = blitter::COMMAND;
+    const DMA_PALETTE: usize = blitter::PALETTE;
+    const DMA_CONFIG: usize = blitter::CONFIG;
+
+    /// VRAM contents are only right if the blitter can draw.
+    fn vram_exact(&self) -> bool {
+        !self.gfx.is_empty()
+    }
+
+    /// Advance to `self.now`: finish a blit whose time is up (MAME's
+    /// dma_done timer: busy bit off, IRQ line on). Call before each step.
+    pub fn update(&mut self) {
+        if let Some(t) = self.dma_done_at {
+            if self.now >= t {
+                self.dma_done_at = None;
+                self.dma[Self::DMA_COMMAND] &= !0x8000;
+                self.irq = true;
+            }
+        }
+    }
 
     fn vram_read(&self, a: u32) -> u16 {
         let o = idx(a, 0) * 2;
@@ -114,10 +152,19 @@ impl Wolf {
         let bank = (self.dma[Self::DMA_CONFIG] >> 5) as usize & 1;
         let reg = MAP[bank][idx(a, 0x01a0_0000) & 15];
         self.dma[reg] = d;
-        if reg == Self::DMA_COMMAND && d & 0x8000 != 0 {
-            // A blit: drawing and its completion IRQ are not emulated yet.
+        if reg != Self::DMA_COMMAND {
+            return;
+        }
+        self.irq = false;
+        if d & 0x8000 == 0 {
+            return;
+        }
+        if !self.vram_exact() {
             self.hw(a);
         }
+        let pixels = blitter::execute(&self.dma, &self.gfx, &mut self.vram);
+        self.blits += 1;
+        self.dma_done_at = Some(self.now + blit_cycles(pixels));
     }
 
     fn hw(&mut self, addr: u32) {
@@ -130,8 +177,9 @@ impl Bus for Wolf {
     fn read_word(&mut self, a: u32) -> u16 {
         match a {
             0x0000_0000..=0x003f_ffff => {
-                // The blitter draws here and is not emulated yet.
-                self.hw(a);
+                if !self.vram_exact() {
+                    self.hw(a);
+                }
                 self.vram_read(a)
             }
             0x0100_0000..=0x013f_ffff => self.ram[idx(a, 0x0100_0000)],
@@ -140,10 +188,6 @@ impl Bus for Wolf {
             0x01a0_0000..=0x01a0_00ff | 0x01a8_0000..=0x01a8_00ff => {
                 // Register 0 reads as 1 (MAME: "rmpgwt reads 0 expecting status").
                 let reg = (idx(a & !0x0008_0000, 0x01a0_0000) & 15).max(1);
-                if reg == Self::DMA_COMMAND {
-                    // Busy bit clears when the blit finishes: timing not emulated.
-                    self.hw(a);
-                }
                 self.dma[reg]
             }
             0x01b0_0000..=0x01b0_001f => self.control,
@@ -208,7 +252,9 @@ impl Bus for Wolf {
         let o = (addr >> 3) as usize;
         let n = 1024.min(self.vram.len() - o);
         sr[..n].copy_from_slice(&self.vram[o..o + n]);
-        self.hw(addr); // VRAM content depends on the blitter.
+        if !self.vram_exact() {
+            self.hw(addr);
+        }
         true
     }
 

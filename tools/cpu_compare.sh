@@ -3,7 +3,7 @@
 #
 #   tools/cpu_compare.sh [MAX_INSTRUCTIONS] [-- extra umk3 compare args]
 #
-# MAME (headless, no inputs) traces the main CPU with the full
+# MAME (headless; host keyboard/joystick ignored, so no inputs) traces the main CPU with the full
 # register state before every instruction into a FIFO; `umk3 compare` reads it.
 # Both sides boot from the same valid CMOS image, build/mame/cmos.bin: MAME's
 # factory settings, saved once from a MAME boot. (An empty CMOS stops the game
@@ -34,6 +34,7 @@ dbg:command('trace $fifo,maincpu,noloop,{tracelog "R$fields|",pc,st,a0,a1,a2,a3,
 dbg:command("go")
 LUA
 mame umk3 -rompath "$ROMPATH" -cfg_directory "$WORK/cfg" -nvram_directory "$WORK/nvram" -nonvram_save \
+    -keyboardprovider none -mouseprovider none -joystickprovider none -lightgunprovider none \
     -skip_gameinfo -debug -debugger none -autoboot_script "$lua" -autoboot_delay 0 \
     -video none -sound none -nothrottle -seconds_to_run "${SECONDS_TO_RUN:-60}" >/dev/null 2>&1 &
 mame_pid=$!

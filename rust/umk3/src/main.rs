@@ -11,6 +11,7 @@
 //!       touched hardware that is not emulated yet, registers are taken from
 //!       MAME ("hw sync"). Any other difference stops the run with a report.
 
+mod blitter;
 mod wolfunit;
 
 use std::collections::VecDeque;
@@ -58,12 +59,19 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
 fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
     for n in 0..steps {
+        bus.now = cpu.cycles;
+        let was = bus.irq;
+        bus.update();
+        cpu.set_int1(bus.irq);
+        if bus.irq && !was {
+            cpu.check_interrupt(&mut bus);
+        }
         if let Err(f) = cpu.step(&mut bus) {
             println!("stopped after {n} instructions: {f:?}");
             return ExitCode::FAILURE;
         }
     }
-    println!("ran {steps} instructions, PC={:08X} cycles={}", cpu.pc, cpu.cycles);
+    println!("ran {steps} instructions, PC={:08X} cycles={} blits={}", cpu.pc, cpu.cycles, bus.blits);
     ExitCode::SUCCESS
 }
 
@@ -213,6 +221,9 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
             }
         }
 
+        bus.now = cpu.cycles;
+        bus.update();
+        cpu.set_int1(bus.irq);
         bus.touched_hw = false;
         if let Err(Fault::Unimplemented { pc, op, what }) = cpu.step(&mut bus) {
             println!("STOP after {n} instructions: {what} {op:04X} at {pc:08X} ({})", rec.text);
@@ -230,6 +241,7 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
         }
     }
     report(n, syncs, irqs, &irq_counts, &sync_sites);
+    println!("blits: {}", bus.blits);
     ExitCode::SUCCESS
 }
 

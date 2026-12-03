@@ -699,6 +699,16 @@ impl Cpu {
         }
     }
 
+    /// Drive external interrupt pin INT1 (MAME execute_set_input_line 0):
+    /// sets or clears X1P. Interrupts are taken at the next check_interrupt.
+    pub fn set_int1(&mut self, on: bool) {
+        if on {
+            self.io[ioreg::INTPEND] |= INT1;
+        } else {
+            self.io[ioreg::INTPEND] &= !INT1;
+        }
+    }
+
     /// Push PC and ST, reset ST and jump through `vector`.
     pub fn take_interrupt(&mut self, bus: &mut impl Bus, vector: u32) {
         if vector == 0xffff_fee0 {
