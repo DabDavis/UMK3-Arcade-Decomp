@@ -1,0 +1,27 @@
+# Known addresses (TMS34010 bit addresses). Format: ADDR NAME   # comment
+# Used by tools/flow.py to name labels and memory operands.
+
+# Hardware registers (MAME midwunit.cpp)
+01600000 SECURITY_PIC
+01680000 SOUND_PORT
+01800000 IO_BASE
+01B00000 VIDEO_CONTROL
+
+# RAM (from Fightcade's fbneo-training-mode umk3.lua)
+01060A60 p1_health
+01061610 p2_health
+01030541 p1_direction
+0105FA01 p2_direction
+010615C0 p1_object_ptr     # [ptr] + 390h = P1 combo counter (per training script)
+01060A10 p2_object_ptr     # [ptr] + 390h = P2 combo counter
+
+# ROM
+FF8178E0 reset
+
+# Routines identified while building tools/flow.py (names with ? are guesses)
+FF9697F0 process_sleep         # MOVI ticks,A0 ; CALLA: saves A7-A12 + return PC in the process, switches
+FF96A630 random?               # called with a range in A0 before picking inline entries
+FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one
+FFB58550 pick_random_inline    # MOVK n,A0 ; CALLR: inline n x long; picks one (sound/speech?)
+FFB26FD0 jump_inline_table     # inline jump table indexed by *A8(1F0h)
+FFB3A240 char_case_inline      # inline index.16; chars 18h/19h dispatch via tables, others skip it

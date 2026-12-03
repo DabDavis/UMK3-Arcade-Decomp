@@ -1,0 +1,6 @@
+# Game data and anything derived from it stays local: never commit it.
+build/
+*.zip
+*.bin
+ref/
+__pycache__/
