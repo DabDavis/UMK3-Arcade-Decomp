@@ -1,0 +1,9 @@
+[package]
+name = "umk3"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "UMK3 arcade port workbench: Wolf-unit machine + lockstep checks against MAME"
+
+[dependencies]
+tms34010 = { path = "../tms34010" }

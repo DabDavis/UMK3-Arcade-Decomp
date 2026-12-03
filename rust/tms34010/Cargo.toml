@@ -1,0 +1,8 @@
+[package]
+name = "tms34010"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "TMS34010 interpreter, ported from MAME's core (BSD-3-Clause)"
+
+[dependencies]

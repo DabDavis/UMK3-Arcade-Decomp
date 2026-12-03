@@ -6,6 +6,9 @@ all: build/umk3_l12.asm build/umk3_l12.flow.asm
 build/umk3_l12_prog.bin: tools/prep_rom.py | build
 	python3 -I tools/prep_rom.py $(ZIP) $@
 
+build/umk3_l12_gfx.bin: tools/prep_gfx.py | build
+	python3 -I tools/prep_gfx.py $(ZIP) $@
+
 build/tms34010-dasm: tools/dasm/main.cpp tools/dasm/emu.h tools/dasm/mame/34010dsm.cpp tools/dasm/mame/34010dsm.h | build
 	g++ -std=c++17 -O2 -Wall -Itools/dasm -Itools/dasm/mame -o $@ tools/dasm/main.cpp tools/dasm/mame/34010dsm.cpp
 
@@ -39,10 +42,17 @@ tracecheck: build/umk3_l12.static.asm
 coverage: build/umk3_l12.flow.asm
 	python3 -I tools/coverage.py build/umk3_l12.flow build/umk3_l12.table.tsv
 
+# Rust interpreter (rust/): build, and check it in lockstep against MAME.
+interp:
+	cargo build --release
+
+cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
+	tools/cpu_compare.sh $(MAX)
+
 build:
 	mkdir -p build
 
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare

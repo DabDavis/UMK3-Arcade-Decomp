@@ -18,6 +18,9 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
   decode like code.
 - `tools/mame_trace.sh`, `tools/trace/pcset.cpp`, `tools/trace_compare.py`: MAME
   tracing to confirm the analysis (see below).
+- `rust/tms34010/`: TMS34010 interpreter in Rust, ported from MAME's core (see below).
+- `rust/umk3/`: the Wolf-unit board as the CPU sees it, plus `run` and `compare` commands.
+- `tools/cpu_compare.sh`: checks the interpreter against MAME, instruction by instruction.
 - `symbols.txt`: hand-maintained names for addresses. Add to it as you learn things.
 
 ## Usage
@@ -113,6 +116,48 @@ starts from factory CMOS settings so that replays match their recordings. Point
 To cover as much code as possible, record varied sessions: every character, specials,
 fatalities and other finishers, the tower, and the menus.
 
+## Rust interpreter
+The first step toward a native port: an interpreter that behaves exactly like MAME's
+TMS34010, so later stages (a static recompiler, then hand-rewritten code) have a
+reference to check against.
+
+- `rust/tms34010`: no dependencies. A port of MAME's core, keeping its exact
+  memory-access patterns for field reads and writes. `optable.rs` is generated from
+  MAME's opcode table by `tools/gen_optable.py` (`tools/tms34010_optable.txt`).
+  FILL and PIXBLT B are ported, also through VRAM shift-register transfers;
+  LINE and the other PIXBLTs stop with `Fault::Unimplemented`.
+- `rust/umk3`: RAM, ROM, CMOS, palette, inputs and DIP switches (MAME defaults),
+  VRAM in MAME's layout (pixel + palette byte per entry), video control register,
+  blitter registers, shift-register row copies, and the graphics ROMs. Not emulated
+  yet: blitter drawing and timing, sound board (DCS), security PIC.
+
+```sh
+make interp                       # cargo build --release
+target/release/umk3 run build/umk3_l12_prog.bin 2000000
+make cpucompare MAX=20000000      # lockstep against MAME
+```
+
+`make cpucompare` also builds `build/umk3_l12_gfx.bin` (graphics ROMs,
+`tools/prep_gfx.py`) and, on first use, `build/mame/cmos.bin`: factory-settings
+CMOS saved from one MAME boot. Both sides start from it; with an empty CMOS the
+game stops on "ERRORS DETECTED -- ANY BUTTON TO CONTINUE" and never reaches
+attract mode.
+
+`cpucompare` runs MAME with a trace that logs PC, ST and all 31 registers before
+every instruction, and feeds it through a FIFO to `umk3 compare`, which:
+- injects an interrupt wherever MAME took one (if that follows a hardware read,
+  MAME's registers are taken first, and its ST is accepted after that RETI);
+- after an instruction that touched hardware not emulated yet, takes the registers
+  from MAME ("hw sync") and counts the site;
+- follows MAME through FILL/PIXBLT instructions that span several timeslices;
+- otherwise stops at the first difference, showing the last 32 instructions.
+
+MAME traces at about 55k instructions a second, so 20M instructions take ~6 minutes.
+
+Status: 150M instructions (boot into attract mode, 165K interrupts) match MAME.
+About 351K hw syncs remain, mostly blitter-busy polls, CPU timing counters (our
+cycle count does not yet match MAME's) and sound/PIC status.
+
 ## Next steps
 1. Name things: start from `p1_health`/`p2_health` users and `process_sleep` callers.
 2. Map the process system (dispatcher near `FF969930`, process struct layout via A13).
@@ -121,6 +166,7 @@ fatalities and other finishers, the tower, and the menus.
 4. Record more MAME sessions (above) until traces stop finding missed code.
 
 ## License
-MIT (see `LICENSE`), except `tools/dasm/mame/`, which is MAME code under BSD-3-Clause
-(see `tools/dasm/mame/LICENSE`). Mortal Kombat is a trademark of its owners; this
+MIT (see `LICENSE`), except `tools/dasm/mame/` and `rust/tms34010/` (with
+`tools/tms34010_optable.txt`), which are MAME code or derived from it, under
+BSD-3-Clause (see `tools/dasm/mame/LICENSE` and `rust/tms34010/LICENSE`). Mortal Kombat is a trademark of its owners; this
 repository contains no game code or data, and you need your own ROM set.
