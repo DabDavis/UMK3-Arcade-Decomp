@@ -52,9 +52,16 @@ Midway calling conventions it understands (besides `CALLA`/`CALLR` ... `RETS`):
   list of code pointers, and an inline jump table. Their callers don't fall through,
   and inline code pointers are followed.
 - **Inline argument skip:** `FFB3A240` reads a 16-bit inline word and returns past it.
+- **Two-way inline branch:** `FFB397C0` (and `FFB397A0`, which calls something first)
+  is followed by two code pointers and jumps through one of them.
+- Process-stack calls don't always return: sometimes the "return address" is really a
+  data pointer for the callee. Return points are therefore only trial-decoded.
+- Pointer tables with tiny handlers (e.g. 48-bit records at `FF819430`: a 16-bit value
+  plus a code pointer) are accepted when a neighbouring entry already points to code.
 
-Current result: ~48.7k instructions, ~1,360 subroutines, 17.8% of the ROM as code, with no
-problems. The other ~78% decodes like data (animation scripts, image headers, tables),
+Current result: ~52.9k instructions, 19.5% of the ROM as code, with no problems. Against
+MAME traces of attract mode and a 142-second match, the static analysis alone explains
+99.8% of executed addresses, and none land inside a misdecoded instruction. The other ~78% decodes like data (animation scripts, image headers, tables),
 which is plausible for MK.
 
 ## Addresses
@@ -91,16 +98,17 @@ the unique executed addresses (a full trace is ~125 MB per emulated second).
     make tracetools
     tools/mame_trace.sh attract 60         # optional: attract mode, no input needed
     tools/mame_trace.sh record match1      # play; Esc to quit. Saves build/mame/inp/match1.inp
-    tools/mame_trace.sh trace match1       # unattended replay, ~10x the recording's length
-    make tracecheck                        # compare all traces with flow.py's output
-    make                                   # re-run flow.py with the trace entry points
+    tools/mame_trace.sh trace match1       # unattended replay, ~8x the recording's length
+    make                                   # main listing now includes traced code
+    make tracecheck                        # how well does static analysis alone do?
 
-`make tracecheck` reports executed addresses that flow.py already has as code (confirmed),
-ones it treated as data (missed code: written to `build/mame/trace_entries.txt`, which
-the next `make` feeds back into flow.py as trusted entries), and ones that land *inside*
-a flow.py instruction (a decoding mistake worth investigating). Every run starts from
-factory CMOS settings so that replays match their recordings. Point `ROMPATH` at another
-folder if your `umk3.zip` isn't in Fightcade's.
+Every executed address in `build/mame/pcs/*.pcs` is fed to flow.py as trusted code, so
+`umk3_l12.flow.asm` covers everything that has been seen running (new labels: `trc_`).
+`make tracecheck` instead compares the traces with `umk3_l12.static.asm`, a listing
+built without them, and reports what the static analysis missed and any executed
+address that lands *inside* one of its instructions (a decoding mistake). Every run
+starts from factory CMOS settings so that replays match their recordings. Point
+`ROMPATH` at another folder if your `umk3.zip` isn't in Fightcade's.
 
 To cover as much code as possible, record varied sessions: every character, specials,
 fatalities and other finishers, the tower, and the menus.

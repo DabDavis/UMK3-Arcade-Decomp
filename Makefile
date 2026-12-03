@@ -17,10 +17,14 @@ build/umk3_l12.asm: build/tms34010-dasm build/umk3_l12_prog.bin
 build/umk3_l12.table.tsv: build/tms34010-dasm build/umk3_l12_prog.bin
 	build/tms34010-dasm build/umk3_l12_prog.bin --table > $@
 
-# Trace-confirmed entry points are used automatically once they exist.
-TRACE_ENTRIES := $(wildcard build/mame/trace_entries.txt)
-build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(TRACE_ENTRIES)
-	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin $(if $(TRACE_ENTRIES),--entries $(TRACE_ENTRIES))
+# Static-only analysis: what flow.py finds on its own (used by tracecheck).
+build/umk3_l12.static.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv
+	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.static build/umk3_l12_prog.bin
+
+# Main listing: static analysis plus every address executed in MAME traces.
+PCS := $(wildcard build/mame/pcs/*.pcs)
+build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(PCS)
+	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin $(if $(PCS),--entries $(PCS))
 
 # --- MAME tracing (see README) ---
 tracetools: build/pcset
@@ -28,10 +32,9 @@ tracetools: build/pcset
 build/pcset: tools/trace/pcset.cpp | build
 	g++ -std=c++17 -O2 -Wall -o $@ $<
 
-# Compare every collected trace against the static analysis and refresh the
-# trace entry points. Run `make` again afterwards to use them.
-tracecheck: build/umk3_l12.flow.asm
-	python3 -I tools/trace_compare.py build/umk3_l12.flow build/umk3_l12.table.tsv build/mame/pcs/*.pcs --entries build/mame/trace_entries.txt
+# How well does the static analysis alone explain every collected trace?
+tracecheck: build/umk3_l12.static.asm
+	python3 -I tools/trace_compare.py build/umk3_l12.static build/umk3_l12.table.tsv build/mame/pcs/*.pcs
 
 coverage: build/umk3_l12.flow.asm
 	python3 -I tools/coverage.py build/umk3_l12.flow build/umk3_l12.table.tsv

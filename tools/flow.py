@@ -10,7 +10,7 @@ Writes:
   OUT.funcs  one row per subroutine/entry: address, kind, callers
   stdout     coverage statistics
 
-Usage: flow.py TABLE.tsv SYMBOLS.txt OUT_PREFIX PROG.bin [--why ADDR] [--entries FILE]
+Usage: flow.py TABLE.tsv SYMBOLS.txt OUT_PREFIX PROG.bin [--why ADDR] [--entries PCS_FILE...]
 """
 import re
 import sys
@@ -153,6 +153,7 @@ class Analysis:
         self.last_fail = None           # (addr, reason) of the last failed trial
         self.inline_callees = set()     # routines that read inline data after the call
         self.inline_sites = []          # (call insn addr, addr of inline data)
+        self.return_points = []         # (GETPC addr, return address) of process-stack calls
         self._inline_cache = {}
         self.inline_skip = {}           # routine -> bits of inline data it skips before returning
 
@@ -229,8 +230,9 @@ class Analysis:
                         n = target_of_operand(operands(nxt)[0])
                         if n is not None:
                             call_ret = pc + insn.length + n
-                            edges.append(("retpt", pc, call_ret))
-                            stack.append(call_ret)
+                            # Some callees never return and the "return address" is
+                            # really data, so this is only a candidate (trial-decoded).
+                            self.return_points.append((pc, call_ret))
                 if kind in ("call", "jump", "ret", "ijump", "icall"):
                     call_ret = None
                 if kind in ("ijump", "icall"):
@@ -277,14 +279,14 @@ class Analysis:
             if insn.mnem == "MOVE" and ops[:1] == ["*SP+"]:
                 reg = ops[1]
                 break
-            if (insn.mnem in ("DW", "RETS", "RETI", "JUMP", "EXGPC", "CALL", "CALLA", "CALLR", "JA", "JR", "MMTM", "TRAP")
-                    or any("SP" in o for o in ops)):
+            if (insn.mnem in ("DW", "RETS", "RETI", "JUMP", "EXGPC", "CALL", "JA", "JR", "MMTM", "TRAP")
+                    or any("SP" in o for o in ops)):   # CALLA/CALLR are balanced: look past them
                 break
             pc += insn.length
         if reg:
             regs = {reg}                        # popped address and its copies
             pc += insn.length
-            for _ in range(12):                 # short linear look-ahead
+            for _ in range(40):                 # linear look-ahead (calls and branches are passed over)
                 i = self.table.get(pc)
                 if i is None or i.mnem == "DW":
                     break
@@ -302,9 +304,11 @@ class Analysis:
                 if i.mnem in ("ADD", "SUB") and o[:1] and o[0] in regs:
                     result = True
                     break
-                if i.mnem == "MOVE" and len(o) == 2 and o[0] in regs and not o[1].startswith(("*", "@", "-")):
+                if i.mnem in ("ADDI", "ADDK", "SUBI", "SUBK") and len(o) == 2 and o[1] in regs:
+                    pass                        # pointer arithmetic: still the inline address
+                elif i.mnem == "MOVE" and len(o) == 2 and o[0] in regs and not o[1].startswith(("*", "@", "-")):
                     regs.add(o[1])              # MOVE reg,Rx: track the copy
-                elif i.mnem in ("RETS", "JUMP", "JR", "JA", "EXGPC") or any(r in o[1:] for r in regs):
+                elif i.mnem in ("RETS", "RETI", "JUMP", "EXGPC") or any(r in o[1:] for r in regs):
                     break                       # flow leaves, or a tracked reg is overwritten
                 pc += i.length
         self._inline_cache[addr] = result
@@ -370,22 +374,27 @@ def main():
             an.xrefs[v].add(VECTOR_TOP - 32 * n)
     an.explore(vec_entries)
 
-    # Executed addresses from MAME traces (tools/trace_compare.py --entries):
-    # known to be code, so they are explored as trusted entries.
+    # Executed addresses from MAME traces (build/mame/pcs/*.pcs): known to be
+    # code, so they are explored as trusted entries. Only addresses not already
+    # reached get a trc_ label.
     if "--entries" in sys.argv:
-        trc = []
-        for line in open(sys.argv[sys.argv.index("--entries") + 1]):
-            line = line.split("#", 1)[0].strip()
-            if line:
-                v = int(line, 16)
-                if v not in an.code:
-                    trc.append(v)
-                    an.labels.setdefault(v, "trc")
-        an.explore(trc)
+        pcs = set()
+        for path in sys.argv[sys.argv.index("--entries") + 1:]:
+            if path.startswith("--"):
+                break
+            for line in open(path):
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    pcs.add(int(line, 16))
+        for v in sorted(pcs):
+            if v not in an.code and in_rom(v):
+                an.labels.setdefault(v, "trc")
+                an.explore([v])
     strong = len(an.code)
 
     vec_area = VECTOR_TOP - 32 * NUM_TRAPS
     tried = set()
+    failed = set()                  # retried on the next outer pass
     found = defaultdict(int)        # kind -> entries accepted
 
     def try_entry(v, src, kind, min_insns=0):
@@ -393,6 +402,8 @@ def main():
             return False
         tried.add(v)
         ok, _ = an.explore([v], commit=False, min_insns=min_insns)
+        if not ok:
+            failed.add(v)
         if ok:
             found[kind] += 1
             an.labels.setdefault(v, kind)
@@ -423,6 +434,9 @@ def main():
                         continue
                     if not try_entry(v, jaddr, "tbl"):
                         break
+            for src, v in list(an.return_points):
+                if v not in an.code and try_entry(v, src, "loc"):
+                    an.labels[v] = "loc"
             for insn in list(an.code.values()):
                 if insn.mnem == "MOVI":
                     v = target_of_operand(operands(insn)[0])
@@ -437,14 +451,26 @@ def main():
     # 3. Pointers stored in data: any 32-bit value in a non-code part of ROM
     #    that points into ROM, accepted only if at least 4 instructions decode
     #    cleanly to a proper end (random data almost never does).
+    def has_code_sibling(a):
+        """True if a neighbouring entry of a pointer table (same record size,
+        either side) points to known code: short targets are then trusted."""
+        for stride in (32, 48, 64, 96, 128):
+            for n in (a - stride, a + stride):
+                w = rom_word(n) if n not in an.owner else None
+                if w is not None and w in an.code:
+                    return True
+        return False
+
     while True:
         before = len(an.code)
+        tried -= failed
+        failed.clear()
         a = ROM_BASE
         while a < vec_area:
             if a not in an.owner and (a + 16) not in an.owner:
                 v = rom_word(a)
                 if v is not None and ROM_BASE <= v < vec_area and v % 16 == 0:
-                    try_entry(v, a, "dptr", min_insns=4)
+                    try_entry(v, a, "dptr", min_insns=1 if has_code_sibling(a) else 4)
             a += 16
         pointer_passes()
         if len(an.code) == before:

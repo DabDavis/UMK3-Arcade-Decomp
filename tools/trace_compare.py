@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Compare addresses MAME actually executed against flow.py's static analysis.
 
-Usage: trace_compare.py FLOW_PREFIX TABLE.tsv PCS_FILE... [--entries OUT.txt]
+Usage: trace_compare.py FLOW_PREFIX TABLE.tsv PCS_FILE...
+
+Compare against a listing built WITHOUT traces (make builds umk3_l12.static.*)
+to measure how well the static analysis does on its own.
 
 Reports:
   - executed PCs flow.py already has as instruction starts (confirmed code)
   - executed PCs that fall INSIDE one of flow.py's instructions (analysis bug)
   - executed PCs flow.py treats as data (missed code), grouped into runs
   - how many entry points of each kind (vec/sub/tbl/ptr/dptr) were executed
---entries writes the first address of every missed run, for
-`flow.py --entries` to use as extra, trusted entry points.
 """
 import re
 import sys
@@ -18,11 +19,6 @@ from collections import defaultdict
 ROM_BASE = 0xFF800000
 
 args = sys.argv[1:]
-entries_out = None
-if "--entries" in args:
-    i = args.index("--entries")
-    entries_out = args[i + 1]
-    del args[i:i + 2]
 prefix, table_path, pcs_files = args[0], args[1], args[2:]
 
 lengths = {}
@@ -89,9 +85,3 @@ if runs:
 if outside:
     print("\nexecuted outside ROM (first 10): " + " ".join(f"{a:08X}" for a in outside[:10]))
 
-if entries_out:
-    with open(entries_out, "w") as f:
-        f.write("# Missed code found by MAME tracing (tools/trace_compare.py)\n")
-        for r in runs:
-            f.write(f"{r[0]:08X}\n")
-    print(f"\nwrote {len(runs)} entry points to {entries_out}")
