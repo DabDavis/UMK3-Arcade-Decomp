@@ -16,6 +16,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/flow.py`: code-following disassembler (see below).
 - `tools/coverage.py`: how much of the ROM is code, and which unreached regions still
   decode like code.
+- `tools/mame_trace.sh`, `tools/trace/pcset.cpp`, `tools/trace_compare.py`: MAME
+  tracing to confirm the analysis (see below).
 - `symbols.txt`: hand-maintained names for addresses. Add to it as you learn things.
 
 ## Usage
@@ -79,12 +81,36 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
 - RAM from Fightcade's training-mode script: P1 health `01060A60`, P2 health `01061610`,
   P1 facing `01030541`, P2 facing `0105FA01`, combo counter = [`010615C0`/`01060A10`] + `390`.
 
+## Confirming coverage with MAME traces
+Needs MAME (tested with 0.276; `apt install mame` on Debian). Tracing runs at about 10%
+speed, far too slow to play, so it works in two steps: you play at full speed while
+MAME records only the inputs, then the recording is replayed headless with the debugger
+tracing every instruction. The trace streams through `build/pcset`, which keeps only
+the unique executed addresses (a full trace is ~125 MB per emulated second).
+
+    make tracetools
+    tools/mame_trace.sh attract 60         # optional: attract mode, no input needed
+    tools/mame_trace.sh record match1      # play; Esc to quit. Saves build/mame/inp/match1.inp
+    tools/mame_trace.sh trace match1       # unattended replay, ~10x the recording's length
+    make tracecheck                        # compare all traces with flow.py's output
+    make                                   # re-run flow.py with the trace entry points
+
+`make tracecheck` reports executed addresses that flow.py already has as code (confirmed),
+ones it treated as data (missed code: written to `build/mame/trace_entries.txt`, which
+the next `make` feeds back into flow.py as trusted entries), and ones that land *inside*
+a flow.py instruction (a decoding mistake worth investigating). Every run starts from
+factory CMOS settings so that replays match their recordings. Point `ROMPATH` at another
+folder if your `umk3.zip` isn't in Fightcade's.
+
+To cover as much code as possible, record varied sessions: every character, specials,
+fatalities and other finishers, the tower, and the menus.
+
 ## Next steps
 1. Name things: start from `p1_health`/`p2_health` users and `process_sleep` callers.
 2. Map the process system (dispatcher near `FF969930`, process struct layout via A13).
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
    (`make coverage`).
-4. Compare against MAME traces (executed PCs) to confirm coverage and find missed code.
+4. Record more MAME sessions (above) until traces stop finding missed code.
 
 ## License
 MIT (see `LICENSE`), except `tools/dasm/mame/`, which is MAME code under BSD-3-Clause

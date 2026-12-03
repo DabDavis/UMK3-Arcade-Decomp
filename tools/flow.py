@@ -10,7 +10,7 @@ Writes:
   OUT.funcs  one row per subroutine/entry: address, kind, callers
   stdout     coverage statistics
 
-Usage: flow.py TABLE.tsv SYMBOLS.txt OUT_PREFIX PROG.bin [--why ADDR]
+Usage: flow.py TABLE.tsv SYMBOLS.txt OUT_PREFIX PROG.bin [--why ADDR] [--entries FILE]
 """
 import re
 import sys
@@ -262,16 +262,28 @@ class Analysis:
         if addr in self._inline_cache:
             return self._inline_cache[addr]
         result = False
-        insn = self.table.get(addr)
-        ops = operands(insn) if insn else []
         reg = None
-        if insn and insn.mnem == "MMFM" and len(ops) == 2 and ops[0] == "SP" and "-" not in ops[1]:
-            reg = ops[1]
-        elif insn and insn.mnem == "MOVE" and ops[:1] == ["*SP+"]:
-            reg = ops[1]
+        # The pop may follow a few setup instructions (e.g. a bounds check), as
+        # long as nothing before it calls, returns or touches the stack.
+        pc = addr
+        for _ in range(6):
+            insn = self.table.get(pc)
+            if insn is None:
+                break
+            ops = operands(insn)
+            if insn.mnem == "MMFM" and len(ops) == 2 and ops[0] == "SP" and "-" not in ops[1]:
+                reg = ops[1]
+                break
+            if insn.mnem == "MOVE" and ops[:1] == ["*SP+"]:
+                reg = ops[1]
+                break
+            if (insn.mnem in ("DW", "RETS", "RETI", "JUMP", "EXGPC", "CALL", "CALLA", "CALLR", "JA", "JR", "MMTM", "TRAP")
+                    or any("SP" in o for o in ops)):
+                break
+            pc += insn.length
         if reg:
             regs = {reg}                        # popped address and its copies
-            pc = addr + insn.length
+            pc += insn.length
             for _ in range(12):                 # short linear look-ahead
                 i = self.table.get(pc)
                 if i is None or i.mnem == "DW":
@@ -357,6 +369,19 @@ def main():
             an.labels[v] = "vec"
             an.xrefs[v].add(VECTOR_TOP - 32 * n)
     an.explore(vec_entries)
+
+    # Executed addresses from MAME traces (tools/trace_compare.py --entries):
+    # known to be code, so they are explored as trusted entries.
+    if "--entries" in sys.argv:
+        trc = []
+        for line in open(sys.argv[sys.argv.index("--entries") + 1]):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                v = int(line, 16)
+                if v not in an.code:
+                    trc.append(v)
+                    an.labels.setdefault(v, "trc")
+        an.explore(trc)
     strong = len(an.code)
 
     vec_area = VECTOR_TOP - 32 * NUM_TRAPS
@@ -478,7 +503,7 @@ def main():
         f.write("addr\tkind\tname\tcallers\n")
         for a in sorted(an.labels):
             k = an.labels[a]
-            if k in ("sub", "vec", "ptr", "tbl", "dptr") and a in an.code:
+            if k in ("sub", "vec", "ptr", "tbl", "dptr", "trc") and a in an.code:
                 f.write(f"{a:08X}\t{k}\t{names[a]}\t{len(an.callers.get(a, ()))}\n")
 
     kinds = defaultdict(int)
@@ -486,7 +511,7 @@ def main():
         if a in an.code:
             kinds[k] += 1
     print(f"instructions:      {len(an.code)}")
-    print(f"  from vectors:            {strong}")
+    print(f"  from vectors (+traces):  {strong}  ({kinds['trc']} trace entries)")
     print(f"  + jump tables, MOVI:     {after_ptrs - strong}  ({found['tbl']} table entries, {found['ptr']} MOVI pointers)")
     print(f"  + pointers found in data:{len(an.code) - after_ptrs}  ({found['dptr']} entries, lower confidence)")
     print(f"code coverage:     {code_words}/{total_words} words = {100 * code_words / total_words:.1f}% of ROM")
