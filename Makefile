@@ -49,10 +49,16 @@ interp:
 cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
 	tools/cpu_compare.sh $(MAX)
 
+# Play in a window (keys: rust/umk3/src/play.rs). Uses the factory CMOS that
+# cpucompare saves, if there is one.
+play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
+	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin \
+		$(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
+
 build:
 	mkdir -p build
 
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play

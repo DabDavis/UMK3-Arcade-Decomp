@@ -7,3 +7,10 @@ description = "UMK3 arcade port workbench: Wolf-unit machine + lockstep checks a
 
 [dependencies]
 tms34010 = { path = "../tms34010" }
+minifb = { version = "0.27", optional = true }
+
+[features]
+# `umk3 play` (a window with keyboard input). Build without it for headless use:
+# cargo build --release --no-default-features
+default = ["window"]
+window = ["dep:minifb"]

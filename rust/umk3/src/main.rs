@@ -16,6 +16,9 @@
 
 mod blitter;
 mod hle;
+mod input;
+#[cfg(feature = "window")]
+mod play;
 mod wolfunit;
 
 use std::collections::VecDeque;
@@ -44,6 +47,8 @@ struct Opts<'a> {
     /// --dump N: at frame N write palette, I/O registers and VRAM (as the CPU
     /// sees it) to SNAP/ours/dump.txt, one hex word per line.
     dump: Option<u64>,
+    /// --inputs FILE: input script (input.rs) driving the ports.
+    inputs: Option<&'a str>,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -116,57 +121,66 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
     (cpu, bus)
 }
 
-/// With --snap: when a frame is complete (VCOUNT reached vertical blank),
-/// save every Nth one.
-fn snap(frame: &mut Option<Frame>, cpu: &Cpu, bus: &Wolf, o: &Opts) {
-    let (Some(f), Some(dir)) = (frame.as_mut(), o.snap) else { return };
+/// When a frame is complete (VCOUNT reached vertical blank), return its
+/// number; with --snap, save every Nth one.
+fn frame_end(f: &mut Frame, cpu: &Cpu, bus: &Wolf, o: &Opts) -> Option<u64> {
     let v = cpu.io[tms34010::ioreg::VCOUNT];
-    if v != f.last_v && v as usize == VIS_Y.1 {
-        if f.count % o.every == 0 {
-            f.save(&format!("{dir}/f{:06}.ppm", f.count), &bus.palette);
-        }
-        if o.dump == Some(f.count) {
-            let mut t = String::new();
-            for w in &bus.palette {
-                t += &format!("P {w:04X}\n");
-            }
-            for w in &cpu.io {
-                t += &format!("I {w:04X}\n");
-            }
-            t += &format!("C {:04X}\n", bus.control);
-            for a in (0..0x40_0000u32).step_by(16) {
-                t += &format!("V {:04X}\n", bus.peek_vram(a));
-            }
-            std::fs::write(format!("{dir}/dump.txt"), t).unwrap();
-        }
-        f.count += 1;
+    let last = std::mem::replace(&mut f.last_v, v);
+    if v == last || v as usize != VIS_Y.1 {
+        return None;
     }
-    f.last_v = v;
+    let done = f.count;
+    f.count += 1;
+    let Some(dir) = o.snap else { return Some(done) };
+    if done % o.every == 0 {
+        f.save(&format!("{dir}/f{done:06}.ppm"), &bus.palette);
+    }
+    if o.dump == Some(done) {
+        let mut t = String::new();
+        for w in &bus.palette {
+            t += &format!("P {w:04X}\n");
+        }
+        for w in &cpu.io {
+            t += &format!("I {w:04X}\n");
+        }
+        t += &format!("C {:04X}\n", bus.control);
+        for a in (0..0x40_0000u32).step_by(16) {
+            t += &format!("V {:04X}\n", bus.peek_vram(a));
+        }
+        std::fs::write(format!("{dir}/dump.txt"), t).unwrap();
+    }
+    Some(done)
+}
+
+/// Apply the input script's values for the frame just completed.
+fn apply_inputs(script: &mut Option<input::Script>, bus: &mut Wolf, done: Option<u64>) {
+    if let (Some(s), Some(k)) = (script.as_mut(), done) {
+        if let Some([a, b, c]) = s.at(k) {
+            bus.ports[0] = a;
+            bus.ports[1] = b;
+            bus.ports[3] = c;
+        }
+    }
 }
 
 /// Bring timers up to the cycle count before an instruction: DMA done,
 /// scanlines. MAME takes an interrupt as soon as one is pending, enabled
 /// and IE is set, so checking before each instruction matches it.
-fn tick(cpu: &mut Cpu, bus: &mut Wolf, frame: Option<&mut Frame>) {
+fn tick(cpu: &mut Cpu, bus: &mut Wolf, f: &mut Frame) {
     bus.now = cpu.cycles;
     bus.update();
     cpu.set_int1(bus.irq);
-    match frame {
-        Some(f) => {
-            cpu.video_update(|v, p| f.line(&bus.vram, v, p));
-        }
-        None => {
-            cpu.video_update(|_, _| {});
-        }
-    }
+    cpu.video_update(|v, p| f.line(&bus.vram, v, p));
 }
 
 fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
-    let mut frame = o.snap.map(|_| Frame::new());
+    let mut frame = Frame::new();
+    let mut script = o.inputs.map(input::Script::load);
     for n in 0..steps {
-        tick(&mut cpu, &mut bus, frame.as_mut());
-        snap(&mut frame, &cpu, &bus, o);
+        tick(&mut cpu, &mut bus, &mut frame);
+        let done = frame_end(&mut frame, &cpu, &bus, o);
+        apply_inputs(&mut script, &mut bus, done);
         cpu.check_interrupt(&mut bus);
         if let Err(f) = cpu.step(&mut bus) {
             println!("stopped after {n} instructions: {f:?}");
@@ -234,7 +248,8 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
     cpu.gfx_split = true;
     bus.dcs_stall = false;
-    let mut frame = o.snap.map(|_| Frame::new());
+    let mut frame = Frame::new();
+    let mut script = o.inputs.map(input::Script::load);
     let reader = BufReader::with_capacity(1 << 20, File::open(trace).unwrap_or_else(|e| panic!("{trace}: {e}")));
     let mut history: VecDeque<String> = VecDeque::with_capacity(40);
     let (mut n, mut syncs, mut irqs) = (0u64, 0u64, 0u64);
@@ -242,6 +257,7 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     let mut irq_counts: std::collections::BTreeMap<&str, u64> = Default::default();
     let mut touched = false;
     let mut last_hw = 0u32;
+    let sync_log: u64 = std::env::var("UMK3_SYNCLOG").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     // Stack pointers of interrupt frames pushed right after an instruction
     // that read unemulated hardware: the ST saved in them is ours, not MAME's.
     let mut tainted_frames: Vec<u32> = vec![];
@@ -272,8 +288,9 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
         }
 
         // Our timers and interrupts.
-        tick(&mut cpu, &mut bus, frame.as_mut());
-        snap(&mut frame, &cpu, &bus, o);
+        tick(&mut cpu, &mut bus, &mut frame);
+        let done = frame_end(&mut frame, &cpu, &bus, o);
+        apply_inputs(&mut script, &mut bus, done);
         if let Some(v) = cpu.pending_vector() {
             let name = VECTORS.iter().find(|x| x.0 == v).map_or("?", |x| x.1);
             if irqlog {
@@ -336,6 +353,9 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
                 *c += 1;
                 if *c == 1 {
                     eprintln!("first sync at {:08X} n={n}: hw {last_hw:08X} (C0000000 = I/O reg or RETI)", cpu.ppc);
+                }
+                if syncs <= sync_log {
+                    eprintln!("SYNC n={n} cyc={} at {:08X} hw {last_hw:08X}: {}", cpu.cycles, cpu.ppc, d.join(", "));
                 }
             } else {
                 println!("DIVERGENCE after {n} instructions ({syncs} hw syncs, {irqs} interrupts)");
@@ -452,12 +472,19 @@ fn main() -> ExitCode {
         snap: opt("--snap"),
         every: opt("--every").map_or(60, |v| v.parse().expect("--every N")),
         dump: opt("--dump").map(|v| v.parse().expect("--dump N")),
+        inputs: opt("--inputs"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3], max, &o),
+        #[cfg(feature = "window")]
+        Some("play") if args.len() >= 3 => play::play(&args[2], &o, opt("--record"), args.iter().any(|a| a == "--fast")),
         _ => {
-            eprintln!("usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--snap DIR [--every N]] | umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F]");
+            eprintln!(
+                "usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--inputs F] [--snap DIR [--every N]]\n\
+                 \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
+                 \x20      umk3 play PROG.bin --gfx F [--cmos F] [--inputs F | --record F] [--fast]"
+            );
             ExitCode::FAILURE
         }
     }
