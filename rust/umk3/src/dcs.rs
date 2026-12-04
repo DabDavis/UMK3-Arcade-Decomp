@@ -17,6 +17,8 @@
 use crate::wolfunit::Time;
 use adsp2100::{Adsp, Bus, Event, IRQ0, IRQ1, IRQ2, TIMER};
 
+mod adsp_recomp;
+
 /// One ADSP-2105 cycle: 100 ns.
 const AS_PER_CYCLE: Time = 100_000_000_000;
 /// MAME's add_quantum(500 ns, 5 us) on a command from the main CPU.
@@ -116,6 +118,10 @@ impl Timers {
 
 /// Memory, latches and timers: everything but the CPU.
 pub struct Board {
+    /// Recompiled sound-CPU code (--recomp), if this build has some.
+    rc: Option<adsp_recomp::Recomp>,
+    /// A program word some recompiled block was made from was written.
+    code_written: bool,
     /// Writes and I/O reads so far (adsp2100::Bus::effects).
     effects: u64,
     /// Sound ROMs, one byte per 16-bit word (tools/prep_snd.py); a word
@@ -176,10 +182,19 @@ pub struct Dcs {
     pub boosts: Vec<Time>,
     /// UMK3_ADSPPROF: instructions per program address, slices run.
     prof: Option<(Vec<u64>, u64)>,
+    /// UMK3_ADSPGEN=DIR: code discovery, and the directory to generate into.
+    disc: Option<(adsp_recomp::Discover, String)>,
 }
 
 impl Drop for Dcs {
     fn drop(&mut self) {
+        if let Some((d, dir)) = &self.disc {
+            d.generate(dir);
+        }
+        if let (Some(rc), Some(_)) = (&self.board.rc, &self.prof) {
+            eprintln!("ADSP recompiled: {} block runs, {} interpreted steps", rc.runs, rc.misses);
+            rc.report();
+        }
         let Some((h, slices)) = &self.prof else { return };
         let total: u64 = h.iter().sum();
         eprintln!("ADSP: {total} instructions in {slices} slices ({:.1} per slice)", total as f64 / *slices as f64);
@@ -240,6 +255,10 @@ impl Board {
         let page: Vec<u8> = (0..0x1000).map(|i| self.rom_word(base + i) as u8).collect();
         let words = Adsp::boot_words(&page);
         self.internal_pm[..words.len()].copy_from_slice(&words);
+        if let Some(rc) = self.rc.as_mut() {
+            rc.wrote_all();
+            self.code_written = true;
+        }
     }
 
     fn update_timer_count(&mut self) {
@@ -368,6 +387,7 @@ impl Board {
 }
 
 impl Bus for Board {
+    #[inline]
     fn data_read(&mut self, a: u32) -> u16 {
         let a = a as usize & 0x3fff;
         match a {
@@ -387,12 +407,16 @@ impl Bus for Board {
         }
     }
 
+    #[inline]
     fn data_write(&mut self, a: u32, d: u16) {
         self.effects += 1;
         let a = a as usize & 0x3fff;
         match a {
             0x0000..=0x07ff => self.dm[a] = d,
             0x0800..=0x1fff => {
+                if let Some(rc) = self.rc.as_mut() {
+                    self.code_written |= rc.wrote(a);
+                }
                 let w = &mut self.external_pm[a - 0x800];
                 *w = (d as u32) << 8 | (*w & 0xff);
             }
@@ -404,6 +428,7 @@ impl Bus for Board {
         }
     }
 
+    #[inline]
     fn program_read(&mut self, a: u32) -> u32 {
         let a = a as usize & 0x3fff;
         match a {
@@ -420,6 +445,9 @@ impl Bus for Board {
     fn program_write(&mut self, a: u32, d: u32) {
         self.effects += 1;
         let a = a as usize & 0x3fff;
+        if let Some(rc) = self.rc.as_mut() {
+            self.code_written |= rc.wrote(a);
+        }
         match a {
             0x0000..=0x03ff => self.internal_pm[a] = d,
             0x0800..=0x1fff => self.external_pm[a - 0x800] = d,
@@ -435,11 +463,18 @@ impl Bus for Board {
     fn effects(&self) -> Option<u64> {
         Some(self.effects)
     }
+
+    #[inline]
+    fn run_block(&mut self, cpu: &mut Adsp) -> bool {
+        self.run_recomp(cpu)
+    }
 }
 
 impl Dcs {
     pub fn new(rom: Vec<u8>) -> Self {
         let board = Board {
+            rc: None,
+            code_written: false,
             effects: 0,
             rom,
             internal_pm: vec![0; 0x400],
@@ -467,7 +502,8 @@ impl Dcs {
         };
         let dac = Dac { size: 0, incs: 0, ireg: 0, ireg_base: 0, period: 0, started: None, sample_rate: 31250.0, samples: vec![] };
         let mut dcs = Dcs { cpu: Adsp::new(), board, dac, suspended: false, commands: vec![], boosts: vec![],
-            prof: std::env::var_os("UMK3_ADSPPROF").map(|_| (vec![0; 0x4000], 0)) };
+            prof: std::env::var_os("UMK3_ADSPPROF").map(|_| (vec![0; 0x4000], 0)),
+            disc: std::env::var("UMK3_ADSPGEN").ok().map(|d| (adsp_recomp::Discover::new(), d)) };
         // MAME machine_reset: reset_w(0), reset_w(1).
         dcs.dcs_reset();
         dcs.cpu.reset();
@@ -563,7 +599,7 @@ impl Dcs {
         if self.suspended {
             self.cpu.cycles += n as u64;
         } else {
-            let Dcs { cpu, board, dac, prof, .. } = self;
+            let Dcs { cpu, board, dac, prof, disc, .. } = self;
             board.timers.ext_head = ext_head;
             board.timers.abort = false;
             if let Some(p) = prof.as_mut() {
@@ -573,13 +609,21 @@ impl Dcs {
                 if let Some(p) = prof.as_mut() {
                     p.0[(cpu.ppc & 0x3fff) as usize] += 1;
                 }
+                if let Some((d, _)) = disc.as_mut() {
+                    d.note(cpu, board);
+                }
                 if !cpu.events.is_empty() {
-                    for (t, e) in std::mem::take(&mut cpu.events) {
+                    let mut events = std::mem::take(&mut cpu.events);
+                    for (t, e) in events.drain(..) {
                         board.now = t;
                         match e {
                             Event::TimerEnable(on) => board.timer_enable_changed(on),
                             Event::SportTx(port, _) => sound_tx(cpu, board, dac, port),
                         }
+                    }
+                    // Keep the allocation (one event per DAC sample).
+                    if cpu.events.is_empty() {
+                        cpu.events = events;
                     }
                 }
                 board.timers.abort
@@ -591,6 +635,25 @@ impl Dcs {
         } else {
             target
         }
+    }
+
+    /// The sound CPU's state and a hash of its data memory, for `abcheck`.
+    pub fn ab_state(&self) -> String {
+        let c = &self.cpu;
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &w in self.board.dm.iter().chain(&self.board.iram) {
+            h = (h ^ w as u64).wrapping_mul(0x100_0000_01b3);
+        }
+        format!(
+            "adsp pc={:04X} cyc={} astat={:X} mstat={:X} sstat={:X} cntr={:X} imask={:X} core={:?} alt={:?} i={:X?} m={:?} l={:X?} sps={},{},{},{} dm={h:016X}",
+            c.pc, c.cycles, c.astat, c.mstat, c.sstat, c.cntr, c.imask, c.core, c.alt, c.i, c.m, c.l, c.pc_sp, c.cntr_sp, c.stat_sp, c.loop_sp
+        )
+    }
+
+    /// Use the recompiled sound-CPU code. False if this build has none.
+    pub fn enable_recomp(&mut self) -> bool {
+        self.board.rc = adsp_recomp::Recomp::new();
+        self.board.rc.is_some()
     }
 
     /// Run the board's timers due by `base` (MAME execute_timers).

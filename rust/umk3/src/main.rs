@@ -5,9 +5,10 @@
 //!       With --snap, write every Nth frame (default 60) to DIR/fNNNNNN.ppm.
 //!
 //!   umk3 abcheck PROG.bin [STEPS] [run options]
-//!       Run the recompiled code (--recomp) and the interpreter side by side
-//!       and compare the whole CPU and scheduler state after every
-//!       recompiled run, and memory once a frame.
+//!       Run the recompiled code (--recomp: main CPU, and the sound CPU's
+//!       with --snd) and the interpreters side by side and compare the whole
+//!       CPU, sound CPU and scheduler state after every recompiled run, and
+//!       memory once a frame.
 //!
 //!   umk3 compare PROG.bin TRACE [--max N] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Lockstep check against a MAME trace that logs the full register
@@ -136,7 +137,12 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
     }
     if let Some(path) = o.snd {
         let rom = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        bus.sound = wolfunit::Sound::Dcs(Box::new(dcs::Dcs::new(rom)));
+        let mut d = Box::new(dcs::Dcs::new(rom));
+        // --recomp: the sound CPU's recompiled code too, if this build has it.
+        if o.recomp && !d.enable_recomp() {
+            eprintln!("--recomp: no recompiled sound-CPU code in this build (make adsprecomp); interpreting it");
+        }
+        bus.sound = wolfunit::Sound::Dcs(d);
     }
     let cmos = o.nvram.filter(|p| std::path::Path::new(p).exists()).or(o.cmos);
     if let Some(path) = cmos {
@@ -435,7 +441,10 @@ fn ab_state(m: &Machine) -> String {
     format!(
         "pc={:08X} st={:08X} cyc={} regs={:08X?} io={:04X?} irq={} blits={} slice={}/{} base={} frame={}",
         c.pc, c.st, c.cycles, c.regs, c.io, b.irq, b.blits, b.slice_cycle, b.slice_target, b.base, m.frame.count
-    )
+    ) + &match &b.sound {
+        wolfunit::Sound::Dcs(d) => format!(" {}", d.ab_state()),
+        _ => String::new(),
+    }
 }
 
 fn hash_words(h: &mut u64, w: &[u16]) {
@@ -459,8 +468,10 @@ fn ab_mem(m: &Machine) -> u64 {
 /// instructions and compare the whole CPU and scheduler state.
 fn abcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let Some(rc) = recomp_or_exit(&Opts { recomp: true, ..*o }) else { unreachable!() };
-    let mut a = Machine::new(prog, o);
-    let mut b = Machine::new(prog, o);
+    // The recompiled machine also runs the sound CPU's recompiled code (if
+    // the build has it); the other interprets both.
+    let mut a = Machine::new(prog, &Opts { recomp: true, ..*o });
+    let mut b = Machine::new(prog, &Opts { recomp: false, ..*o });
     let (mut n, mut blocks, mut in_blocks) = (0u64, 0u64, 0u64);
     let mut last_frame = a.frame.count;
     let mut prev = ab_state(&a);

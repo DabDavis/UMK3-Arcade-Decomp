@@ -74,10 +74,20 @@ recomp: build/umk3_l12_prog.bin build/umk3_l12.flow.asm
 	target/release/recomp build/umk3_l12_prog.bin build/umk3_l12.flow.asm build/umk3_l12.table.tsv build/recomp
 	cargo build --release
 
+# Recompiled sound-CPU code (rust/umk3/src/dcs/adsp_recomp.rs): the DCS
+# program lives in RAM, so its code is found by a run (interpreted, with the
+# input script for in-game sound) that writes build/adsp_recomp/blocks.rs
+# at exit; then rebuild. `--recomp` uses it with the main CPU's.
+ADSPGEN_INPUTS ?= build/inp/coin_start.txt
+adsprecomp: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	UMK3_ADSPGEN=build/adsp_recomp target/release/umk3 run build/umk3_l12_prog.bin 130000000 --gfx build/umk3_l12_gfx.bin \
+		--snd build/umk3_snd.bin --pic build/umk3_pic.bin $(if $(wildcard $(ADSPGEN_INPUTS)),--inputs $(ADSPGEN_INPUTS)) >/dev/null
+	cargo build --release
+
 build:
 	mkdir -p build
 
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp

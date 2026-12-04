@@ -25,6 +25,11 @@ pub trait Bus {
     fn effects(&self) -> Option<u64> {
         None
     }
+    /// Run recompiled code at the CPU's PC, if the bus has some (see
+    /// `run_slice`). Returns false if it ran nothing.
+    fn run_block(&mut self, _cpu: &mut Adsp) -> bool {
+        false
+    }
 }
 
 /// The whole CPU state that decides what the next instructions do, for
@@ -140,6 +145,7 @@ impl Core {
         (self.sr >> 16) as u16
     }
     /// ALU X operand: AX0 AX1 AR MR0 MR1 MR2 SR0 SR1.
+    #[inline(always)]
     fn alu_x(&self, x: u32) -> u16 {
         match x {
             0 => self.ax0,
@@ -148,10 +154,12 @@ impl Core {
         }
     }
     /// ALU Y operand: AY0 AY1 AF 0.
+    #[inline(always)]
     fn alu_y(&self, y: u32) -> u16 {
         [self.ay0, self.ay1, self.af, 0][y as usize]
     }
     /// MAC X operand: MX0 MX1 AR MR0 MR1 MR2 SR0 SR1.
+    #[inline(always)]
     fn mac_x(&self, x: u32) -> u16 {
         match x {
             0 => self.mx0,
@@ -160,16 +168,19 @@ impl Core {
         }
     }
     /// MAC Y operand: MY0 MY1 MF 0.
+    #[inline(always)]
     fn mac_y(&self, y: u32) -> u16 {
         [self.my0, self.my1, self.mf, 0][y as usize]
     }
     /// Shifter X operand: SI SI AR MR0 MR1 MR2 SR0 SR1.
+    #[inline(always)]
     fn shift_x(&self, x: u32) -> u16 {
         match x {
             0 | 1 => self.si,
             _ => self.common_x(x),
         }
     }
+    #[inline(always)]
     fn common_x(&self, x: u32) -> u16 {
         match x {
             2 => self.ar,
@@ -229,7 +240,7 @@ pub struct Adsp {
     pub events: Vec<(u64, Event)>,
     reverse_table: Vec<u16>,
     /// Set by a conditional jump that went backwards a short way.
-    jumped_back: bool,
+    pub jumped_back: bool,
 }
 
 impl Default for Adsp {
@@ -502,6 +513,7 @@ impl Adsp {
 
     // ------------------------------------------------------------ conditions
 
+    #[inline(always)]
     fn condition(&mut self, c: u32) -> bool {
         let a = self.astat;
         let az = a & ZFLAG != 0;
@@ -550,6 +562,7 @@ impl Adsp {
         self.base[n] = self.i[n] & self.lmask[n];
     }
 
+    #[inline(always)]
     fn write_reg0(&mut self, r: u32, val: i32) {
         let c = &mut self.core;
         let v = val as u16;
@@ -576,6 +589,7 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn write_reg12(&mut self, n: usize, r: u32, val: i32) {
         match r >> 2 {
             0 => {
@@ -591,14 +605,17 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn write_reg1(&mut self, r: u32, val: i32) {
         self.write_reg12((r & 3) as usize, r, val);
     }
 
+    #[inline(always)]
     fn write_reg2(&mut self, r: u32, val: i32) {
         self.write_reg12(4 + (r & 3) as usize, r, val);
     }
 
+    #[inline(always)]
     fn write_reg3(&mut self, r: u32, val: i32) {
         match r {
             0x0 => self.astat = val as u32 & 0xff,
@@ -665,6 +682,7 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn read_reg0(&self, r: u32) -> i32 {
         let c = &self.core;
         let v = match r {
@@ -688,6 +706,7 @@ impl Adsp {
         v as i16 as i32
     }
 
+    #[inline(always)]
     fn read_reg12(&self, n: usize, r: u32) -> i32 {
         match r >> 2 {
             0 => self.i[n] as i32,
@@ -696,14 +715,17 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn read_reg1(&self, r: u32) -> i32 {
         self.read_reg12((r & 3) as usize, r)
     }
 
+    #[inline(always)]
     fn read_reg2(&self, r: u32) -> i32 {
         self.read_reg12(4 + (r & 3) as usize, r)
     }
 
+    #[inline(always)]
     fn read_reg3(&mut self, r: u32) -> i32 {
         match r {
             0x0 => self.astat as i32,
@@ -722,6 +744,7 @@ impl Adsp {
 
     // ------------------------------------------------------ address generators
 
+    #[inline(always)]
     fn dag(&mut self, ireg: usize, mreg: usize) -> u32 {
         let base = self.base[ireg];
         let addr = self.i[ireg];
@@ -736,10 +759,12 @@ impl Adsp {
         addr
     }
 
+    #[inline(always)]
     fn modify_address(&mut self, ireg: usize, mreg: usize) {
         self.dag(ireg, mreg);
     }
 
+    #[inline(always)]
     fn dag1(&mut self, op: u32) -> u32 {
         let a = self.dag(bits(op, 2, 2) as usize, bits(op, 0, 2) as usize);
         if self.mstat & MSTAT_REVERSE != 0 {
@@ -749,30 +774,36 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn dag2(&mut self, op: u32) -> u32 {
         self.dag(4 + bits(op, 2, 2) as usize, 4 + bits(op, 0, 2) as usize)
     }
 
+    #[inline(always)]
     fn data_read_dag1<B: Bus>(&mut self, bus: &mut B, op: u32) -> i32 {
         let a = self.dag1(op);
         bus.data_read(a) as i32
     }
 
+    #[inline(always)]
     fn data_write_dag1<B: Bus>(&mut self, bus: &mut B, op: u32, val: i32) {
         let a = self.dag1(op);
         bus.data_write(a, val as u16);
     }
 
+    #[inline(always)]
     fn data_read_dag2<B: Bus>(&mut self, bus: &mut B, op: u32) -> i32 {
         let a = self.dag2(op);
         bus.data_read(a) as i32
     }
 
+    #[inline(always)]
     fn data_write_dag2<B: Bus>(&mut self, bus: &mut B, op: u32, val: i32) {
         let a = self.dag2(op);
         bus.data_write(a, val as u16);
     }
 
+    #[inline(always)]
     fn pgm_read_dag2<B: Bus>(&mut self, bus: &mut B, op: u32) -> i32 {
         let a = self.dag2(op);
         let res = bus.program_read(a);
@@ -780,6 +811,7 @@ impl Adsp {
         (res >> 8) as i32
     }
 
+    #[inline(always)]
     fn pgm_write_dag2<B: Bus>(&mut self, bus: &mut B, op: u32, val: i32) {
         let a = self.dag2(op);
         bus.program_write(a, ((val << 8) as u32 | self.px as u32) & 0xff_ffff);
@@ -809,6 +841,7 @@ impl Adsp {
     }
 
     /// The ALU function of `op`; returns the result (not yet stored).
+    #[inline(always)]
     fn alu(&mut self, op: u32) -> i32 {
         let x = self.core.alu_x(bits(op, 8, 3)) as i32;
         let y = self.core.alu_y(bits(op, 11, 2)) as i32;
@@ -923,6 +956,7 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn alu_op_ar(&mut self, op: u32) {
         let mut r = self.alu(op);
         if self.mstat & MSTAT_SATURATE != 0 && self.astat & VFLAG != 0 {
@@ -931,6 +965,7 @@ impl Adsp {
         self.core.ar = r as u16;
     }
 
+    #[inline(always)]
     fn alu_op_af(&mut self, op: u32) {
         let r = self.alu(op);
         self.core.af = r as u16;
@@ -939,6 +974,7 @@ impl Adsp {
     // --------------------------------------------------------------------- MAC
 
     /// The multiplier function of `op`; None for the no-op.
+    #[inline(always)]
     fn mac(&self, op: u32) -> Option<i64> {
         let shift = if self.mstat & MSTAT_INTEGER != 0 { 0 } else { 1 };
         let xr = self.core.mac_x(bits(op, 8, 3));
@@ -970,6 +1006,7 @@ impl Adsp {
         Some(res)
     }
 
+    #[inline(always)]
     fn mac_op_mr(&mut self, op: u32) {
         if let Some(res) = self.mac(op) {
             let t = (res >> 31) & 0x1ff;
@@ -981,6 +1018,7 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn mac_op_mf(&mut self, op: u32) {
         if let Some(res) = self.mac(op) {
             self.core.mf = ((res as u32) >> 16) as u16;
@@ -989,6 +1027,7 @@ impl Adsp {
 
     // ----------------------------------------------------------------- shifter
 
+    #[inline(always)]
     fn shift(&mut self, op: u32, sc: i8, exp: bool) {
         let xr = self.core.shift_x(bits(op, 8, 3));
         let (xs, xu) = (xr as i16 as i32, xr as i32);
@@ -1099,11 +1138,13 @@ impl Adsp {
         }
     }
 
+    #[inline(always)]
     fn shift_op(&mut self, op: u32) {
         let sc = self.core.se as i8;
         self.shift(op, sc, true);
     }
 
+    #[inline(always)]
     fn shift_op_imm(&mut self, op: u32) {
         self.shift(op, op as i8, false);
     }
@@ -1217,9 +1258,14 @@ impl Adsp {
         let mut spin: Option<(Key, u64, u64)> = None;
         let mut event = false;
         loop {
-            bus.clock(self.cycles);
-            self.jumped_back = false;
-            self.step(bus);
+            // A recompiled block runs instructions for as long as each one
+            // needs none of the handling below (see `Bus::run_block`), and
+            // leaves the last one it ran for it.
+            if !bus.run_block(self) {
+                bus.clock(self.cycles);
+                self.jumped_back = false;
+                self.step(bus);
+            }
             event |= !self.events.is_empty();
             if self.jumped_back {
                 if let Some(fx) = bus.effects() {
@@ -1266,7 +1312,13 @@ impl Adsp {
     pub fn step<B: Bus>(&mut self, bus: &mut B) {
         self.ppc = self.pc;
         let op = bus.program_read(self.pc & 0x3fff);
+        self.exec(bus, op);
+    }
 
+    /// Execute `op`, fetched from `ppc` (= `pc`). Inlined, so recompiled
+    /// code that passes a constant gets only that instruction's work.
+    #[inline(always)]
+    pub fn exec<B: Bus>(&mut self, bus: &mut B, op: u32) {
         if self.pc != self.loop_addr {
             self.pc += 1;
         } else if self.condition(self.loop_condition) {
@@ -1618,6 +1670,7 @@ impl Adsp {
 
     /// The ALU/MAC part of a multifunction instruction: bits 17-18 of the
     /// opcode select MAC to MR, ALU to AR, MAC to MF, ALU to AF.
+    #[inline(always)]
     fn compute(&mut self, op: u32) {
         match bits(op, 17, 2) {
             0 => self.mac_op_mr(op),

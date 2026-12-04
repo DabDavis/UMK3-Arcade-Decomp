@@ -116,6 +116,42 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
 - What is left in the ADSP is real work (mixing loop 0115-011D etc.) and
   the 744k slices; an ADSP recompiler would have to handle program RAM.
 
+## Session 4 (2026-12-04, uncommitted): sound CPU recompiler
+- `rust/umk3/src/dcs/adsp_recomp.rs`. The DCS program is in RAM, so code is
+  found by a run: `make adsprecomp` (UMK3_ADSPGEN=build/adsp_recomp, 130M
+  interpreted with the input script) writes `build/adsp_recomp/blocks.rs`
+  at exit; `build.rs` sets `cfg(adsp_recomp)`. `--recomp` enables it
+  (`Dcs::enable_recomp`, called from `load`).
+- Discovery keeps one program-RAM snapshot per code version (a new one when
+  an executed word differs: the power-on program differs from the one
+  loaded after the main CPU resets the board at ~201M cycles); 10 versions,
+  294 blocks, 1909 instructions. Block starts: jump/return/interrupt
+  targets (non-sequential PCs) and code after gaps; max 48 instructions.
+  One start can have several versions, tried in order.
+- Each instruction is `cpu.exec(bus, CONST)`: `Adsp::step` split into fetch +
+  `#[inline(always)] exec`; the decoding helpers (`compute`, `alu`, `mac`,
+  `shift`, DAG, register access, `condition`) are `#[inline(always)]` so the
+  opcode folds. Interpreter speed unchanged.
+- Protocol (`Bus::run_block`, called at the top of `run_slice`'s loop): a
+  block continues only while `pc` is the next address (or its own start,
+  so DO loops spin inside), no events, no abort, no covered program write
+  (`Board::code_written`), no short backward jump (spin check) and more than
+  one cycle left; the instruction that fails that is left for `run_slice`
+  to finish exactly as after an interpreted step.
+- Validity: blocks keep their words; a write to a covered address (DM view
+  of external PM too) bumps an epoch; blocks re-check their words once per
+  epoch, and a mismatch falls back to the interpreter.
+- `abcheck` now runs the recompiled sound CPU on one side and the
+  interpreter on the other, and compares the ADSP state (`Dcs::ab_state`:
+  registers, cycles, stacks, DM/IRAM hash) at every main-CPU block exit.
+- `UMK3_ADSPPROF=1` also prints block runs, interpreted steps (mid-block vs
+  outside any block), the epoch and the hot blocks.
+- Speed (60M, --cmos --snd --pic): DCS run_slice 1.13 s interpreted, 0.46 s
+  recompiled; whole run 2.03 s to 1.51 s with --recomp (4.15 s interpreted).
+  What is left is real work (multifunction ops with DAG data access through
+  `Board::data_read/write`) and ~740k slices with spin detection; Ir counts
+  no longer track wall time well.
+
 ## Not yet verified / next steps
 1. ~~A/B lockstep~~ done (`abcheck`). Still to do: run `compare` (MAME lockstep) with
    `--recomp`, and `tools/dcs_check.sh` and `tools/pic_check.sh` with
