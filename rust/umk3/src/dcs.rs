@@ -133,6 +133,8 @@ pub struct Board {
     iram: Vec<u16>,
     pub control: [u16; 32],
     sound_bank: u16,
+    /// `bank_base()` for the current `sound_bank` (see `set_bank`).
+    bank_off: usize,
     pub latch_control: u16,
     pub input_data: u16,
     pub output_data: u16,
@@ -222,8 +224,13 @@ impl Drop for Dcs {
 
 impl Board {
     fn bank_base(&self) -> usize {
+        self.bank_off
+    }
+
+    fn set_bank(&mut self, d: u16) {
+        self.sound_bank = d & 0x7ff;
         let banks = self.rom.len() / 0x1000;
-        (self.sound_bank as usize % banks.max(1)) * 0x1000
+        self.bank_off = (self.sound_bank as usize % banks.max(1)) * 0x1000;
     }
 
     fn rom_word(&self, i: usize) -> u16 {
@@ -386,10 +393,9 @@ impl Board {
     }
 }
 
-impl Bus for Board {
-    #[inline]
-    fn data_read(&mut self, a: u32) -> u16 {
-        let a = a as usize & 0x3fff;
+impl Board {
+    #[inline(never)]
+    fn data_read_slow(&mut self, a: usize) -> u16 {
         match a {
             0x0000..=0x07ff => self.dm[a],
             0x0800..=0x1fff => (self.external_pm[a - 0x800] >> 8) as u16,
@@ -407,10 +413,9 @@ impl Bus for Board {
         }
     }
 
-    #[inline]
-    fn data_write(&mut self, a: u32, d: u16) {
-        self.effects += 1;
-        let a = a as usize & 0x3fff;
+    /// `effects` is already counted.
+    #[inline(never)]
+    fn data_write_slow(&mut self, a: usize, d: u16) {
         match a {
             0x0000..=0x07ff => self.dm[a] = d,
             0x0800..=0x1fff => {
@@ -420,11 +425,43 @@ impl Bus for Board {
                 let w = &mut self.external_pm[a - 0x800];
                 *w = (d as u32) << 8 | (*w & 0xff);
             }
-            0x3000 => self.sound_bank = d & 0x7ff,
+            0x3000 => self.set_bank(d),
             0x3400..=0x3403 => self.output_latch_write(d),
             0x3800..=0x39ff => self.iram[a - 0x3800] = d,
             0x3fe0..=0x3fff => self.control_write(a - 0x3fe0, d),
             _ => {}
+        }
+    }
+}
+
+impl Bus for Board {
+    /// Internal data RAM, IRAM and the sound ROM bank inline; the rest in
+    /// `data_read_slow`/`data_write_slow`.
+    #[inline(always)]
+    fn data_read(&mut self, a: u32) -> u16 {
+        let a = a as usize & 0x3fff;
+        if a < 0x800 {
+            return self.dm[a];
+        }
+        if a.wrapping_sub(0x2000) < 0x1000 {
+            return self.rom_word(self.bank_off + a - 0x2000);
+        }
+        if a.wrapping_sub(0x3800) < 0x200 {
+            return self.iram[a - 0x3800];
+        }
+        self.data_read_slow(a)
+    }
+
+    #[inline(always)]
+    fn data_write(&mut self, a: u32, d: u16) {
+        self.effects += 1;
+        let a = a as usize & 0x3fff;
+        if a < 0x800 {
+            self.dm[a] = d;
+        } else if a.wrapping_sub(0x3800) < 0x200 {
+            self.iram[a - 0x3800] = d;
+        } else {
+            self.data_write_slow(a, d);
         }
     }
 
@@ -483,6 +520,7 @@ impl Dcs {
             iram: vec![0; 0x200],
             control: [0; 32],
             sound_bank: 0,
+            bank_off: 0,
             latch_control: INPUT_EMPTY | OUTPUT_EMPTY,
             input_data: 0,
             output_data: 0,
@@ -513,7 +551,7 @@ impl Dcs {
     /// MAME dcs_reset (rev 1).
     fn dcs_reset(&mut self) {
         let b = &mut self.board;
-        b.sound_bank = 0;
+        b.set_bank(0);
         self.dac.size = 0;
         self.dac.incs = 0;
         self.dac.ireg = 0;

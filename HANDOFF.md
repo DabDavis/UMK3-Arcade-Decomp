@@ -176,6 +176,41 @@ session-3 baseline build.
 Remaining: main-CPU recompiled code + bus ~50%, DCS ~32% (`b_0115_0`
 mixing loop; per-instruction exit checks), PIC ~5%.
 
+## Session 6 (2026-12-04): memory fast paths, blitter rows, ADSP loop end
+New reference run (gameplay, closer to `play` than the boot-only 60M):
+`run PROG 130000000 --cmos build/mame/cmos.bin --gfx build/umk3_l12_gfx.bin
+--snd build/umk3_snd.bin --pic build/umk3_pic.bin --inputs build/inp/coin_start.txt --recomp`
+emulates 50.9 s of game time. Wall time 2.83 s -> 2.58 s (about 20x real time);
+interpreted 7.55 s -> 6.81 s. 60M boot benchmark 1.21 s -> 1.00 s.
+Measured split before the last two changes (Instant timers, since removed): blitter 0.60 s
+(now 0.41 s), DCS 0.94 s (now 0.85 s), PIC 0.19 s, the rest main CPU + video.
+- `Wolf::read_word`/`write_word`: RAM and ROM inline, the rest in
+  `read_slow`/`write_slow` (the palette-queue stall range stays slow). In
+  recompiled code an immediate fetch at a constant PC folds to one load.
+- Blitter: an unscaled row that does not wrap at XPOSMASK and whose source
+  and destination are in range is drawn by `span`/`run` (visible run
+  between the clip edges computed once, no per-pixel checks, one loop per
+  direction and nonzero op). Other rows use MAME's per-pixel loop. The old
+  `draw` is kept as `draw_ref` (test only); `draw_matches_reference`
+  compares them on 30k random blits (fails if `span` is broken on purpose).
+  Branchless writes were tried and were slower.
+- DCS `Board::data_read/write`: DM, IRAM and the sound ROM bank inline; the
+  bank offset is cached (`set_bank`) instead of a modulo per read. No
+  measurable gain alone.
+- `Adsp::exec`: the DO-loop end handling moved out of line (`loop_end`,
+  cold). It was inlined with a condition jump table into every recompiled
+  instruction. DCS 0.94 s -> 0.85 s.
+Checked: 60M and 130M WAVs byte-identical to the session-5 build; 92
+`--snap --every 30` frames (130M with gfx) byte-identical; interpreter
+final state unchanged; all tests pass; abcheck 130M with gfx and inputs
+identical (97.5% recompiled); `UMK3_FLAGS=--recomp tools/dcs_check.sh` 76/76.
+Notes: `run` without `--gfx` draws from an empty ROM (every row goes the
+slow way), so time gameplay with `--gfx`. The 60M boot benchmark spends
+16% in one delay loop (FFB9F390, `MOVE A0,@187FFB0h; DSJS A1`, 2.5M
+iterations); an exact skip for such loops is possible but only helps boot.
+In DCS, about 30% is outside the blocks (slice loop, spin detection, 2.2M
+interpreted steps); 1.6M slices.
+
 ## Not yet verified / next steps
 1. ~~A/B lockstep~~ done (`abcheck`). Still to do: run `compare` (MAME lockstep) with
    `--recomp`, and `tools/dcs_check.sh` and `tools/pic_check.sh` with

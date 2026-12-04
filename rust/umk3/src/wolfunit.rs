@@ -391,7 +391,52 @@ impl Bus for Wolf {
         std::mem::take(&mut self.stall)
     }
 
+    /// RAM and ROM inline (a fetch at a constant address folds to one
+    /// load); everything else in `read_slow`.
+    #[inline(always)]
     fn read_word(&mut self, a: u32) -> u16 {
+        if a >= 0xff80_0000 {
+            if let Some(&v) = self.rom.get(idx(a, 0xff80_0000)) {
+                return v;
+            }
+        } else if a.wrapping_sub(0x0100_0000) < 0x40_0000 {
+            return self.ram[idx(a, 0x0100_0000)];
+        }
+        self.read_slow(a)
+    }
+
+    #[inline(always)]
+    fn write_word(&mut self, a: u32, d: u16) {
+        // RAM outside the palette queue pointers (see write_slow).
+        if a.wrapping_sub(0x0100_0000) < 0x40_0000 && a.wrapping_sub(0x0106_a060) >= 0x40 {
+            self.ram[idx(a, 0x0100_0000)] = d;
+            return;
+        }
+        self.write_slow(a, d)
+    }
+
+    // MAME midtunit_video: a transfer moves one 512-word row (1024 entries).
+    fn to_shiftreg(&mut self, addr: u32, sr: &mut [u16]) -> bool {
+        let o = (addr >> 3) as usize;
+        let n = 1024.min(self.vram.len() - o);
+        sr[..n].copy_from_slice(&self.vram[o..o + n]);
+        if !self.vram_exact() {
+            self.hw(addr);
+        }
+        true
+    }
+
+    fn from_shiftreg(&mut self, addr: u32, sr: &[u16]) -> bool {
+        let o = (addr >> 3) as usize;
+        let n = 1024.min(self.vram.len() - o);
+        self.vram[o..o + n].copy_from_slice(&sr[..n]);
+        true
+    }
+}
+
+impl Wolf {
+    #[inline(never)]
+    fn read_slow(&mut self, a: u32) -> u16 {
         match a {
             0x0000_0000..=0x003f_ffff => {
                 if !self.vram_exact() {
@@ -457,7 +502,8 @@ impl Bus for Wolf {
         }
     }
 
-    fn write_word(&mut self, a: u32, d: u16) {
+    #[inline(never)]
+    fn write_slow(&mut self, a: u32, d: u16) {
         match a {
             0x0000_0000..=0x003f_ffff => self.vram_write(a, d),
             0x01a0_0000..=0x01a0_00ff | 0x01a8_0000..=0x01a8_00ff => self.dma_write(a & !0x0008_0000, d),
@@ -524,24 +570,6 @@ impl Bus for Wolf {
             0xff80_0000..=0xffff_ffff => {}
             _ => self.hw(a),
         }
-    }
-
-    // MAME midtunit_video: a transfer moves one 512-word row (1024 entries).
-    fn to_shiftreg(&mut self, addr: u32, sr: &mut [u16]) -> bool {
-        let o = (addr >> 3) as usize;
-        let n = 1024.min(self.vram.len() - o);
-        sr[..n].copy_from_slice(&self.vram[o..o + n]);
-        if !self.vram_exact() {
-            self.hw(addr);
-        }
-        true
-    }
-
-    fn from_shiftreg(&mut self, addr: u32, sr: &[u16]) -> bool {
-        let o = (addr >> 3) as usize;
-        let n = 1024.min(self.vram.len() - o);
-        self.vram[o..o + n].copy_from_slice(&sr[..n]);
-        true
     }
 }
 

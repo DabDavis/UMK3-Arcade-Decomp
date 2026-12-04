@@ -1308,6 +1308,21 @@ impl Adsp {
         used
     }
 
+    /// The PC is at the end of the innermost DO loop (out of line: it is
+    /// rare, and `exec` is inlined into every recompiled instruction).
+    #[cold]
+    #[inline(never)]
+    fn loop_end(&mut self) {
+        if self.condition(self.loop_condition) {
+            // condition not met, keep looping
+            self.pc = self.pc_stack_top();
+        } else {
+            self.loop_stack_pop();
+            self.pc_stack_pop_val();
+            self.pc += 1;
+        }
+    }
+
     /// One instruction (no interrupt check, cycle counters untouched).
     pub fn step<B: Bus>(&mut self, bus: &mut B) {
         self.ppc = self.pc;
@@ -1321,13 +1336,8 @@ impl Adsp {
     pub fn exec<B: Bus>(&mut self, bus: &mut B, op: u32) {
         if self.pc != self.loop_addr {
             self.pc += 1;
-        } else if self.condition(self.loop_condition) {
-            // condition not met, keep looping
-            self.pc = self.pc_stack_top();
         } else {
-            self.loop_stack_pop();
-            self.pc_stack_pop_val();
-            self.pc += 1;
+            self.loop_end();
         }
 
         match bits(op, 16, 8) {
