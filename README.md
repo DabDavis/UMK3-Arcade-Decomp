@@ -128,29 +128,46 @@ reference to check against.
   shift-register transfers; LINE and the other PIXBLTs stop with
   `Fault::Unimplemented`. `video.rs` is MAME's scanline timer: VCOUNT, the display
   interrupt, DPYADR, and HCOUNT, all in CPU cycles against the screen's pixel clock.
+- `rust/adsp2100`: no dependencies. A port of MAME's ADSP-21xx core (ADSP-2101/2105
+  paths), the DCS sound CPU, including MAME's integer wraparound in the multiplier
+  and its slice behaviour (interrupts checked when a slice starts; a jump to itself
+  or IDLE ends the slice).
 - `rust/umk3`: the Wolf-unit board. RAM, ROM, CMOS, palette, inputs and DIP switches
   (MAME defaults), VRAM in MAME's layout (pixel + palette byte per entry), video
   control register, the DMA blitter (`blitter.rs`, drawing and busy/IRQ timing),
   graphics ROMs, and MAME's UMK3 palette-queue slowdown (100 cycles per write to
-  `0106A060-0106A09F`, `init_umk3`). `hle.rs` stands in for the security PIC
-  (MAME's serial-number simulation, game 528) and the DCS sound board latches
-  (commands taken at once; `03E7` answers `0002`, as MAME's DCS does).
+  `0106A060-0106A09F`, `init_umk3`). `dcs.rs` is the DCS 8K sound board (MAME
+  `dcs_audio_8k_device`): the ADSP-2105 at 10 MHz running the sound ROMs, banked
+  ROM, latches, the internal timer, and MAME's high-level SPORT1 autobuffer that
+  copies half-buffers to the DAC (31.25 kHz) and raises IRQ1. It catches up to the
+  main CPU whenever the main CPU touches it and once a frame. `hle.rs` stands in for
+  the security PIC (MAME's serial-number simulation, game 528) and, when no sound
+  ROMs are loaded, for the DCS latches (`03E7` answers `0002`).
 
 ```sh
 make interp                       # cargo build --release
+make build/umk3_snd.bin           # sound ROMs (tools/prep_snd.py)
 target/release/umk3 run build/umk3_l12_prog.bin 200000000 \
-    --cmos build/mame/cmos.bin --gfx build/umk3_l12_gfx.bin --snap /tmp/frames --every 60
+    --cmos build/mame/cmos.bin --gfx build/umk3_l12_gfx.bin --snap /tmp/frames --every 60 \
+    --snd build/umk3_snd.bin --wav /tmp/umk3.wav
 make cpucompare MAX=20000000      # lockstep against MAME
 ```
 
-`run` boots the game on its own (about 15x real time) into attract mode; with
-`--snap` it writes every Nth frame as a PPM, scanned out the way MAME's
-`midtunit_video_device::scanline_update` does.
+`run` boots the game on its own (about 15x real time, 5-6x with sound) into attract
+mode; with `--snap` it writes every Nth frame as a PPM, scanned out the way MAME's
+`midtunit_video_device::scanline_update` does, and with `--snd`/`--wav` the sound.
+
+Sound check: MAME's `-wavwrite` output (at `-samplerate 31250`) is our DAC stream
+through a 7-tap smoothing filter (weights about .28/.46/.28) to within 1 LSB on
+average, over the attract music. Our music starts 0.15 s earlier than MAME's,
+because the main CPU's boot timing differs in the PIC/DCS handshakes (above), and
+in gameplay sound effects can land up to half a frame off against the music for the
+same reason.
 
 ### Playing
-`make play` (or `umk3 play PROG --gfx GFX [--cmos CMOS]`) opens a window at 2x
-scale and runs at the real 54.7 Hz (Tab fast-forwards, `--fast` always). There is no
-sound yet (the DCS board is only a stand-in).
+`make play` (or `umk3 play PROG --gfx GFX --snd SND [--cmos CMOS]`) opens a window
+at 2x scale with sound (cpal, the default output device) and runs at the real
+54.7 Hz (Tab fast-forwards, `--fast` always).
 
 | | move | HP | BL | HK | LP | RN | LK | coin | start |
 |---|---|---|---|---|---|---|---|---|---|
@@ -208,7 +225,8 @@ first N syncs with the registers that differed.
 4. Record more MAME sessions (above) until traces stop finding missed code.
 
 ## License
-MIT (see `LICENSE`), except `tools/dasm/mame/` and `rust/tms34010/` (with
-`tools/tms34010_optable.txt`), which are MAME code or derived from it, under
-BSD-3-Clause (see `tools/dasm/mame/LICENSE` and `rust/tms34010/LICENSE`). Mortal Kombat is a trademark of its owners; this
+MIT (see `LICENSE`), except `tools/dasm/mame/`, `rust/tms34010/` (with
+`tools/tms34010_optable.txt`) and `rust/adsp2100/`, which are MAME code or derived
+from it, under BSD-3-Clause (see `tools/dasm/mame/LICENSE`, `rust/tms34010/LICENSE`
+and `rust/adsp2100/LICENSE`). Mortal Kombat is a trademark of its owners; this
 repository contains no game code or data, and you need your own ROM set.

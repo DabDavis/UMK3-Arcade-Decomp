@@ -9,6 +9,9 @@ build/umk3_l12_prog.bin: tools/prep_rom.py | build
 build/umk3_l12_gfx.bin: tools/prep_gfx.py | build
 	python3 -I tools/prep_gfx.py $(ZIP) $@
 
+build/umk3_snd.bin: tools/prep_snd.py | build
+	python3 -I tools/prep_snd.py $(ZIP) $@
+
 build/tms34010-dasm: tools/dasm/main.cpp tools/dasm/emu.h tools/dasm/mame/34010dsm.cpp tools/dasm/mame/34010dsm.h | build
 	g++ -std=c++17 -O2 -Wall -Itools/dasm -Itools/dasm/mame -o $@ tools/dasm/main.cpp tools/dasm/mame/34010dsm.cpp
 
@@ -51,8 +54,8 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
 
 # Play in a window (keys: rust/umk3/src/play.rs). Uses the factory CMOS that
 # cpucompare saves, if there is one.
-play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
-	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin \
+play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin
+	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin \
 		$(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
 
 build:

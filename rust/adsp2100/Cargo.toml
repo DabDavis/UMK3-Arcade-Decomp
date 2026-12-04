@@ -1,0 +1,8 @@
+[package]
+name = "adsp2100"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "ADSP-2105 interpreter, ported from MAME's ADSP-21xx core (BSD-3-Clause)"
+
+[dependencies]

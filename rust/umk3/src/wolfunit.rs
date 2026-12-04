@@ -9,7 +9,9 @@
 //!   01400000-0145FFFF  CMOS (write-enabled one write at a time)
 //!   01480000-014FFFFF  CMOS write enable
 //!   01600000-0160001F  security PIC        (HLE, hle.rs; marked hardware)
-//!   01680000-0168001F  sound board (DCS)   (HLE, hle.rs; marked hardware)
+//!   01680000-0168001F  sound board (DCS)   (dcs.rs with the sound ROMs, else
+//!                      hle.rs; marked hardware either way: MAME's timing
+//!                      of the two CPUs differs from ours)
 //!   01800000-0187FFFF  I/O: inputs/DIPs; word 1 resets the DCS (bit 4) and
 //!                      PIC (bit 5); word 4 is PIC/DCS status (marked hardware)
 //!   01880000-018FFFFF  palette RAM
@@ -24,7 +26,8 @@
 //! `touched_hw`, so a lockstep comparison can take the result from MAME.
 
 use crate::blitter;
-use crate::hle::{Dcs, SerialPic, EMPTY_READ_STALL};
+use crate::dcs::{self, EMPTY_READ_STALL};
+use crate::hle::{self as hle, SerialPic};
 use tms34010::Bus;
 
 pub struct Wolf {
@@ -64,7 +67,7 @@ pub struct Wolf {
     /// Cycles to charge the current instruction (see `take_stall`).
     stall: u64,
     pub pic: SerialPic,
-    pub dcs: Dcs,
+    pub sound: Sound,
     /// Charge MAME's DCS empty-read stall. Off in lockstep comparisons,
     /// where MAME's (not our HLE's) latch state decides it.
     pub dcs_stall: bool,
@@ -116,7 +119,7 @@ impl Wolf {
             blits: 0,
             stall: 0,
             pic: SerialPic::new(528),
-            dcs: Dcs::new(),
+            sound: Sound::Hle(hle::Dcs::new()),
             dcs_stall: true,
         }
     }
@@ -133,7 +136,9 @@ impl Wolf {
     /// Advance to `self.now`: finish a blit whose time is up (MAME's
     /// dma_done timer: busy bit off, IRQ line on). Call before each step.
     pub fn update(&mut self) {
-        self.dcs.update(self.now);
+        if let Sound::Hle(d) = &mut self.sound {
+            d.update(self.now);
+        }
         if let Some(t) = self.dma_done_at {
             if self.now >= t {
                 self.dma_done_at = None;
@@ -227,7 +232,7 @@ impl Bus for Wolf {
             }
             0x0168_0000..=0x0168_001f => {
                 self.hw(a);
-                let (v, empty) = self.dcs.read();
+                let (v, empty) = self.sound.read(self.now);
                 if empty && self.dcs_stall {
                     self.stall += EMPTY_READ_STALL;
                 }
@@ -250,7 +255,7 @@ impl Bus for Wolf {
                 4 => {
                     // security PIC status << 12 | DCS latch control
                     self.hw(a);
-                    self.pic.status() << 12 | self.dcs.control()
+                    self.pic.status() << 12 | self.sound.control(self.now)
                 }
                 _ => 0xffff,
             },
@@ -289,9 +294,7 @@ impl Bus for Wolf {
                 self.iodata[n] = d;
                 if n == 1 {
                     // bit 4: sound CPU held in reset, bit 5: security PIC reset.
-                    if d & 0x10 != 0 {
-                        self.dcs.reset();
-                    }
+                    self.sound.reset_line(d & 0x10 != 0, self.now);
                     if d & 0x20 != 0 {
                         self.pic.reset();
                     }
@@ -303,7 +306,7 @@ impl Bus for Wolf {
             }
             0x0168_0000..=0x0168_001f => {
                 self.hw(a);
-                self.dcs.write(d & 0xff, self.now);
+                self.sound.write(d & 0xff, self.now);
             }
             0xff80_0000..=0xffff_ffff => {}
             _ => self.hw(a),
@@ -326,5 +329,58 @@ impl Bus for Wolf {
         let n = 1024.min(self.vram.len() - o);
         self.vram[o..o + n].copy_from_slice(&sr[..n]);
         true
+    }
+}
+
+/// The sound board: the real one (ADSP-2105 running the sound ROMs) or, with
+/// no sound ROMs loaded, a stand-in that answers the boot handshake.
+pub enum Sound {
+    Hle(hle::Dcs),
+    Dcs(Box<dcs::Dcs>),
+}
+
+impl Sound {
+    fn control(&mut self, now: u64) -> u16 {
+        match self {
+            Sound::Hle(d) => d.control(),
+            Sound::Dcs(d) => d.control(now),
+        }
+    }
+
+    fn read(&mut self, now: u64) -> (u16, bool) {
+        match self {
+            Sound::Hle(d) => d.read(),
+            Sound::Dcs(d) => {
+                let (v, empty) = d.read(now);
+                (v & 0xff, empty)
+            }
+        }
+    }
+
+    fn write(&mut self, data: u16, now: u64) {
+        match self {
+            Sound::Hle(d) => d.write(data, now),
+            Sound::Dcs(d) => d.write(data, now),
+        }
+    }
+
+    /// I/O word 1 bit 4 (sound CPU reset), on every write of that word.
+    fn reset_line(&mut self, held: bool, now: u64) {
+        match self {
+            Sound::Hle(d) => {
+                if held {
+                    d.reset();
+                }
+            }
+            Sound::Dcs(d) => d.reset_line(held, now),
+        }
+    }
+
+    /// Sound commands received so far.
+    pub fn commands(&self) -> &[u16] {
+        match self {
+            Sound::Hle(d) => &d.commands,
+            Sound::Dcs(d) => &d.commands,
+        }
     }
 }

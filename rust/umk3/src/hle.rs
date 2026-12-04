@@ -103,9 +103,6 @@ const INPUT_EMPTY: u16 = 0x0800;
 const OUTPUT_EMPTY: u16 = 0x0400;
 /// 6 ms at 6.25 MHz.
 const REPLY_CYCLES: u64 = 37_500;
-/// MAME's data_r: "If the cpu is reading empty data it is probably polling
-/// so eat some cycles".
-pub const EMPTY_READ_STALL: u64 = 4444;
 
 impl Dcs {
     pub fn new() -> Self {

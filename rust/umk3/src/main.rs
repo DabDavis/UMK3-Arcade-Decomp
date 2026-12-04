@@ -14,7 +14,10 @@
 //!       touched hardware that is not emulated yet, registers are taken from
 //!       MAME ("hw sync"). Any other difference stops the run with a report.
 
+#[cfg(feature = "window")]
+mod audio;
 mod blitter;
+mod dcs;
 mod hle;
 mod input;
 #[cfg(feature = "window")]
@@ -49,6 +52,10 @@ struct Opts<'a> {
     dump: Option<u64>,
     /// --inputs FILE: input script (input.rs) driving the ports.
     inputs: Option<&'a str>,
+    /// --snd FILE: sound ROM image (tools/prep_snd.py); runs the DCS board.
+    snd: Option<&'a str>,
+    /// --wav FILE: write the sound output (needs --snd).
+    wav: Option<&'a str>,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -107,6 +114,10 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
     if let Some(path) = o.gfx {
         bus.gfx = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     }
+    if let Some(path) = o.snd {
+        let rom = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        bus.sound = wolfunit::Sound::Dcs(Box::new(dcs::Dcs::new(rom)));
+    }
     if let Some(path) = o.cmos {
         // MAME's nvram file: the CMOS words, little-endian.
         let data = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -152,6 +163,51 @@ fn frame_end(f: &mut Frame, cpu: &Cpu, bus: &Wolf, o: &Opts) -> Option<u64> {
     Some(done)
 }
 
+/// Sound output to a 16-bit mono WAV file.
+struct Wav {
+    path: String,
+    data: Vec<i16>,
+    rate: f64,
+}
+
+impl Wav {
+    fn create(path: &str) -> Self {
+        Wav { path: path.to_string(), data: vec![], rate: 31250.0 }
+    }
+
+    /// Bring the sound board up to `cycles` and take its samples.
+    fn add(&mut self, bus: &mut Wolf, cycles: u64) {
+        if let wolfunit::Sound::Dcs(d) = &mut bus.sound {
+            d.run_until(cycles);
+            self.rate = d.sample_rate;
+            self.data.append(&mut d.samples);
+        }
+    }
+
+    fn finish(&self) {
+        let rate = self.rate.round() as u32;
+        let n = self.data.len() as u32 * 2;
+        let mut out = Vec::with_capacity(44 + n as usize);
+        out.extend(b"RIFF");
+        out.extend((36 + n).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes()); // PCM
+        out.extend(1u16.to_le_bytes()); // mono
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * 2).to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        out.extend(16u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(n.to_le_bytes());
+        for s in &self.data {
+            out.extend(s.to_le_bytes());
+        }
+        std::fs::write(&self.path, out).unwrap_or_else(|e| panic!("{}: {e}", self.path));
+        println!("wrote {} ({:.1} s at {rate} Hz)", self.path, self.data.len() as f64 / rate as f64);
+    }
+}
+
 /// Apply the input script's values for the frame just completed.
 fn apply_inputs(script: &mut Option<input::Script>, bus: &mut Wolf, done: Option<u64>) {
     if let (Some(s), Some(k)) = (script.as_mut(), done) {
@@ -177,9 +233,15 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
     let mut frame = Frame::new();
     let mut script = o.inputs.map(input::Script::load);
+    let mut wav = o.wav.map(Wav::create);
     for n in 0..steps {
         tick(&mut cpu, &mut bus, &mut frame);
         let done = frame_end(&mut frame, &cpu, &bus, o);
+        if done.is_some() {
+            if let Some(w) = wav.as_mut() {
+                w.add(&mut bus, cpu.cycles);
+            }
+        }
         apply_inputs(&mut script, &mut bus, done);
         cpu.check_interrupt(&mut bus);
         if let Err(f) = cpu.step(&mut bus) {
@@ -188,7 +250,16 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         }
     }
     println!("ran {steps} instructions, PC={:08X} cycles={} blits={}", cpu.pc, cpu.cycles, bus.blits);
-    println!("sound commands: {}", bus.dcs.commands.iter().map(|c| format!("{c:04X}")).collect::<Vec<_>>().join(" "));
+    let cmds = bus.sound.commands();
+    println!(
+        "sound commands ({}): {}",
+        cmds.len(),
+        cmds.iter().take(40).map(|c| format!("{c:02X}")).collect::<Vec<_>>().join(" ")
+    );
+    if let Some(w) = wav.as_mut() {
+        w.add(&mut bus, cpu.cycles);
+        w.finish();
+    }
     ExitCode::SUCCESS
 }
 
@@ -473,6 +544,8 @@ fn main() -> ExitCode {
         every: opt("--every").map_or(60, |v| v.parse().expect("--every N")),
         dump: opt("--dump").map(|v| v.parse().expect("--dump N")),
         inputs: opt("--inputs"),
+        snd: opt("--snd"),
+        wav: opt("--wav"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -483,7 +556,8 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--inputs F] [--snap DIR [--every N]]\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
-                 \x20      umk3 play PROG.bin --gfx F [--cmos F] [--inputs F | --record F] [--fast]"
+                 \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--inputs F | --record F] [--fast]\n\
+                 \x20      (--snd F: sound ROM image; run also takes --wav OUT)"
             );
             ExitCode::FAILURE
         }

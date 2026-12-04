@@ -9,7 +9,9 @@
 //!   P2  I J K L move   U HP  O BL  P HK   7 LP  8 RN  9 LK   6 coin  2 start
 //!   F2 test   F3 service coin   Tab fast-forward   Esc quit
 
+use crate::audio::Audio;
 use crate::input::{self, Cabinet, Pad, Recorder, Script};
+use crate::wolfunit::Sound;
 use crate::{apply_inputs, frame_end, load, tick, Frame, Opts, VIS_H, VIS_W};
 use minifb::{Key, Scale, Window, WindowOptions};
 use std::process::ExitCode;
@@ -69,6 +71,17 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
             return ExitCode::FAILURE;
         }
     };
+    let mut audio = match (&bus.sound, Audio::open()) {
+        (Sound::Dcs(_), Ok(a)) => Some(a),
+        (Sound::Dcs(_), Err(e)) => {
+            eprintln!("no sound: {e}");
+            None
+        }
+        _ => {
+            eprintln!("no sound: pass --snd (the sound ROM image, tools/prep_snd.py)");
+            None
+        }
+    };
     let mut buf = vec![0u32; VIS_W * VIS_H];
     let period = Duration::from_secs_f64(FRAME_TIME);
     let mut next = Instant::now();
@@ -91,6 +104,13 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
         for (d, &i) in buf.iter_mut().zip(&frame.px) {
             let c = bus.palette[i as usize] as u32;
             *d = c8(c >> 10) << 16 | c8(c >> 5) << 8 | c8(c);
+        }
+        if let Sound::Dcs(d) = &mut bus.sound {
+            d.run_until(cpu.cycles);
+            if let Some(a) = audio.as_mut() {
+                a.push(&d.samples, d.sample_rate);
+            }
+            d.samples.clear();
         }
         if let Err(e) = window.update_with_buffer(&buf, VIS_W, VIS_H) {
             eprintln!("window: {e}");
