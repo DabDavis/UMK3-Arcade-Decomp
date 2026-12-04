@@ -1,0 +1,8 @@
+[package]
+name = "pic16c5x"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "PIC16C57 interpreter, ported from MAME's PIC16C5x core (BSD-3-Clause)"
+
+[dependencies]

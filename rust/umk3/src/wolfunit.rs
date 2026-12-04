@@ -8,7 +8,8 @@
 //!                      cycles, as in MAME's init_umk3)
 //!   01400000-0145FFFF  CMOS (write-enabled one write at a time)
 //!   01480000-014FFFFF  CMOS write enable
-//!   01600000-0160001F  security PIC        (HLE, hle.rs; marked hardware)
+//!   01600000-0160001F  security PIC        (security.rs with the PIC ROM,
+//!                      else hle.rs and marked hardware)
 //!   01680000-0168001F  sound board (DCS)   (dcs.rs with the sound ROMs, else
 //!                      hle.rs; marked hardware either way: MAME's timing
 //!                      of the two CPUs differs from ours)
@@ -21,6 +22,10 @@
 //!   02000000-06FFFFFF  graphics ROM reads (when an image is loaded)
 //!   FF800000-FFFFFFFF  program ROM
 //!
+//! Timing: the main CPU's cycle count (`now`) is the clock; other devices
+//! that run their own programs (the PIC) are brought up to the end of each
+//! MAME timeslice (`slice_end`), which the driver finds from `next_timer`.
+//!
 //! Regions marked "hardware" are not emulated exactly: reads return FFFFh
 //! (or the HLE's answer) and writes are dropped. Every access to them sets
 //! `touched_hw`, so a lockstep comparison can take the result from MAME.
@@ -28,6 +33,7 @@
 use crate::blitter;
 use crate::dcs::{self, EMPTY_READ_STALL};
 use crate::hle::{self as hle, SerialPic};
+use crate::security::Pic;
 use tms34010::Bus;
 
 pub struct Wolf {
@@ -58,16 +64,26 @@ pub struct Wolf {
     /// CPU cycle count at the start of the current instruction (set by the
     /// driver before each step).
     pub now: u64,
-    /// Cycle at which the running blit finishes.
-    dma_done_at: Option<u64>,
+    /// Time at which the running blit finishes.
+    dma_done_at: Option<Time>,
     /// DMA interrupt line (CPU INT1).
     pub irq: bool,
     /// Blits started (statistics).
     pub blits: u64,
     /// Cycles to charge the current instruction (see `take_stall`).
     stall: u64,
-    pub pic: SerialPic,
+    pub security: Security,
     pub sound: Sound,
+    /// End of the last MAME timeslice: the scheduler's base time.
+    pub base: Time,
+    /// The instruction just executed called MAME's scheduler synchronize()
+    /// (a timer set to fire now), which ends the main CPU's slice after it.
+    pub sync: bool,
+    /// Main CPU cycle at which the current slice ends (cached by the driver)
+    /// and whether something may have moved it (a blit started, the sound
+    /// board ran).
+    pub slice_cycle: u64,
+    pub retime: bool,
     /// Charge MAME's DCS empty-read stall. Off in lockstep comparisons,
     /// where MAME's (not our HLE's) latch state decides it.
     pub dcs_stall: bool,
@@ -79,10 +95,31 @@ pub fn screen() -> tms34010::Screen {
     tms34010::Screen { width: 506, height: 289, vblank_start: 274, num: 25, den: 32 }
 }
 
-/// MAME's TMS34010 runs at 50 MHz / 8: 160 ns a cycle. A blit takes 41 ns
-/// a pixel.
-fn blit_cycles(pixels: u32) -> u64 {
-    pixels as u64 * 41 / 160
+/// Time in attoseconds since power-on: MAME's attotime as one number.
+/// (Everything but MAME's 1/60 s scheduling quantum is whole picoseconds.)
+pub type Time = u128;
+pub const AS_PER_PS: Time = 1_000_000;
+/// MAME's TMS34010 runs at 50 MHz / 8: 160 ns a cycle.
+pub const AS_PER_CYCLE: Time = 160_000 * AS_PER_PS;
+/// 8 MHz pixel clock.
+pub const AS_PER_PIXEL: Time = 125_000 * AS_PER_PS;
+/// A blit takes 41 ns a pixel.
+const AS_PER_BLIT_PIXEL: Time = 41_000 * AS_PER_PS;
+/// MAME's sound manager updates its streams 50 times a second (a timer).
+const SOUND_UPDATE: Time = 20_000_000_000 * AS_PER_PS;
+/// MAME's default scheduling quantum (no driver sets one): 1/60 s.
+const QUANTUM: Time = 1_000_000_000_000_000_000 / 60;
+/// The screen (506 x 289 pixel clocks) starts at the top of vertical
+/// blank, line 274. Its timers: vertical blank start (from the end of the
+/// first frame on), vertical blank end 35 lines later (likewise), and line 0,
+/// 15 lines into every frame.
+const LINE: Time = 506 * AS_PER_PIXEL;
+const FRAME: Time = 289 * LINE;
+
+/// The main CPU cycle in which time `t` falls: MAME runs the CPU through a
+/// slice ending at `t` while instructions start before this.
+pub fn cycle_of(t: Time) -> u64 {
+    (t / AS_PER_CYCLE) as u64
 }
 
 /// DIP switches as MAME's mk3 input defaults set them: test switch off,
@@ -118,8 +155,12 @@ impl Wolf {
             irq: false,
             blits: 0,
             stall: 0,
-            pic: SerialPic::new(528),
+            security: Security::Hle(SerialPic::new(528)),
             sound: Sound::Hle(hle::Dcs::new()),
+            base: 0,
+            sync: false,
+            slice_cycle: 0,
+            retime: false,
             dcs_stall: true,
         }
     }
@@ -140,12 +181,47 @@ impl Wolf {
             d.update(self.now);
         }
         if let Some(t) = self.dma_done_at {
-            if self.now >= t {
+            if self.now >= cycle_of(t) {
                 self.dma_done_at = None;
                 self.dma[Self::DMA_COMMAND] &= !0x8000;
                 self.irq = true;
             }
         }
+    }
+
+    /// The next timer after the base time that ends a MAME timeslice, other
+    /// than the main CPU's scanline timer (the driver has that one): the
+    /// quantum, screen timers, the sound manager's update, the blitter, the
+    /// sound board's timers.
+    pub fn next_timer(&self) -> Time {
+        let base = self.base;
+        let k = base / FRAME;
+        let screen = [k * FRAME + 15 * LINE, (k + 1) * FRAME, (k + 1) * FRAME + 15 * LINE, (k + 1) * FRAME + 35 * LINE]
+            .into_iter()
+            .chain((k >= 1).then_some(k * FRAME + 35 * LINE))
+            .filter(|&t| t > base)
+            .min()
+            .unwrap();
+        let sound = (base / SOUND_UPDATE + 1) * SOUND_UPDATE;
+        let dma = self.dma_done_at.filter(|&t| t > base).unwrap_or(Time::MAX);
+        let dcs = match &self.sound {
+            Sound::Dcs(d) => (d.next_timer_ps() as Time * AS_PER_PS).max(base + 1),
+            Sound::Hle(_) => Time::MAX,
+        };
+        (base + QUANTUM).min(screen).min(sound).min(dma).min(dcs)
+    }
+
+    /// A MAME timeslice ends at `t`: the devices that run after the main CPU
+    /// catch up to it.
+    pub fn slice_end(&mut self, t: Time) {
+        let ps = (t / AS_PER_PS) as u64;
+        if let Sound::Dcs(d) = &mut self.sound {
+            d.run_to_ps(ps);
+        }
+        if let Security::Pic(p) = &mut self.security {
+            p.run_to(ps);
+        }
+        self.base = t;
     }
 
     /// VRAM word as the CPU would read it now (no side effects).
@@ -187,6 +263,7 @@ impl Wolf {
             return;
         }
         self.irq = false;
+        self.sync = true;
         if d & 0x8000 == 0 {
             return;
         }
@@ -195,7 +272,8 @@ impl Wolf {
         }
         let pixels = blitter::execute(&self.dma, &self.gfx, &mut self.vram);
         self.blits += 1;
-        self.dma_done_at = Some(self.now + blit_cycles(pixels));
+        self.retime = true;
+        self.dma_done_at = Some(self.now as Time * AS_PER_CYCLE + pixels as Time * AS_PER_BLIT_PIXEL);
     }
 
     fn hw(&mut self, addr: u32) {
@@ -226,12 +304,17 @@ impl Bus for Wolf {
                 self.dma[reg]
             }
             0x01b0_0000..=0x01b0_001f => self.control,
-            0x0160_0000..=0x0160_001f => {
-                self.hw(a);
-                self.pic.read()
-            }
+            0x0160_0000..=0x0160_001f => match &mut self.security {
+                Security::Hle(p) => {
+                    let v = p.read();
+                    self.hw(a);
+                    v
+                }
+                Security::Pic(p) => p.read(),
+            },
             0x0168_0000..=0x0168_001f => {
                 self.hw(a);
+                self.retime = true;
                 let (v, empty) = self.sound.read(self.now);
                 if empty && self.dcs_stall {
                     self.stall += EMPTY_READ_STALL;
@@ -255,7 +338,8 @@ impl Bus for Wolf {
                 4 => {
                     // security PIC status << 12 | DCS latch control
                     self.hw(a);
-                    self.pic.status() << 12 | self.sound.control(self.now)
+                    self.retime = true;
+                    self.security.status() << 12 | self.sound.control(self.now)
                 }
                 _ => 0xffff,
             },
@@ -293,20 +377,40 @@ impl Bus for Wolf {
                 let n = idx(a, 0x0180_0000) % 8;
                 self.iodata[n] = d;
                 if n == 1 {
-                    // bit 4: sound CPU held in reset, bit 5: security PIC reset.
+                    // bit 4: sound CPU held in reset, bit 5: security PIC
+                    // reset. MAME sets the sound CPU's reset line, which
+                    // synchronizes.
                     self.sound.reset_line(d & 0x10 != 0, self.now);
-                    if d & 0x20 != 0 {
-                        self.pic.reset();
+                    self.retime = true;
+                    match &mut self.security {
+                        Security::Hle(p) => {
+                            if d & 0x20 != 0 {
+                                p.reset();
+                            }
+                        }
+                        Security::Pic(p) => p.reset_line(d & 0x20 != 0),
                     }
+                    self.sync = true;
                 }
             }
-            0x0160_0000..=0x0160_001f => {
-                self.hw(a);
-                self.pic.write(d & 0xff);
-            }
+            0x0160_0000..=0x0160_001f => match &mut self.security {
+                Security::Hle(p) => {
+                    p.write(d & 0xff);
+                    self.hw(a);
+                }
+                Security::Pic(p) => {
+                    // MAME security_w: offset 0 only
+                    if a == 0x0160_0000 {
+                        p.write(d & 0xff);
+                    }
+                }
+            },
             0x0168_0000..=0x0168_001f => {
                 self.hw(a);
                 self.sound.write(d & 0xff, self.now);
+                self.retime = true;
+                // MAME's dcs data_w synchronizes
+                self.sync = true;
             }
             0xff80_0000..=0xffff_ffff => {}
             _ => self.hw(a),
@@ -381,6 +485,22 @@ impl Sound {
         match self {
             Sound::Hle(d) => &d.commands,
             Sound::Dcs(d) => &d.commands,
+        }
+    }
+}
+
+/// The security chip: MAME's simulation of its replies (no ROM), or the PIC
+/// running its program.
+pub enum Security {
+    Hle(SerialPic),
+    Pic(Box<Pic>),
+}
+
+impl Security {
+    fn status(&self) -> u16 {
+        match self {
+            Security::Hle(p) => p.status(),
+            Security::Pic(p) => p.status(),
         }
     }
 }

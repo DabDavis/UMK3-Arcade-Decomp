@@ -96,26 +96,39 @@ impl Cpu {
         self.video.as_ref().map(|v| (v.next_v, v.next_cycle))
     }
 
+    /// Pixel time of the next scanline callback (MAME's scantimer expiry).
+    pub fn next_scanline_px(&self) -> Option<u64> {
+        self.video.as_ref().map(|v| v.next_px)
+    }
+
     /// Run the scanline callbacks due at the current cycle count. Returns
     /// true if a display interrupt was raised. Call before each instruction.
     /// `line(vcount, params)` is called for each displayed line, when MAME
     /// draws it.
     pub fn video_update(&mut self, mut line: impl FnMut(u16, &DisplayParams)) -> bool {
         let mut di = false;
-        while let Some(v) = &self.video {
-            if self.cycles < v.next_cycle {
-                break;
-            }
-            let (vc, now) = (v.next_v, v.next_px);
-            di |= self.scanline(vc, &mut line);
-            let v = self.video.as_mut().unwrap();
-            let vtotal = self.io[ioreg::VTOTAL];
-            let next = if vc + 1 > vtotal { 0 } else { vc + 1 };
-            v.next_v = next;
-            v.next_px = v.screen.next_line_start(next as u64, now);
-            v.next_cycle = v.screen.cycle_of(v.next_px);
+        while let Some(d) = self.video_update_one(&mut line) {
+            di |= d;
         }
         di
+    }
+
+    /// Run the next scanline callback if it is due at the current cycle
+    /// count: Some(display interrupt raised), or None if none is due.
+    pub fn video_update_one(&mut self, line: &mut impl FnMut(u16, &DisplayParams)) -> Option<bool> {
+        let v = self.video.as_ref()?;
+        if self.cycles < v.next_cycle {
+            return None;
+        }
+        let (vc, now) = (v.next_v, v.next_px);
+        let di = self.scanline(vc, line);
+        let v = self.video.as_mut().unwrap();
+        let vtotal = self.io[ioreg::VTOTAL];
+        let next = if vc + 1 > vtotal { 0 } else { vc + 1 };
+        v.next_v = next;
+        v.next_px = v.screen.next_line_start(next as u64, now);
+        v.next_cycle = v.screen.cycle_of(v.next_px);
+        Some(di)
     }
 
     /// MAME get_display_params for a 34010 (none if the display is off).

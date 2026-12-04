@@ -14,6 +14,9 @@
 #      as DIR/mame/NNNN.png, ours as DIR/ours/fNNNNNN.ppm, for tools/frame_diff.sh;
 #      with DUMP=K also palette, I/O registers and VRAM at frame K (DIR/*/dump.txt).
 #      INPUTS=FILE: an input script (rust/umk3/src/input.rs) for both sides.
+#      PIC=FILE: run the security PIC's program (tools/prep_pic.py) instead of
+#      simulating its replies. SND=FILE: run the DCS sound board from its ROMs
+#      (tools/prep_snd.py) instead of the stand-in.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROMPATH="${ROMPATH:-/opt/fightcade/emulator/fbneo/ROMs}"
@@ -38,7 +41,9 @@ local dbg = manager.machine.debugger
 dbg:command('trace $fifo,maincpu,noloop,{tracelog "R$fields|",pc,st,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,sp,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,b10,b11,b12,b13,b14,totalcycles}')
 dbg:command("go")
 LUA
-snap_args=() mame_snap=() input_args=()
+snap_args=() mame_snap=() input_args=() pic_args=()
+if [ -n "${PIC:-}" ]; then pic_args=(--pic "$PIC"); fi
+if [ -n "${SND:-}" ]; then pic_args+=(--snd "$SND"); fi
 if [ -n "${INPUTS:-}" ]; then
     # Input script (rust/umk3/src/input.rs): set the IN0/IN1/IN2 fields from
     # each line once frame FRAME is done; frames counted as for snapshots.
@@ -103,4 +108,4 @@ mame umk3 -rompath "$ROMPATH" -cfg_directory "$WORK/cfg" -nvram_directory "$WORK
     "${mame_snap[@]}" -video none -sound none -nothrottle -seconds_to_run "${SECONDS_TO_RUN:-60}" >/dev/null 2>&1 &
 mame_pid=$!
 trap 'kill $mame_pid 2>/dev/null || true; rm -f "$fifo" "$lua"' EXIT
-"$ROOT/target/release/umk3" compare "$ROOT/build/umk3_l12_prog.bin" "$fifo" --max "$MAX" --cmos "$cmos" --gfx "$ROOT/build/umk3_l12_gfx.bin" "${snap_args[@]}" "${input_args[@]}"
+"$ROOT/target/release/umk3" compare "$ROOT/build/umk3_l12_prog.bin" "$fifo" --max "$MAX" --cmos "$cmos" --gfx "$ROOT/build/umk3_l12_gfx.bin" "${snap_args[@]}" "${input_args[@]}" "${pic_args[@]}"

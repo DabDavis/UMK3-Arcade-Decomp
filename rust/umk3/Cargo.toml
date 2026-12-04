@@ -8,6 +8,7 @@ description = "UMK3 arcade port workbench: Wolf-unit machine + lockstep checks a
 [dependencies]
 tms34010 = { path = "../tms34010" }
 adsp2100 = { path = "../adsp2100" }
+pic16c5x = { path = "../pic16c5x" }
 minifb = { version = "0.27", optional = true }
 cpal = { version = "0.15", optional = true }
 

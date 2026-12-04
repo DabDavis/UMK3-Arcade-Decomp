@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/tms34010", "rust/adsp2100", "rust/umk3"]
+members = ["rust/tms34010", "rust/adsp2100", "rust/pic16c5x", "rust/umk3"]
 
 [profile.release]
 debug = 1

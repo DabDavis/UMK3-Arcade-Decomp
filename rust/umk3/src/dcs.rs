@@ -400,9 +400,31 @@ impl Dcs {
 
     // ----------------------------------------------------------- scheduling
 
+    /// The board's next timer (ps), for the scheduler: internal timer,
+    /// half-buffer timer, IRQ1 pulse end.
+    pub fn next_timer_ps(&self) -> u64 {
+        const PS: u64 = 100_000;
+        [self.board.timer_next.map(|c| c * PS), self.buf_next.map(|t| (t * PS).div_ceil(self.buf_den)), self.irq1_clear.map(|c| c * PS)]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(u64::MAX)
+    }
+
+    /// Run to time `t` (ps).
+    pub fn run_to_ps(&mut self, t: u64) {
+        let target = t / 100_000;
+        self.run_until_adsp(target);
+        // timers due at the slice end fire now (MAME: after the slice)
+        while self.cpu.cycles >= target && self.fire_timers(self.cpu.cycles) {}
+    }
+
     /// Run the sound CPU and the board's timers up to main-CPU cycle `tms_now`.
     pub fn run_until(&mut self, tms_now: u64) {
-        let target = from_tms(tms_now);
+        self.run_until_adsp(from_tms(tms_now));
+    }
+
+    fn run_until_adsp(&mut self, target: u64) {
         while self.cpu.cycles < target {
             let now = self.cpu.cycles;
             if self.fire_timers(now) {

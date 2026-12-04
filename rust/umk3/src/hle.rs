@@ -1,11 +1,11 @@
-//! High-level stand-ins for the two boards the main CPU talks to but we do
-//! not emulate at the chip level: the security PIC and the DCS sound board.
+//! High-level stand-ins for the security PIC and the DCS sound board, used
+//! when their ROMs are not loaded (security.rs and dcs.rs run the real
+//! programs).
 //!
 //! Both are polled with timeout loops, so their exact timing decides how
 //! many instructions a poll takes. MAME emulates the real chips (PIC16C57,
 //! ADSP-2105); these do not match that timing, so a lockstep comparison
-//! still takes the values MAME read (the accesses are marked as hardware).
-//! They are for running the game on its own.
+//! takes the values MAME read (the accesses are marked as hardware).
 
 /// MAME's midway_serial_pic_device (the simulation, not the PIC program):
 /// clocks out 16 bytes encoding a serial number, game number and date.

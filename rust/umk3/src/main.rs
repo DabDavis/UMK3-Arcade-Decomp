@@ -22,6 +22,7 @@ mod hle;
 mod input;
 #[cfg(feature = "window")]
 mod play;
+mod security;
 mod wolfunit;
 
 use std::collections::VecDeque;
@@ -29,7 +30,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::process::ExitCode;
 use tms34010::{Bus, Cpu, Fault};
-use wolfunit::Wolf;
+use wolfunit::{Time, Wolf};
 
 const RETI: u16 = 0x0940;
 
@@ -56,6 +57,9 @@ struct Opts<'a> {
     snd: Option<&'a str>,
     /// --wav FILE: write the sound output (needs --snd).
     wav: Option<&'a str>,
+    /// --pic FILE: the security PIC's program (U64 dump, tools/prep_pic.py);
+    /// runs the PIC instead of simulating its replies.
+    pic: Option<&'a str>,
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
@@ -116,6 +120,10 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
     let mut bus = Wolf::new(&image);
     if let Some(path) = o.gfx {
         bus.gfx = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    }
+    if let Some(path) = o.pic {
+        let rom = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        bus.security = wolfunit::Security::Pic(Box::new(security::Pic::new(&rom)));
     }
     if let Some(path) = o.snd {
         let rom = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -255,8 +263,38 @@ fn apply_inputs(script: &mut Option<input::Script>, bus: &mut Wolf, done: Option
 /// Bring timers up to the cycle count before an instruction: DMA done,
 /// scanlines. MAME takes an interrupt as soon as one is pending, enabled
 /// and IE is set, so checking before each instruction matches it.
+///
+/// Also ends the MAME timeslices that are over: a slice runs to the next
+/// timer, and the main CPU executes the instructions that start before that
+/// time's cycle; an instruction that synchronizes ends it early, at the
+/// instruction's end. The devices that run after the main CPU (the PIC)
+/// catch up at each slice end.
 fn tick(cpu: &mut Cpu, bus: &mut Wolf, f: &mut Frame) {
     bus.now = cpu.cycles;
+    if bus.sync || bus.retime || cpu.cycles >= bus.slice_cycle {
+        bus.retime = false;
+        let next_timer = |cpu: &Cpu, bus: &Wolf| {
+            let line = cpu.next_scanline_px().map_or(Time::MAX, |p| p as Time * wolfunit::AS_PER_PIXEL);
+            (bus.next_timer().min(line), line)
+        };
+        if std::mem::take(&mut bus.sync) {
+            let s = cpu.cycles as Time * wolfunit::AS_PER_CYCLE;
+            if s < next_timer(cpu, bus).0 {
+                bus.slice_end(s);
+            }
+        }
+        loop {
+            let (t, line) = next_timer(cpu, bus);
+            if wolfunit::cycle_of(t) > cpu.cycles {
+                bus.slice_cycle = wolfunit::cycle_of(t);
+                break;
+            }
+            bus.slice_end(t);
+            if t == line {
+                cpu.video_update_one(&mut |v, p| f.line(&bus.vram, v, p));
+            }
+        }
+    }
     bus.update();
     cpu.set_int1(bus.irq);
     cpu.video_update(|v, p| f.line(&bus.vram, v, p));
@@ -584,6 +622,7 @@ fn main() -> ExitCode {
         snd: opt("--snd"),
         wav: opt("--wav"),
         nvram: opt("--nvram"),
+        pic: opt("--pic"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),

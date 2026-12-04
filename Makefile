@@ -12,6 +12,9 @@ build/umk3_l12_gfx.bin: tools/prep_gfx.py | build
 build/umk3_snd.bin: tools/prep_snd.py | build
 	python3 -I tools/prep_snd.py $(ZIP) $@
 
+build/umk3_pic.bin: tools/prep_pic.py | build
+	python3 -I tools/prep_pic.py $(ZIP) $@
+
 build/tms34010-dasm: tools/dasm/main.cpp tools/dasm/emu.h tools/dasm/mame/34010dsm.cpp tools/dasm/mame/34010dsm.h | build
 	g++ -std=c++17 -O2 -Wall -Itools/dasm -Itools/dasm/mame -o $@ tools/dasm/main.cpp tools/dasm/mame/34010dsm.cpp
 
@@ -49,14 +52,18 @@ coverage: build/umk3_l12.flow.asm
 interp:
 	cargo build --release
 
-cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
-	tools/cpu_compare.sh $(MAX)
+# The security PIC and the sound board run from their ROMs (PIC=, SND=); pass
+# PIC= SND= (empty) to use the stand-ins in hle.rs instead.
+PIC ?= $(CURDIR)/build/umk3_pic.bin
+SND ?= $(CURDIR)/build/umk3_snd.bin
+cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic.bin build/umk3_snd.bin
+	PIC=$(PIC) SND=$(SND) tools/cpu_compare.sh $(MAX)
 
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
 # factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
-play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin
-	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin \
+play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin \
 		--nvram build/play_cmos.bin $(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
 
 build:

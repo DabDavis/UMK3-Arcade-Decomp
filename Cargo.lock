@@ -686,6 +686,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "pic16c5x"
+version = "0.1.0"
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1002,6 +1006,7 @@ dependencies = [
  "adsp2100",
  "cpal",
  "minifb",
+ "pic16c5x",
  "tms34010",
 ]
 
