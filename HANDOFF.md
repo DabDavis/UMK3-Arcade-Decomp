@@ -327,3 +327,7 @@ interpreted steps); 1.6M slices.
   FFAE9090) on Kitana at frame 2532-2533.
 - tools/attacks.py / make attacks. Attacks 0-0Eh are the same for all 15
   playable lists (normals); Motaro and Kahn have their own.
+- Normal attack ids named with tools/inputs/two_player_normals.txt (P2 joins
+  and stays idle, so P1's attacks are not interrupted): 0 HK 1 LK 2 HP 3 LP
+  4 sweep 5/6/7 crouch LP/HK/LK 8 uppercut 9/A jump-up P/K B/C angled jump K/P
+  D roundhouse E F+LK. do_attack (FFAFEFE0); fighter process +350h = attack id.

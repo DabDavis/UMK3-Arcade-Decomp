@@ -118,6 +118,7 @@ struct proc reg=A13
 .E0  save_a7    long  # resume PC
 .140 opp_obj    long  # fighter and button-event processes: the opponent's object
 .170 opp_proc   long  # ... and the opponent's process
+.350 attack                 # fighters: id of the attack being done (attack_lists)
 # Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
 # sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
 # (sets game_state), 6 camera_proc, 8 (44 sites; wait in the loop at FF9BBDF0), 11h attract,
@@ -156,7 +157,11 @@ FFAD5C40 hit_reactions       # = reaction_table + 2 entries; attack_check: victi
 FFAEF440 block_reactions     # attack_check, blocked hit: [A11 low byte]
 FFAF2480 attack_lists        # long per character id -> list of descriptor pointers by attack id
                              # (tools/attacks.py, make attacks)
-FFAF23D0 attack_desc         # A0 = attack id, A8 = attacker: A0 = descriptor
+FFAF23D0 attack_desc         # A0 = attack id, A8 = attacker: A0 = descriptor. Normals (same in every
+                             # playable list, checked with inputs): 0 HK, 1 LK, 2 HP, 3 LP, 4 sweep,
+                             # 5/6/7 crouch LP/HK/LK, 8 uppercut, 9/A jump-up punch/kick, B/C angled
+                             # jump kick/punch, D roundhouse, E F+LK
+FFAFEFE0 do_attack           # process-stack call: A9 = animation, A10 = active frames, A11 = attack id
 FFAFF400 attack_check        # A0 = attack id (attack_desc), descriptor 7 words: box (4), A11 (hit reaction << 8 |
                              # block reaction), A7 (damage << 8 | low byte, used when blocked), one more;
                              # tests the box against the opponent (skipped if its flags bit 8 is set);

@@ -12,6 +12,8 @@ Characters that share a list are printed once. A descriptor is 7 words:
   damage << 8 | the byte the blocked path compares (FFAFFEC0)
   one more word (1 almost everywhere)
 Seen in a run: Reptile's attack 0Bh (26 damage, hit reaction 0Ah) on Kitana.
+The normals (ids 0-0Eh, shared by every playable list) were named by doing
+each one against an idle second player (--at attack_check, A0).
 """
 import struct
 import sys
@@ -24,6 +26,12 @@ CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao
          "Classic-Sub-Zero Human-Smoke Noob-Saibot Motaro Shao-Kahn").split()
 
 
+NORMALS = ["high kick", "low kick", "high punch", "low punch", "sweep (B+LK)",
+           "crouch LP", "crouch HK", "crouch LK", "uppercut (D+HP)", "jump-up punch",
+           "jump-up kick", "jump kick (angled)", "jump punch (angled)", "roundhouse (B+HK)",
+           "F+LK"]
+
+
 def main():
     rom = open(sys.argv[1], "rb").read()
 
@@ -33,6 +41,7 @@ def main():
     def l(a):
         return struct.unpack_from("<I", rom, (a - ROM_BASE) // 8)[0]
 
+    bosses = {l(ATTACK_LISTS + 32 * 0x18), l(ATTACK_LISTS + 32 * 0x19)}   # Motaro, Shao Kahn
     by_list = {}
     for c, name in enumerate(CHARS):
         by_list.setdefault(l(ATTACK_LISTS + 32 * c), []).append(f"{c:02X} {name}")
@@ -43,8 +52,9 @@ def main():
         while DESC_LO <= l(base + 32 * i) < DESC_HI:
             p = l(base + 32 * i)
             x, y, bw, bh, react, dmg, w6 = (w(p + 16 * k) for k in range(7))
+            name = NORMALS[i] if i < len(NORMALS) and base not in bosses else ""
             print(f"   {i:2X} {p:08X}  {x:04X} {y:04X} {bw:04X} {bh:04X}  {react >> 8:2X}  {react & 255:2X}"
-                  f"  {dmg >> 8:3d}  {dmg & 255:3d}  {w6:04X}")
+                  f"  {dmg >> 8:3d}  {dmg & 255:3d}  {w6:04X}  {name}")
             i += 1
 
 
