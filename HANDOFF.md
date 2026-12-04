@@ -1,7 +1,7 @@
 # Handoff: static recompiler (started 2026-12-04)
 
-Last pushed commit: `e746d34` (recompiler start). The "Session 2" items
-below are **uncommitted**. Commit and push only when asked.
+Last pushed commit: `5f0292a` (abcheck, block chaining). Commit and push
+only when asked.
 
 ## Goal (agreed with the user)
 A **cycle-exact** recompiler for the main TMS34010 code: the same cycles,
@@ -67,7 +67,7 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
   Most of the cost is the per-instruction exit check and the `ppc`/`pc`/`now`
   stores.
 
-## Session 2 (2026-12-04, uncommitted)
+## Session 2 (2026-12-04, pushed 5f0292a)
 - **`umk3 abcheck PROG [STEPS] [run options]`**: A/B lockstep. One machine
   runs recompiled, a second one is interpreted; after each recompiled run
   the interpreter steps the same number of instructions, then PC, ST,
@@ -94,6 +94,27 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
   accesses match MAME in 60 s.
 - Note: without `--cmos` the game sits in a loop at FFBA0E20 (no blits in
   60M); the HANDOFF reference numbers use `--cmos build/mame/cmos.bin`.
+
+## Session 3 (2026-12-04, uncommitted): sound CPU spin-loop skip
+- Profiling (`UMK3_ADSPPROF=1 umk3 run ... --snd ...` prints the ADSP's hot
+  program addresses at exit; `UMK3_ADSPPROF=FILE` also dumps program RAM as
+  24-bit big-endian words) showed 81% of ADSP instructions in two
+  3-instruction wait loops, 0137 and 013D:
+  `AR = IMASK; AF = AR - AY0; IF GE/LT JUMP back`.
+- `Adsp::run_slice` now skips them exactly. On a short backward conditional
+  jump (< 16 words) it records the CPU state (`Key`), the bus's effects count
+  (`Bus::effects`: writes and I/O reads; the DCS board counts them) and the
+  cycle count. If the next arrival has the same state, the same effects count
+  and no events, nothing in the loop can change before the slice ends
+  (interrupts are only checked at slice start or by the CPU's own writes),
+  so the whole iterations left in the slice are skipped. MAME does the same
+  for a jump to itself (icount = 0).
+- 60M main instructions, `--cmos --snd --pic --recomp`: 3.43 s to 2.03 s.
+  ADSP instructions executed 274M to 54M. WAV byte-identical to the pushed
+  version's, same final state; also byte-identical over 130M with the
+  inputs script (gameplay sound), and `dcs_check.sh` 76/76 with --recomp.
+- What is left in the ADSP is real work (mixing loop 0115-011D etc.) and
+  the 744k slices; an ADSP recompiler would have to handle program RAM.
 
 ## Not yet verified / next steps
 1. ~~A/B lockstep~~ done (`abcheck`). Still to do: run `compare` (MAME lockstep) with

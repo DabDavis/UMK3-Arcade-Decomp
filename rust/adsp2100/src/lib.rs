@@ -19,6 +19,33 @@ pub trait Bus {
     fn program_write(&mut self, addr: u32, data: u32);
     /// Called before each instruction with the cycle count at its start.
     fn clock(&mut self, _cycles: u64) {}
+    /// A count of accesses with side effects or time-dependent results
+    /// (writes, I/O reads), or None if the bus does not keep one. With a
+    /// count, `run_slice` may skip spin loops (see there).
+    fn effects(&self) -> Option<u64> {
+        None
+    }
+}
+
+/// The whole CPU state that decides what the next instructions do, for
+/// spotting a spin loop (an iteration that ends in the state it began).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    regs: [u32; 13],
+    core: Core,
+    alt: Core,
+    i: [u32; 8],
+    m: [i32; 8],
+    l: [u32; 8],
+    base: [u32; 8],
+    px: u8,
+    flags: [u8; 5],
+    loop_stack: [u32; LOOP_STACK_DEPTH],
+    cntr_stack: [u32; CNTR_STACK_DEPTH],
+    pc_stack: [u32; PC_STACK_DEPTH],
+    stat_stack: [[u32; 3]; STAT_STACK_DEPTH],
+    sps: [usize; 4],
+    irq: [bool; 12],
 }
 
 /// Things the core reports to the board, in the instruction that caused them.
@@ -201,6 +228,8 @@ pub struct Adsp {
     /// at its start.
     pub events: Vec<(u64, Event)>,
     reverse_table: Vec<u16>,
+    /// Set by a conditional jump that went backwards a short way.
+    jumped_back: bool,
 }
 
 impl Default for Adsp {
@@ -280,6 +309,7 @@ impl Adsp {
             irq_state: [false; 6],
             irq_latch: [false; 6],
             icount: 0,
+            jumped_back: false,
             cycles: 0,
             events: vec![],
             reverse_table,
@@ -1129,6 +1159,45 @@ impl Adsp {
         self.generate_irq(LINES[indx as usize], indx)
     }
 
+    fn key(&self) -> Key {
+        Key {
+            regs: [
+                self.pc,
+                self.ppc,
+                self.loop_addr,
+                self.loop_condition,
+                self.cntr,
+                self.astat,
+                self.sstat,
+                self.mstat,
+                self.mstat_prev,
+                self.astat_clear,
+                self.imask,
+                self.icntl,
+                self.ifc,
+            ],
+            core: self.core,
+            alt: self.alt,
+            i: self.i,
+            m: self.m,
+            l: self.l,
+            base: self.base,
+            px: self.px,
+            flags: [self.flagout, self.flagin, self.fl0, self.fl1, self.fl2],
+            loop_stack: self.loop_stack,
+            cntr_stack: self.cntr_stack,
+            pc_stack: self.pc_stack,
+            stat_stack: self.stat_stack,
+            sps: [self.pc_sp, self.cntr_sp, self.stat_sp, self.loop_sp],
+            irq: {
+                let mut a = [false; 12];
+                a[..6].copy_from_slice(&self.irq_state);
+                a[6..].copy_from_slice(&self.irq_latch);
+                a
+            },
+        }
+    }
+
     // --------------------------------------------------------------- execution
 
     /// One MAME timeslice of `cycles` cycles (execute_run): interrupts are
@@ -1143,9 +1212,41 @@ impl Adsp {
         self.check_irqs();
         let start = self.cycles;
         let mut stolen = 0;
+        // The last arrival at a short backward jump's target: state, bus
+        // effects count, cycle count; and whether an event happened since.
+        let mut spin: Option<(Key, u64, u64)> = None;
+        let mut event = false;
         loop {
             bus.clock(self.cycles);
+            self.jumped_back = false;
             self.step(bus);
+            event |= !self.events.is_empty();
+            if self.jumped_back {
+                if let Some(fx) = bus.effects() {
+                    let key = self.key();
+                    // `cycles` counts up to the instruction just run.
+                    let now = self.cycles + 1;
+                    match spin {
+                        Some((k, f, c)) if !event && k == key && f == fx => {
+                            // One whole iteration changed nothing (no state,
+                            // no effects, no events), and interrupts are not
+                            // checked inside a slice: every further iteration
+                            // is the same. Skip the whole ones that fit; the
+                            // rest of the slice runs normally.
+                            let period = (now - c) as i32;
+                            let left = self.icount - 1;
+                            if period > 0 && left >= period {
+                                let skip = left / period * period;
+                                self.icount -= skip;
+                                self.cycles += skip as u64;
+                            }
+                            spin = None;
+                        }
+                        _ => spin = Some((key, fx, now)),
+                    }
+                    event = false;
+                }
+            }
             if after(self, bus) && self.icount > 0 {
                 stolen = self.icount;
                 self.icount = 0;
@@ -1389,6 +1490,8 @@ impl Adsp {
                     self.pc = bits(op, 4, 14);
                     if self.pc == self.ppc {
                         self.icount = 0;
+                    } else if self.pc < self.ppc && self.ppc - self.pc < 16 {
+                        self.jumped_back = true;
                     }
                 }
             }

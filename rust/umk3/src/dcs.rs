@@ -116,6 +116,8 @@ impl Timers {
 
 /// Memory, latches and timers: everything but the CPU.
 pub struct Board {
+    /// Writes and I/O reads so far (adsp2100::Bus::effects).
+    effects: u64,
     /// Sound ROMs, one byte per 16-bit word (tools/prep_snd.py); a word
     /// reads as FFxxh.
     rom: Vec<u8>,
@@ -172,6 +174,35 @@ pub struct Dcs {
     pub commands: Vec<u16>,
     /// Times at which a command's add_quantum() was made (see `fire`).
     pub boosts: Vec<Time>,
+    /// UMK3_ADSPPROF: instructions per program address, slices run.
+    prof: Option<(Vec<u64>, u64)>,
+}
+
+impl Drop for Dcs {
+    fn drop(&mut self) {
+        let Some((h, slices)) = &self.prof else { return };
+        let total: u64 = h.iter().sum();
+        eprintln!("ADSP: {total} instructions in {slices} slices ({:.1} per slice)", total as f64 / *slices as f64);
+        if let Some(path) = std::env::var_os("UMK3_ADSPPROF").filter(|p| !p.is_empty() && p != "1") {
+            // Program RAM as 24-bit big-endian words, for a disassembler.
+            let bytes: Vec<u8> = (0..0x2000usize).flat_map(|a| {
+                let w = match a {
+                    0..=0x3ff => self.board.internal_pm[a],
+                    0x800.. => self.board.external_pm[a - 0x800],
+                    _ => 0,
+                };
+                [(w >> 16) as u8, (w >> 8) as u8, w as u8]
+            }).collect();
+            let _ = std::fs::write(path, bytes);
+        }
+        let mut v: Vec<_> = h.iter().enumerate().filter(|x| *x.1 > 0).collect();
+        v.sort_by(|a, b| b.1.cmp(a.1));
+        let mut acc = 0;
+        for (pc, &c) in v.iter().take(40) {
+            acc += c;
+            eprintln!("  {pc:04X} {c:>11} {:5.1}% {:5.1}%", 100.0 * c as f64 / total as f64, 100.0 * acc as f64 / total as f64);
+        }
+    }
 }
 
 impl Board {
@@ -343,14 +374,21 @@ impl Bus for Board {
             0x0000..=0x07ff => self.dm[a],
             0x0800..=0x1fff => (self.external_pm[a - 0x800] >> 8) as u16,
             0x2000..=0x2fff => self.rom_word(self.bank_base() + a - 0x2000),
-            0x3400..=0x3403 => self.input_latch_read(),
+            0x3400..=0x3403 => {
+                self.effects += 1;
+                self.input_latch_read()
+            }
             0x3800..=0x39ff => self.iram[a - 0x3800],
-            0x3fe0..=0x3fff => self.control_read(a - 0x3fe0),
+            0x3fe0..=0x3fff => {
+                self.effects += 1;
+                self.control_read(a - 0x3fe0)
+            }
             _ => 0,
         }
     }
 
     fn data_write(&mut self, a: u32, d: u16) {
+        self.effects += 1;
         let a = a as usize & 0x3fff;
         match a {
             0x0000..=0x07ff => self.dm[a] = d,
@@ -371,12 +409,16 @@ impl Bus for Board {
         match a {
             0x0000..=0x03ff => self.internal_pm[a],
             0x0800..=0x1fff => self.external_pm[a - 0x800],
-            0x3000..=0x3003 => (self.input_latch_read() as u32) << 8,
+            0x3000..=0x3003 => {
+                self.effects += 1;
+                (self.input_latch_read() as u32) << 8
+            }
             _ => 0,
         }
     }
 
     fn program_write(&mut self, a: u32, d: u32) {
+        self.effects += 1;
         let a = a as usize & 0x3fff;
         match a {
             0x0000..=0x03ff => self.internal_pm[a] = d,
@@ -389,11 +431,16 @@ impl Bus for Board {
     fn clock(&mut self, cycles: u64) {
         self.now = cycles;
     }
+
+    fn effects(&self) -> Option<u64> {
+        Some(self.effects)
+    }
 }
 
 impl Dcs {
     pub fn new(rom: Vec<u8>) -> Self {
         let board = Board {
+            effects: 0,
             rom,
             internal_pm: vec![0; 0x400],
             external_pm: vec![0; 0x1800],
@@ -419,7 +466,8 @@ impl Dcs {
             log: std::env::var_os("UMK3_LATCHLOG").map(|p| std::io::BufWriter::new(std::fs::File::create(p).expect("UMK3_LATCHLOG"))),
         };
         let dac = Dac { size: 0, incs: 0, ireg: 0, ireg_base: 0, period: 0, started: None, sample_rate: 31250.0, samples: vec![] };
-        let mut dcs = Dcs { cpu: Adsp::new(), board, dac, suspended: false, commands: vec![], boosts: vec![] };
+        let mut dcs = Dcs { cpu: Adsp::new(), board, dac, suspended: false, commands: vec![], boosts: vec![],
+            prof: std::env::var_os("UMK3_ADSPPROF").map(|_| (vec![0; 0x4000], 0)) };
         // MAME machine_reset: reset_w(0), reset_w(1).
         dcs.dcs_reset();
         dcs.cpu.reset();
@@ -515,10 +563,16 @@ impl Dcs {
         if self.suspended {
             self.cpu.cycles += n as u64;
         } else {
-            let Dcs { cpu, board, dac, .. } = self;
+            let Dcs { cpu, board, dac, prof, .. } = self;
             board.timers.ext_head = ext_head;
             board.timers.abort = false;
+            if let Some(p) = prof.as_mut() {
+                p.1 += 1;
+            }
             cpu.run_slice(board, n, |cpu, board| {
+                if let Some(p) = prof.as_mut() {
+                    p.0[(cpu.ppc & 0x3fff) as usize] += 1;
+                }
                 if !cpu.events.is_empty() {
                     for (t, e) in std::mem::take(&mut cpu.events) {
                         board.now = t;
