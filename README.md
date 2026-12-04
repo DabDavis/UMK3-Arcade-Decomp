@@ -29,7 +29,10 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/dcs_check.sh`: checks the sound board's latch traffic, with times, against MAME.
 - `symbols.txt`: hand-maintained names for addresses. Add to it as you learn things.
   `ADDR NAME` lines, plus `struct NAME p1=BASE p2=BASE` followed by `.OFFSET field` lines,
-  which name the field in every copy (`p1_health`, `p2_health`).
+  which name the field in every copy (`p1_health`, `p2_health`). `struct NAME reg=A8`
+  instead names fields reached through a register by convention: the listing gets
+  `; A8.xpos` after `*A8(80h)`. `ADDR NAME code` also makes ADDR a code entry point
+  (for code only reachable through tables flow.py does not follow).
 
 ## Usage
     make                                   # everything below
@@ -272,12 +275,13 @@ first N syncs with the registers that differed.
 ## Next steps
 1. Name things. Done: the process system, object lists and allocation, the player block
    (state, object, process, character, health, input histories), damage, random,
-   inline switch tables, game states. Next: the object fields (`+160h` flags; bits
-   11/12 halve or quarter damage), the per-character move tables
-   (`button_press_moves`), the rest of the game-state handlers (switch at `FF808540`)
-   and the per-process ids (`+20h`).
-2. Register-relative names: `*A13(20h)` (process) and `*A8(1F0h)` (object) fields
-   cannot be named from `symbols.txt` yet; flow.py would need per-register types.
+   inline switch tables, game states, object motion fields, the per-character button
+   handlers and the special-move matcher. Next: the move list entries (kinds at
+   `move_kind_table`, the two history readers, joystick codes), the `+160h` object
+   flags (bits 11/12 halve or quarter damage), the rest of the game-state handlers
+   (switch at `FF808540`) and the process ids (`+20h`).
+2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
+   real per-register types in flow.py would make them exact.
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
    (`make coverage`).
 4. Record more MAME sessions (above) until traces stop finding missed code.

@@ -31,7 +31,8 @@ struct player p1=10609A0 p2=1061550
 .90  char                   # character id (list below)
 .C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
 .130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
-                            # (button << 16 | frame_count). +3D0h and +910h look the same (unseen yet)
+                            # (button << 16 | frame_count). +910h looks the same (unseen yet)
+.3D0 stick_hist             # joystick events (codes >= 6), same layout; read by match_input_seq
 .670 release_hist           # button releases, same layout
 
 # Character ids, from the "<NAME> WINS" text table (char_wins_text, indexed by id) and
@@ -42,8 +43,21 @@ struct player p1=10609A0 p2=1061550
 # 12 Scorpion  13 Reptile   14 Ermac      15 classic Sub-Zero  16 human Smoke
 # 17 Noob Saibot 18 Motaro  19 Shao Kahn
 
-# Objects: 210h bits each. +0 next; lists sorted by +C0h (long) then +A0h (long);
-# +180h scale? (1000100h at alloc); +1F0h character id for fighters.
+# Objects, 210h bits each, from obj_free. Object code keeps the current one in A8
+# (a convention, not a rule: check before trusting an A8.* comment).
+struct obj reg=A8
+.00  next                   # long: display list link
+.40  xvel                   # long, 16.16, added to xpos by the object pass (FF804000)
+.60  yvel                   # long, 16.16
+.80  xpos                   # long, 16.16 (fighters ~ 1F0h-235h)
+.A0  ypos                   # long, 16.16; second sort key
+.C0  z                      # long: first sort key of the display lists
+.F0  oflags                 # bit 4: mirror the image
+.160 flags                  # fighters: bits 11/12 halve/quarter damage taken
+.180 scale                  # 1000100h at alloc (y.x, 8.8?)
+.1A0 blit_parts             # long: buffer anim_set_frame fills, one entry per image part
+.1D0 frame                  # long: current animation frame (list of image headers)
+.1F0 char                   # word: character id (fighters)
 010608C0 obj_free
 0105DC10 obj_list0
 0105DC30 obj_list1
@@ -54,8 +68,20 @@ FF8178E0 reset
 FF99E610 char_wins_text      # long per character id -> "KANO WINS" ...
 FF806E80 obj_alloc           # A0 = cleared object from obj_free (Z set when none)
 FF81C5B0 input_hist_push     # A1 = ring (press_hist...), A0 = button: logs button << 16 | frame_count
-FF9CD620 button_press_moves  # long per button -> long per character id -> handler (0 = none)
+FF9CD620 button_press_moves  # long per button (0 hp 1 lp 2 bl 3 hk 4 lk 5 run) -> long per character id 0-17h -> handler (0 = none)
 FF9D2210 button_release_moves # same, for releases
+FF9CCEC0 special_move_scan    # A14 = move list (each handler sets it): entries of 160h bits until a 0 long:
+                              # +40h kind (word, -> move_kind_table), +50h pre-check routine or 0,
+                              # +70h action routine, +90h input sequence (match_input_seq); first match runs
+FF9CD0B0 match_input_seq      # A11 = sequence: frame window, then input codes until 0 (0-5 buttons from
+                              # press_hist, 6+ stick from stick_hist, by the first code); C set if all
+                              # seen within the window
+FF9D88A0 press_hist_of_a8     # A7 = ring pointer, A6 = ring, for the side whose object is A8
+FF9D8960 stick_hist_of_a8
+FF9D8820 hist_prev            # A7 back one entry (wrapping in the ring A6): A0 = that entry
+FF9EFE10 move_kind_table
+FF96B150 obj_stop            # A8: xvel = yvel = 0
+FF9BA1A0 anim_set_frame      # A8, A0 = frame: sets +1D0h, fills the blit parts (mirrored by oflags bit 4)
 FF8071B0 obj_insert          # A0 = object -> obj_list0, sorted
 FF9B6660 obj_insert_a8       # obj_insert(A8)
 FF9B6980 process_set_entry   # A0 = process, A7 = new entry: sleep 1, fresh stack
@@ -65,8 +91,13 @@ FF81DDB0 display_irq        # trap 10 (DI): frames_pending++, frame_count++
 FF8045D0 dma_irq            # trap 1 (INT1, blitter done)
 
 # Routines identified while building tools/flow.py (names with ? are guesses)
-# Processes (cooperative; A13 = current process). Node: +0 next, +20h id (word),
-# +30h sleep ticks, +40h saved A7-A12 (A7 = resume PC), stack A12 grows down from +6F0h.
+# Processes (cooperative). The dispatcher keeps the running one in A13.
+struct proc reg=A13
+.00  next                   # long
+.20  id                     # word: class for process_find/process_kill_class
+.30  sleep                  # word: ticks left
+.40  save_a12               # saved A12..A7 (MMTM), A12 = the process stack, from +6F0h down
+.E0  save_a7                # resume PC
 FF969610 process_main_loop     # waits for frames_pending, then runs every process whose sleep reaches 0
 FF9697F0 process_sleep         # MOVI ticks,A0 ; CALLA: saves A7-A12 + return PC in the process, switches
 FF969800 process_sleep_a7      # same, resume PC already in A7
@@ -92,3 +123,139 @@ FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; ju
 FFB58550 pick_random_inline    # MOVK n,A0 ; CALLR: inline n x long; picks one (sound/speech?)
 FFB26FD0 jump_inline_table     # inline jump table indexed by *A8(1F0h)
 FFB3A240 char_case_inline      # inline index.16; chars 18h/19h dispatch via tables, others skip it
+
+# Per-character button handlers (button_press_moves / button_release_moves; buttons
+# 0 hp 1 lp 2 bl 3 hk 4 lk 5 run, checked with an input script). _up = release.
+# Generated from the tables; "code" marks handlers reached only through them.
+FF9CF620 ermac_hk
+FF9CF670 ermac_lk
+FF9CF6C0 ermac_hp
+FF9CF710 ermac_lp
+FF9CF760 ermac_bl
+FF9CF7B0 scorpion_hp              # also humansmoke_hp
+FF9CF800 scorpion_lp
+FF9CF850 scorpion_bl              # also humansmoke_bl
+FF9CF8A0 scorpion_hk
+FF9CF8F0 scorpion_lk
+FF9CF940 scorpion_run
+FF9CF990 reptile_hp
+FF9CF9E0 reptile_lp
+FF9CFA30 reptile_bl
+FF9CFA80 reptile_lk
+FF9CFAD0 reptile_hk
+FF9CFB20 kitana_lp
+FF9CFB70 kitana_hp
+FF9CFBC0 kitana_hk
+FF9CFC10 kitana_lk
+FF9CFC60 kitana_run
+FF9CFCB0 mileena_lk
+FF9CFD00 mileena_hk
+FF9CFD50 mileena_hp
+FF9CFDA0 mileena_lp
+FF9CFDF0 mileena_hp_up code
+FF9CFE40 jade_hp
+FF9CFE90 jade_lp
+FF9CFEE0 jade_run
+FF9CFF30 jade_lk
+FF9CFF80 jade_hk
+FF9CFFD0 sheeva_bl
+FF9D0020 sheeva_hk_up code
+FF9D0070 sheeva_lp
+FF9D00C0 sheeva_hk
+FF9D0160 sheeva_hp
+FF9D0250 liukang_bl
+FF9D02A0 liukang_lk
+FF9D02F0 liukang_hp
+FF9D0340 liukang_lp
+FF9D0390 liukang_hk
+FF9D03E0 liukang_lk_up code
+FF9D0430 shangtsung_hp_up code
+FF9D0480 shangtsung_lp_up code
+FF9D04D0 shangtsung_lk_up code
+FF9D0520 shangtsung_run
+FF9D0570 shangtsung_hk
+FF9D05C0 shangtsung_lk
+FF9D06E0 shangtsung_bl
+FF9D0760 shangtsung_lp
+FF9D07E0 shangtsung_hp
+FF9D08D0 kabal_hk
+FF9D0920 kabal_bl
+FF9D0970 kabal_run
+FF9D09C0 kabal_lk
+FF9D0A10 kabal_lp
+FF9D0A30 kabal_hp
+FF9D0A80 kabal_hp_up code
+FF9D0AD0 smoke_lk
+FF9D0BC0 smoke_hk
+FF9D0C10 smoke_run
+FF9D0C60 smoke_lp
+FF9D0CB0 smoke_bl
+FF9D0FA0 kano_lp
+FF9D0FF0 kano_hk
+FF9D1040 kano_lp_up
+FF9D10E0 sonya_run
+FF9D1130 sonya_lp_up
+FF9D1180 sonya_lk
+FF9D11D0 sonya_hk
+FF9D1340 sonya_hp
+FF9D1390 sonya_lp
+FF9D1530 sonya_bl
+FF9D1860 sindel_bl
+FF9D18B0 sindel_lp
+FF9D1900 sindel_lk
+FF9D1AF0 sindel_hk
+FF9D1C40 sindel_hp
+FF9D1C90 kunglao_lk
+FF9D1CE0 kunglao_bl
+FF9D1D80 kunglao_hp
+FF9D1DD0 kunglao_run
+FF9D1F40 kunglao_lp
+FF9D20A0 kunglao_hk
+FF9D2670 button_run_up_common code   # 24 characters
+FF9D4340 jax_lk
+FF9D4390 jax_bl
+FF9D4650 jax_bl_up code
+FF9D46A0 jax_lp_up
+FF9D46F0 jax_hp
+FF9D4740 jax_lp
+FF9D4790 jax_hk
+FF9D47E0 jax_lk_up
+FF9D4890 kano_bl
+FF9D4BA0 kano_hp
+FF9D4BF0 kano_lk
+FF9D4C40 kano_lk_up
+FF9D4E00 kano_hp_up
+FF9D4E50 nightwolf_bl
+FF9D4EF0 nightwolf_hp
+FF9D4F40 nightwolf_hp_up
+FF9D4F90 nightwolf_lp
+FF9D4FE0 nightwolf_lk
+FF9D5030 nightwolf_hk
+FF9D5080 humansmoke_lp
+FF9D50D0 humansmoke_hk
+FF9D5120 classicsz_hp
+FF9D5170 classicsz_lp
+FF9D51C0 classicsz_lk
+FF9D5210 classicsz_bl
+FF9D5260 subzero_run
+FF9D5300 subzero_hk
+FF9D5350 subzero_hp
+FF9D5750 subzero_lk
+FF9D5790 subzero_bl
+FF9D57D0 subzero_lp
+FF9D59A0 stryker_bl
+FF9D59F0 stryker_lk
+FF9D5A40 stryker_hk
+FF9D5A90 stryker_lp
+FF9D5AE0 stryker_hp
+FF9D5BD0 sektor_hk
+FF9D5C20 sektor_bl
+FF9D5C70 cyrax_run
+FF9D5CC0 cyrax_hp
+FF9D5D10 cyrax_lp
+FF9D5ED0 cyrax_bl
+FF9D6270 cyrax_hk
+FF9D6660 sektor_lp
+FF9D68D0 sektor_hp
+FF9D6B30 sektor_lk
+FF9D6D20 cyrax_lk

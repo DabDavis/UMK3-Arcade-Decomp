@@ -260,3 +260,19 @@ interpreted steps); 1.6M slices.
   and interpreted (PC=FF805C80 cycles=171054732 blits=84407).
 - Note: /tmp (2.7 GB) filled up (2.3 GB of it another project's Claude temp
   files); large outputs now go to build/tmp/ (gitignored).
+
+## Session 8 (2026-12-04): object fields, move tables
+- symbols.txt `struct obj reg=A8` / `struct proc reg=A13`: flow.py appends
+  `; A8.xpos` comments (695+ lines). `ADDR NAME code` adds a code entry.
+- Object fields: velocities/positions (16.16), z sort key, mirror flag, frame,
+  blit parts. Buttons 0 hp 1 lp 2 bl 3 hk 4 lk 5 run (input script with each
+  button, build/tmp/buttons.txt style: append presses after frame 2600).
+- 132 per-character button handlers named from button_press_moves /
+  button_release_moves (generated, see the comment in symbols.txt); 9 of them
+  were not code in the listing before (now `code` entries). Every handler is
+  `MOVI movelist,A14; JR special_move_scan`.
+- Move matching: sequence codes 0-5 are buttons (press_hist), 6+ stick
+  (stick_hist = player +3D0h); the first code picks the history.
+- Checked after the new code entries: `make recomp`, 60M state unchanged
+  (PC=FF805C80 cycles=171054732 blits=84407), abcheck 130M with inputs identical
+  (97.5% recompiled).

@@ -331,13 +331,22 @@ class Analysis:
 
 
 def load_symbols(path):
-    """ADDR NAME lines, plus structs whose copies get one name per field:
+    """ADDR NAME lines, plus structs. A struct with copies at fixed addresses
+    gets one name per field and copy:
 
         struct player p1=10609A0 p2=1061550
         .C0 health        -> p1_health = 1060A60, p2_health = 1061610
+
+    A struct reached through a register by convention (reg=A13: the current
+    process) names its fields in comments: *A13(20h) -> ; A13.id.
+
+    `ADDR NAME code` also makes ADDR a trusted code entry (code reached only
+    through tables flow.py does not follow).
+
+    Returns (absolute names, {register: {offset: field}}, code entries).
     """
-    syms = {}
-    bases = None
+    syms, regs, entries = {}, {}, []
+    bases = fields = None
     with open(path) as f:
         for line in f:
             line = line.split("#", 1)[0].strip()
@@ -345,15 +354,34 @@ def load_symbols(path):
                 continue
             w = line.split()
             if w[0] == "struct":
-                bases = [(p.split("=")[0], int(p.split("=")[1], 16)) for p in w[2:]]
+                kv = [p.split("=") for p in w[2:]]
+                bases = [(k, int(v, 16)) for k, v in kv if k != "reg"]
+                fields = None
+                for k, v in kv:
+                    if k == "reg":
+                        fields = regs.setdefault(v.upper(), {})
             elif w[0].startswith("."):
                 off = int(w[0][1:], 16)
                 for prefix, base in bases:
                     syms[base + off] = f"{prefix}_{w[1]}"
+                if fields is not None:
+                    fields[off] = w[1]
             else:
-                bases = None
+                bases, fields = [], None
                 syms[int(w[0], 16)] = w[1]
-    return syms
+                if w[2:3] == ["code"]:
+                    entries.append(int(w[0], 16))
+    return syms, regs, entries
+
+
+def field_comment(text, regs):
+    """'; A8.xpos' for *A8(80h) / *A8 operands of a register with a struct."""
+    out = []
+    for r, off in re.findall(r"(?<!-)\*([AB]\d+)\b(?:\(([0-9A-F]+)h\))?(?!\+)", text):
+        name = regs.get(r, {}).get(int(off, 16) if off else 0)
+        if name:
+            out.append(f"{r}.{name}")
+    return f"    ; {', '.join(out)}" if out else ""
 
 
 def label_name(a, kind, syms):
@@ -365,7 +393,7 @@ def label_name(a, kind, syms):
 def main():
     table_path, sym_path, out = sys.argv[1:4]
     table = load_table(table_path)
-    syms = load_symbols(sym_path)
+    syms, regs, sym_entries = load_symbols(sym_path)
 
     def rom_word(a):
         """32-bit little-endian value at bit address a, or None outside ROM."""
@@ -405,6 +433,11 @@ def main():
             if v not in an.code and in_rom(v):
                 an.labels.setdefault(v, "trc")
                 an.explore([v])
+    # Code entries named in the symbol file.
+    for v in sym_entries:
+        if v not in an.code and in_rom(v):
+            an.labels.setdefault(v, "sym")
+            an.explore([v])
     strong = len(an.code)
 
     vec_area = VECTOR_TOP - 32 * NUM_TRAPS
@@ -533,7 +566,7 @@ def main():
                     shown = ", ".join(f"{r:08X}" for r in refs[:6]) + (" ..." if len(refs) > 6 else "")
                     f.write(f"\n{names[a]}:" + (f"    ; refs: {shown}" if refs else "") + "\n")
                 insn = an.code[a]
-                f.write(f"{a:08X}:   {sym_text(insn.text)}\n")
+                f.write(f"{a:08X}:   {sym_text(insn.text)}{field_comment(insn.text, regs)}\n")
                 a += insn.length
             else:
                 data_run.append((a, _word(a)))
@@ -544,7 +577,7 @@ def main():
         f.write("addr\tkind\tname\tcallers\n")
         for a in sorted(an.labels):
             k = an.labels[a]
-            if k in ("sub", "vec", "ptr", "tbl", "dptr", "trc") and a in an.code:
+            if k in ("sub", "vec", "ptr", "tbl", "dptr", "trc", "sym") and a in an.code:
                 f.write(f"{a:08X}\t{k}\t{names[a]}\t{len(an.callers.get(a, ()))}\n")
 
     kinds = defaultdict(int)
