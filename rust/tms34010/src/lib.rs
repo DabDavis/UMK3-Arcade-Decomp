@@ -9,6 +9,7 @@
 //! `Bus::write_word` always get word-aligned addresses.
 
 mod gfx;
+mod ops;
 mod optable;
 mod video;
 pub use video::{DisplayParams, Screen};
@@ -108,6 +109,9 @@ pub struct Cpu {
     pub auto_interrupts: bool,
     /// Set when the current instruction accessed the CPU's I/O registers.
     pub touched_io: bool,
+    /// Set by every write to an I/O register (cleared by whoever watches:
+    /// the recompiler's blocks end after one).
+    pub io_written: bool,
     convsp: u32,
     convdp: u32,
     pixelshift: u32,
@@ -187,6 +191,7 @@ impl Cpu {
             video: None,
             auto_interrupts: true,
             touched_io: false,
+            io_written: false,
             convsp: 0,
             convdp: 0,
             pixelshift: 0,
@@ -630,6 +635,7 @@ impl Cpu {
 
     fn io_write(&mut self, bus: &mut impl Bus, n: usize, data: u16) {
         self.touched_io = self.video.is_none();
+        self.io_written = true;
         let old = self.io[n];
         self.io[n] = data;
         match n {
@@ -766,927 +772,222 @@ impl Cpu {
         self.cycles += n;
     }
 
-    fn execute(&mut self, bus: &mut impl Bus, op: u16) {
-        let (kind, b) = OPTABLE[(op >> 4) as usize];
-        let rs = ((op >> 5) & 0x0f) as usize;
-        let rd = (op & 0x0f) as usize;
-        let k = ((op >> 5) & 0x1f) as u32;
+    /// The `x_*` method that executes opcode kind `kind` (as `execute`
+    /// dispatches), for generated code.
+    pub fn method_name(kind: Op) -> &'static str {
         use Op::*;
         match kind {
-            // ---------------------------------------------------- X/Y operations
-            AddXy => {
-                let a = self.r(b, rs);
-                let d = self.r(b, rd);
-                let (x, y) = (x_of(d).wrapping_add(x_of(a)), y_of(d).wrapping_add(y_of(a)));
-                self.set(b, rd, xy(x, y));
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.put(ST_N, x == 0);
-                self.put(ST_C, (y as u16) & 0x8000 != 0);
-                self.put(ST_Z, y == 0);
-                self.put(ST_V, (x as u16) & 0x8000 != 0);
-                self.cyc(1);
-            }
-            SubXy => {
-                let a = self.r(b, rs);
-                let d = self.r(b, rd);
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.put(ST_N, x_of(a) == x_of(d));
-                self.put(ST_C, y_of(a) > y_of(d));
-                self.put(ST_Z, y_of(a) == y_of(d));
-                self.put(ST_V, x_of(a) > x_of(d));
-                self.set(b, rd, xy(x_of(d).wrapping_sub(x_of(a)), y_of(d).wrapping_sub(y_of(a))));
-                self.cyc(1);
-            }
-            CmpXy => {
-                let a = self.r(b, rd);
-                let s = self.r(b, rs);
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                let res = x_of(a).wrapping_sub(x_of(s));
-                self.put(ST_N, res == 0);
-                self.put(ST_V, (res as u16) & 0x8000 != 0);
-                let res = y_of(a).wrapping_sub(y_of(s));
-                self.put(ST_Z, res == 0);
-                self.put(ST_C, (res as u16) & 0x8000 != 0);
-                self.cyc(1);
-            }
-            Cpw => {
-                let v = self.r(b, rs);
-                let (x, y) = (x_of(v), y_of(v));
-                let (wsx, wsy) = self.wstart();
-                let (wex, wey) = self.wend();
-                let mut res = 0;
-                if wsx > x {
-                    res |= 0x20;
-                }
-                if x > wex {
-                    res |= 0x40;
-                }
-                if wsy > y {
-                    res |= 0x80;
-                }
-                if y > wey {
-                    res |= 0x100;
-                }
-                self.clr(ST_V);
-                self.set(b, rd, res);
-                self.put(ST_V, res != 0);
-                self.cyc(1);
-            }
-            Cvxyl => {
-                let v = self.dxytol(self.r(b, rs));
-                self.set(b, rd, v as i32);
-                self.cyc(3);
-            }
-            Movx => {
-                let v = (self.r(b, rd) as u32 & 0xffff_0000) | (self.r(b, rs) as u32 & 0xffff);
-                self.set(b, rd, v as i32);
-                self.cyc(1);
-            }
-            Movy => {
-                let v = (self.r(b, rs) as u32 & 0xffff_0000) | (self.r(b, rd) as u32 & 0xffff);
-                self.set(b, rd, v as i32);
-                self.cyc(1);
-            }
+            AddXy => "x_add_xy",
+            SubXy => "x_sub_xy",
+            CmpXy => "x_cmp_xy",
+            Cpw => "x_cpw",
+            Cvxyl => "x_cvxyl",
+            Movx => "x_movx",
+            Movy => "x_movy",
+            PixtRi => "x_pixt_ri",
+            PixtRixy => "x_pixt_rixy",
+            PixtIr => "x_pixt_ir",
+            PixtIi => "x_pixt_ii",
+            PixtIxyr => "x_pixt_ixyr",
+            PixtIxyixy => "x_pixt_ixyixy",
+            Drav => "x_drav",
+            FillL | FillXy | Line | PixbltBL | PixbltBXy | PixbltLL | PixbltLXy | PixbltXyL | PixbltXyXy => "x_fill_l",
+            Abs => "x_abs",
+            Add | Addc | AddiW | AddiL | Addk => "x_add",
+            And | Andi | Andn | Or | Ori | Xor | Xori => "x_and",
+            BtstK | BtstR => "x_btst_k",
+            Clrc => "x_clrc",
+            Setc => "x_setc",
+            Cmp | CmpiW | CmpiL => "x_cmp",
+            Dint => "x_dint",
+            Eint => "x_eint",
+            Divs => "x_divs",
+            Divu => "x_divu",
+            Exgf0 | Exgf1 => "x_exgf0",
+            Lmo => "x_lmo",
+            Mmfm => "x_mmfm",
+            Mmtm => "x_mmtm",
+            Mods => "x_mods",
+            Modu => "x_modu",
+            Mpys => "x_mpys",
+            Mpyu => "x_mpyu",
+            Neg | Negb => "x_neg",
+            Nop => "x_nop",
+            Not => "x_not",
+            Setf0 | Setf1 => "x_setf0",
+            Sext0 | Sext1 => "x_sext0",
+            Zext0 | Zext1 => "x_zext0",
+            RlK | RlR => "x_rl_k",
+            SlaK | SlaR => "x_sla_k",
+            SllK | SllR => "x_sll_k",
+            SraK | SraR => "x_sra_k",
+            SrlK | SrlR => "x_srl_k",
+            Sub | Subb | SubiW | SubiL | Subk => "x_sub",
+            MoviW | MoviL => "x_movi_w",
+            Movk => "x_movk",
+            MovbRn => "x_movb_rn",
+            MovbNr => "x_movb_nr",
+            MovbNn => "x_movb_nn",
+            MovbRNo => "x_movb_r_no",
+            MovbNoR => "x_movb_no_r",
+            MovbNoNo => "x_movb_no_no",
+            MovbRa => "x_movb_ra",
+            MovbAr => "x_movb_ar",
+            MovbAa => "x_movb_aa",
+            MoveRr | MoveRrX => "x_move_rr",
+            Move0Rn | Move1Rn => "x_move0_rn",
+            Move0RDn | Move1RDn => "x_move0_r_dn",
+            Move0RNi | Move1RNi => "x_move0_r_ni",
+            Move0Nr | Move1Nr => "x_move0_nr",
+            Move0DnR | Move1DnR => "x_move0_dn_r",
+            Move0NiR | Move1NiR => "x_move0_ni_r",
+            Move0Nn | Move1Nn => "x_move0_nn",
+            Move0DnDn | Move1DnDn => "x_move0_dn_dn",
+            Move0NiNi | Move1NiNi => "x_move0_ni_ni",
+            Move0RNo | Move1RNo => "x_move0_r_no",
+            Move0NoR | Move1NoR => "x_move0_no_r",
+            Move0NoNi | Move1NoNi => "x_move0_no_ni",
+            Move0NoNo | Move1NoNo => "x_move0_no_no",
+            Move0Ra | Move1Ra => "x_move0_ra",
+            Move0Ar | Move1Ar => "x_move0_ar",
+            Move0ANi | Move1ANi => "x_move0_a_ni",
+            Move0Aa | Move1Aa => "x_move0_aa",
+            Call => "x_call",
+            Callr => "x_callr",
+            Calla => "x_calla",
+            Dsj | Dsjeq | Dsjne => "x_dsj",
+            Dsjs => "x_dsjs",
+            Emu => "x_emu",
+            Exgpc => "x_exgpc",
+            Getpc => "x_getpc",
+            Getst => "x_getst",
+            Jump => "x_jump",
+            Popst => "x_popst",
+            Pushst => "x_pushst",
+            Putst => "x_putst",
+            Reti => "x_reti",
+            Rets => "x_rets",
+            Rev => "x_rev",
+            Trap => "x_trap",
+            Illop => "x_illop",
+            Unimpl => "x_unimpl",
+            _ => "x_jcc",
+        }
+    }
 
-            // ------------------------------------------------- pixel transfers
-            PixtRi => {
-                let (a, d) = (self.r(b, rd) as u32, self.r(b, rs) as u32);
-                self.write_pixel(bus, a, d);
-                self.cyc(2);
-            }
-            PixtRixy => {
-                let dv = self.r(b, rd);
-                if self.window_allows(dv) {
-                    let a = self.dxytol(dv);
-                    let d = self.r(b, rs) as u32;
-                    self.write_pixel(bus, a, d);
-                }
-                self.cyc(4);
-            }
-            PixtIr => {
-                let a = self.r(b, rs) as u32;
-                let t = self.read_pixel(bus, a);
-                self.clr(ST_V);
-                self.set(b, rd, t as i32);
-                self.put(ST_V, t != 0);
-                self.cyc(4);
-            }
-            PixtIi => {
-                let a = self.r(b, rs) as u32;
-                let p = self.read_pixel(bus, a);
-                let d = self.r(b, rd) as u32;
-                self.write_pixel(bus, d, p);
-                self.cyc(4);
-            }
-            PixtIxyr => {
-                let a = self.sxytol(self.r(b, rs));
-                let t = self.read_pixel(bus, a);
-                self.clr(ST_V);
-                self.set(b, rd, t as i32);
-                self.put(ST_V, t != 0);
-                self.cyc(6);
-            }
-            PixtIxyixy => {
-                let dv = self.r(b, rd);
-                if self.window_allows(dv) {
-                    let a = self.dxytol(dv);
-                    let s = self.sxytol(self.r(b, rs));
-                    let p = self.read_pixel(bus, s);
-                    self.write_pixel(bus, a, p);
-                }
-                self.cyc(7);
-            }
-            Drav => {
-                let dv = self.r(b, rd);
-                if self.window_allows(dv) {
-                    let a = self.dxytol(dv);
-                    let c = self.breg(9) as u32;
-                    self.write_pixel(bus, a, c);
-                }
-                let s = self.r(b, rs);
-                let d = self.r(b, rd);
-                self.set(b, rd, xy(x_of(d).wrapping_add(x_of(s)), y_of(d).wrapping_add(y_of(s))));
-                self.cyc(4);
-            }
-            FillL | FillXy | Line | PixbltBL | PixbltBXy | PixbltLL | PixbltLXy | PixbltXyL | PixbltXyXy => {
-                self.gfx_op(bus, kind, op);
-            }
+    /// The opcode kind and register-file bit (B) of instruction word `op`.
+    pub fn decode(op: u16) -> (Op, bool) {
+        OPTABLE[(op >> 4) as usize]
+    }
 
-            // ------------------------------------------------------ arithmetic
-            Abs => {
-                let d = self.r(b, rd);
-                let r = 0i32.wrapping_sub(d);
-                self.clr(ST_N | ST_Z | ST_V);
-                if r > 0 {
-                    self.set(b, rd, r);
-                }
-                self.set_nz(r as u32);
-                self.put(ST_V, r == i32::MIN);
-                self.cyc(1);
-            }
-            Add | Addc | AddiW | AddiL | Addk => {
-                let a = match kind {
-                    AddiW => self.param_word(bus) as u32,
-                    AddiL => self.param_long(bus),
-                    Addk => fw_inc(k),
-                    _ => self.r(b, rs) as u32,
-                };
-                let bb = self.r(b, rd) as u32;
-                let mut r = a.wrapping_add(bb);
-                if kind == Addc && self.flag(ST_C) {
-                    r = r.wrapping_add(1);
-                }
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.set(b, rd, r as i32);
-                self.set_nzcv_add(a, bb, r);
-                self.cyc(match kind {
-                    AddiW => 2,
-                    AddiL => 3,
-                    _ => 1,
-                });
-            }
-            And | Andi | Andn | Or | Ori | Xor | Xori => {
-                let d = self.r(b, rd) as u32;
-                let v = match kind {
-                    And => d & self.r(b, rs) as u32,
-                    Andn => d & !(self.r(b, rs) as u32),
-                    Andi => d & !self.param_long(bus),
-                    Or => d | self.r(b, rs) as u32,
-                    Ori => d | self.param_long(bus),
-                    Xor => d ^ self.r(b, rs) as u32,
-                    _ => d ^ self.param_long(bus),
-                };
-                self.clr(ST_Z);
-                self.set(b, rd, v as i32);
-                self.put(ST_Z, v == 0);
-                self.cyc(if matches!(kind, Andi | Ori | Xori) { 3 } else { 1 });
-            }
-            BtstK | BtstR => {
-                let bit = if kind == BtstK { 31 - k } else { self.r(b, rs) as u32 & 0x1f };
-                self.clr(ST_Z);
-                let v = !(self.r(b, rd) as u32);
-                self.put(ST_Z, (v >> bit) & 1 != 0);
-                self.cyc(if kind == BtstK { 1 } else { 2 });
-            }
-            Clrc => {
-                self.clr(ST_C);
-                self.cyc(1);
-            }
-            Setc => {
-                self.st |= ST_C;
-                self.cyc(1);
-            }
-            Cmp | CmpiW | CmpiL => {
-                let d = self.r(b, rd) as u32;
-                let t = match kind {
-                    CmpiW => (!(self.param_word(bus)) as i16) as i32 as u32,
-                    CmpiL => !self.param_long(bus),
-                    _ => self.r(b, rs) as u32,
-                };
-                let r = d.wrapping_sub(t);
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.set_nzcv_sub(d, t, r);
-                self.cyc(match kind {
-                    CmpiW => 2,
-                    CmpiL => 3,
-                    _ => 1,
-                });
-            }
-            Dint => {
-                self.st &= !ST_IE;
-                self.cyc(3);
-            }
-            Eint => {
-                self.st |= ST_IE;
-                self.check_interrupt(bus);
-                self.cyc(3);
-            }
-            Divs => {
-                let s = self.r(b, rs);
-                self.clr(ST_N | ST_Z | ST_V);
-                if rd & 1 == 0 {
-                    if s == 0 {
-                        self.st |= ST_V;
-                    } else {
-                        let d1 = self.r(b, rd);
-                        let d2 = self.r(b, rd + 1);
-                        let dividend = ((d1 as u32 as u64) << 32 | d2 as u32 as u64) as i64;
-                        match (dividend.checked_div(s as i64), dividend.checked_rem(s as i64)) {
-                            (Some(q), Some(rem)) if q as i32 as i64 == q => {
-                                self.set(b, rd, q as i32);
-                                self.set(b, rd + 1, rem as i32);
-                                self.set_nz(q as i32 as u32);
-                            }
-                            _ => self.st |= ST_V,
-                        }
-                    }
-                    self.cyc(40);
-                } else {
-                    if s == 0 {
-                        self.st |= ST_V;
-                    } else {
-                        let v = self.r(b, rd).wrapping_div(s);
-                        self.set(b, rd, v);
-                        self.set_nz(v as u32);
-                    }
-                    self.cyc(39);
-                }
-            }
-            Divu => {
-                let s = self.r(b, rs) as u32;
-                self.clr(ST_Z | ST_V);
-                if rd & 1 == 0 {
-                    if s == 0 {
-                        self.st |= ST_V;
-                    } else {
-                        let d1 = self.r(b, rd) as u32;
-                        let d2 = self.r(b, rd + 1) as u32;
-                        let dividend = (d1 as u64) << 32 | d2 as u64;
-                        let q = dividend / s as u64;
-                        let rem = (dividend % s as u64) as u32;
-                        if q > 0xffff_ffff {
-                            self.st |= ST_V;
-                        } else {
-                            self.set(b, rd, q as u32 as i32);
-                            self.set(b, rd + 1, rem as i32);
-                            self.put(ST_Z, q == 0);
-                        }
-                    }
-                } else if s == 0 {
-                    self.st |= ST_V;
-                } else {
-                    let v = self.r(b, rd) as u32 / s;
-                    self.set(b, rd, v as i32);
-                    self.put(ST_Z, v == 0);
-                }
-                self.cyc(37);
-            }
-            Exgf0 | Exgf1 => {
-                let shift = if kind == Exgf1 { 6 } else { 0 };
-                let temp = (self.st >> shift) & 0x3f;
-                self.st &= !(0x3f << shift);
-                self.st |= (self.r(b, rd) as u32 & 0x3f) << shift;
-                self.set(b, rd, temp as i32);
-                self.cyc(1);
-            }
-            Lmo => {
-                let s = self.r(b, rs) as u32;
-                self.clr(ST_Z);
-                self.put(ST_Z, s == 0);
-                let res = if s != 0 { s.leading_zeros() } else { 0 };
-                self.set(b, rd, res as i32);
-                self.cyc(1);
-            }
-            Mmfm => {
-                let mut l = self.param_word(bus) as u16;
-                self.cyc(3);
-                for i in (0..16).rev() {
-                    if l & 0x8000 != 0 {
-                        let a = self.r(b, rd) as u32;
-                        let v = self.rlong(bus, a);
-                        self.set(b, i, v as i32);
-                        let a = self.r(b, rd) as u32;
-                        self.set(b, rd, a.wrapping_add(0x20) as i32);
-                        self.cyc(4);
-                    }
-                    l <<= 1;
-                }
-            }
-            Mmtm => {
-                let mut l = self.param_word(bus) as u16;
-                self.cyc(2);
-                for i in 0..16 {
-                    if l & 0x8000 != 0 {
-                        let a = (self.r(b, rd) as u32).wrapping_sub(0x20);
-                        self.set(b, rd, a as i32);
-                        let v = self.r(b, i) as u32;
-                        self.wlong(bus, a, v);
-                        self.cyc(4);
-                    }
-                    l <<= 1;
-                }
-            }
-            Mods => {
-                let s = self.r(b, rs);
-                self.clr(ST_N | ST_Z | ST_V);
-                if s != 0 {
-                    let v = self.r(b, rd).wrapping_rem(s);
-                    self.set(b, rd, v);
-                    self.set_nz(v as u32);
-                } else {
-                    self.st |= ST_V;
-                }
-                self.cyc(40);
-            }
-            Modu => {
-                let s = self.r(b, rs) as u32;
-                self.clr(ST_Z | ST_V);
-                if s != 0 {
-                    let v = self.r(b, rd) as u32 % s;
-                    self.set(b, rd, v as i32);
-                    self.put(ST_Z, v == 0);
-                } else {
-                    self.st |= ST_V;
-                }
-                self.cyc(35);
-            }
-            Mpys => {
-                let m1 = sext(self.r(b, rs) as u32, self.fw(true)) as i32;
-                let d = self.r(b, rd);
-                self.clr(ST_N | ST_Z);
-                let p = (m1 as i64) * (d as i64);
-                self.put(ST_Z, p == 0);
-                self.put(ST_N, p < 0);
-                self.set(b, rd, (p >> 32) as i32);
-                self.set(b, rd | 1, p as i32);
-                self.cyc(20);
-            }
-            Mpyu => {
-                let m1 = zext(self.r(b, rs) as u32, self.fw(true));
-                let d = self.r(b, rd) as u32;
-                self.clr(ST_Z);
-                let p = (m1 as u64) * (d as u64);
-                self.put(ST_Z, p == 0);
-                self.set(b, rd, (p >> 32) as i32);
-                self.set(b, rd | 1, p as i32);
-                self.cyc(21);
-            }
-            Neg | Negb => {
-                let d = self.r(b, rd) as u32;
-                let t = if kind == Negb && self.flag(ST_C) { d.wrapping_add(1) } else { d };
-                let r = 0u32.wrapping_sub(t);
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.set_nzcv_sub(0, t, r);
-                self.set(b, rd, r as i32);
-                self.cyc(1);
-            }
-            Nop => self.cyc(1),
-            Not => {
-                let v = !(self.r(b, rd) as u32);
-                self.clr(ST_Z);
-                self.set(b, rd, v as i32);
-                self.put(ST_Z, v == 0);
-                self.cyc(1);
-            }
-            Setf0 | Setf1 => {
-                let f = kind == Setf1;
-                let shift = if f { 6 } else { 0 };
-                self.st &= !(0x3f << shift);
-                self.st |= (op as u32 & 0x3f) << shift;
-                self.cyc(1 + f as u64);
-            }
-            Sext0 | Sext1 => {
-                let w = self.fw(kind == Sext1);
-                let v = sext(self.r(b, rd) as u32, w);
-                self.clr(ST_N | ST_Z);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(3);
-            }
-            Zext0 | Zext1 => {
-                let w = self.fw(kind == Zext1);
-                let v = zext(self.r(b, rd) as u32, w);
-                self.clr(ST_Z);
-                self.set(b, rd, v as i32);
-                self.put(ST_Z, v == 0);
-                self.cyc(1);
-            }
-            RlK | RlR => {
-                let kk = if kind == RlK { k } else { self.r(b, rs) as u32 & 0x1f };
-                let d = self.r(b, rd) as u32;
-                let mut res = d;
-                self.clr(ST_C | ST_Z);
-                if kk != 0 {
-                    res <<= kk - 1;
-                    self.put(ST_C, res & 0x8000_0000 != 0);
-                    res <<= 1;
-                    res |= d >> (kk.wrapping_neg() & 0x1f);
-                    self.set(b, rd, res as i32);
-                }
-                self.put(ST_Z, res == 0);
-                self.cyc(1);
-            }
-            SlaK | SlaR => {
-                let kk = if kind == SlaK { k } else { self.r(b, rs) as u32 & 0x1f };
-                let mut res = self.r(b, rd) as u32;
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                if kk != 0 {
-                    let mask = (0xffff_ffffu32 << (31 - kk)) & 0x7fff_ffff;
-                    let res2 = if res & 0x8000_0000 != 0 { res ^ mask } else { res };
-                    self.put(ST_V, res2 & mask != 0);
-                    res <<= kk - 1;
-                    self.put(ST_C, res & 0x8000_0000 != 0);
-                    res <<= 1;
-                    self.set(b, rd, res as i32);
-                }
-                self.set_nz(res);
-                self.cyc(3);
-            }
-            SllK | SllR => {
-                let kk = if kind == SllK { k } else { self.r(b, rs) as u32 & 0x1f };
-                let mut res = self.r(b, rd) as u32;
-                self.clr(ST_C | ST_Z);
-                if kk != 0 {
-                    res <<= kk - 1;
-                    self.put(ST_C, res & 0x8000_0000 != 0);
-                    res <<= 1;
-                    self.set(b, rd, res as i32);
-                }
-                self.put(ST_Z, res == 0);
-                self.cyc(1);
-            }
-            SraK | SraR => {
-                let kk_src = if kind == SraK { k } else { self.r(b, rs) as u32 };
-                let kk = kk_src.wrapping_neg() & 0x1f;
-                let mut res = self.r(b, rd);
-                self.clr(ST_N | ST_C | ST_Z);
-                if kk != 0 {
-                    res >>= kk - 1;
-                    self.put(ST_C, res & 1 != 0);
-                    res >>= 1;
-                    self.set(b, rd, res);
-                }
-                self.set_nz(res as u32);
-                self.cyc(1);
-            }
-            SrlK | SrlR => {
-                let kk_src = if kind == SrlK { k } else { self.r(b, rs) as u32 };
-                let kk = kk_src.wrapping_neg() & 0x1f;
-                let mut res = self.r(b, rd) as u32;
-                self.clr(ST_C | ST_Z);
-                if kk != 0 {
-                    res >>= kk - 1;
-                    self.put(ST_C, res & 1 != 0);
-                    res >>= 1;
-                    self.set(b, rd, res as i32);
-                }
-                self.put(ST_Z, res == 0);
-                self.cyc(1);
-            }
-            Sub | Subb | SubiW | SubiL | Subk => {
-                let d = self.r(b, rd) as u32;
-                let t = match kind {
-                    SubiW => !(self.param_word(bus) as u32),
-                    SubiL => !self.param_long(bus),
-                    Subk => fw_inc(k),
-                    _ => self.r(b, rs) as u32,
-                };
-                let mut r = d.wrapping_sub(t);
-                if kind == Subb && self.flag(ST_C) {
-                    r = r.wrapping_sub(1);
-                }
-                self.clr(ST_N | ST_C | ST_Z | ST_V);
-                self.set_nzcv_sub(d, t, r);
-                self.set(b, rd, r as i32);
-                self.cyc(match kind {
-                    SubiW => 2,
-                    SubiL => 3,
-                    _ => 1,
-                });
-            }
+    /// A fault the last instructions raised (as `step` returns them).
+    pub fn take_fault(&mut self) -> Option<Fault> {
+        self.fault.take()
+    }
 
-            // ------------------------------------------------------------ moves
-            MoviW | MoviL => {
-                let v = if kind == MoviW { self.param_word(bus) as u32 } else { self.param_long(bus) };
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(if kind == MoviW { 2 } else { 3 });
-            }
-            Movk => {
-                self.set(b, rd, fw_inc(k) as i32);
-                self.cyc(1);
-            }
-            MovbRn => {
-                let (a, d) = (self.r(b, rd) as u32, self.r(b, rs) as u32);
-                self.wbyte(bus, a, d);
-                self.cyc(1);
-            }
-            MovbNr => {
-                let a = self.r(b, rs) as u32;
-                let v = self.rbyte(bus, a) as i8 as i32;
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(b, rd, v);
-                self.set_nz(v as u32);
-                self.cyc(3);
-            }
-            MovbNn => {
-                let a = self.r(b, rs) as u32;
-                let v = self.rbyte(bus, a) & 0xff;
-                let d = self.r(b, rd) as u32;
-                self.wbyte(bus, d, v);
-                self.cyc(3);
-            }
-            MovbRNo => {
-                let o = self.param_word(bus) as u32;
-                let (a, d) = ((self.r(b, rd) as u32).wrapping_add(o), self.r(b, rs) as u32);
-                self.wbyte(bus, a, d);
-                self.cyc(3);
-            }
-            MovbNoR => {
-                let o = self.param_word(bus) as u32;
-                let a = (self.r(b, rs) as u32).wrapping_add(o);
-                let v = self.rbyte(bus, a) as i8 as i32;
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(b, rd, v);
-                self.set_nz(v as u32);
-                self.cyc(5);
-            }
-            MovbNoNo => {
-                let o1 = self.param_word(bus) as u32;
-                let o2 = self.param_word(bus) as u32;
-                let s = (self.r(b, rs) as u32).wrapping_add(o1);
-                let v = self.rbyte(bus, s) & 0xff;
-                let d = (self.r(b, rd) as u32).wrapping_add(o2);
-                self.wbyte(bus, d, v);
-                self.cyc(5);
-            }
-            MovbRa => {
-                let a = self.param_long(bus);
-                let d = self.r(b, rd) as u32;
-                self.wbyte(bus, a, d);
-                self.cyc(1);
-            }
-            MovbAr => {
-                let a = self.param_long(bus);
-                let v = self.rbyte(bus, a) as i8 as i32;
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(b, rd, v);
-                self.set_nz(v as u32);
-                self.cyc(5);
-            }
-            MovbAa => {
-                let s = self.param_long(bus);
-                let v = self.rbyte(bus, s) & 0xff;
-                let d = self.param_long(bus);
-                self.wbyte(bus, d, v);
-                self.cyc(6);
-            }
-            MoveRr | MoveRrX => {
-                // MoveRrX: source file `b`, destination the other file.
-                let (sb, db) = if kind == MoveRrX { (b, !b) } else { (b, b) };
-                let v = self.r(sb, rs);
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(db, rd, v);
-                self.set_nz(v as u32);
-                self.cyc(1);
-            }
-            Move0Rn | Move1Rn => {
-                let f = kind == Move1Rn;
-                let (a, d) = (self.r(b, rd) as u32, self.r(b, rs) as u32);
-                let w = self.fw(f);
-                self.wfield(bus, a, d, w);
-                self.cyc(1);
-            }
-            Move0RDn | Move1RDn => {
-                let f = kind == Move1RDn;
-                let w = self.fw(f);
-                let a = (self.r(b, rd) as u32).wrapping_sub(fw_inc(w));
-                self.set(b, rd, a as i32);
-                let d = self.r(b, rs) as u32;
-                self.wfield(bus, a, d, w);
-                self.cyc(2);
-            }
-            Move0RNi | Move1RNi => {
-                let f = kind == Move1RNi;
-                let w = self.fw(f);
-                let a = self.r(b, rd) as u32;
-                let d = self.r(b, rs) as u32;
-                self.wfield(bus, a, d, w);
-                let a = self.r(b, rd) as u32;
-                self.set(b, rd, a.wrapping_add(fw_inc(w)) as i32);
-                self.cyc(1);
-            }
-            Move0Nr | Move1Nr => {
-                let f = kind == Move1Nr;
-                let a = self.r(b, rs) as u32;
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                self.clr(ST_N | ST_Z | ST_V);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(3);
-            }
-            Move0DnR | Move1DnR => {
-                let f = kind == Move1DnR;
-                let w = self.fw(f);
-                self.clr(ST_N | ST_Z | ST_V);
-                let a = (self.r(b, rs) as u32).wrapping_sub(fw_inc(w));
-                self.set(b, rs, a as i32);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(4);
-            }
-            Move0NiR | Move1NiR => {
-                let f = kind == Move1NiR;
-                let w = self.fw(f);
-                let a = self.r(b, rs) as u32;
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                self.clr(ST_N | ST_Z | ST_V);
-                let a = self.r(b, rs) as u32;
-                self.set(b, rs, a.wrapping_add(fw_inc(w)) as i32);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(3);
-            }
-            Move0Nn | Move1Nn => {
-                let f = kind == Move1Nn;
-                let s = self.r(b, rs) as u32;
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, s, fx);
-                let d = self.r(b, rd) as u32;
-                let w = self.fw(f);
-                self.wfield(bus, d, v, w);
-                self.cyc(3);
-            }
-            Move0DnDn | Move1DnDn => {
-                let f = kind == Move1DnDn;
-                let w = self.fw(f);
-                let s = (self.r(b, rs) as u32).wrapping_sub(fw_inc(w));
-                self.set(b, rs, s as i32);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, s, fx);
-                let d = (self.r(b, rd) as u32).wrapping_sub(fw_inc(w));
-                self.set(b, rd, d as i32);
-                self.wfield(bus, d, v, w);
-                self.cyc(4);
-            }
-            Move0NiNi | Move1NiNi => {
-                let f = kind == Move1NiNi;
-                let w = self.fw(f);
-                let s = self.r(b, rs) as u32;
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, s, fx);
-                let s = self.r(b, rs) as u32;
-                self.set(b, rs, s.wrapping_add(fw_inc(w)) as i32);
-                let d = self.r(b, rd) as u32;
-                self.wfield(bus, d, v, w);
-                let d = self.r(b, rd) as u32;
-                self.set(b, rd, d.wrapping_add(fw_inc(w)) as i32);
-                self.cyc(4);
-            }
-            Move0RNo | Move1RNo => {
-                let f = kind == Move1RNo;
-                let o = self.param_word(bus) as u32;
-                let a = (self.r(b, rd) as u32).wrapping_add(o);
-                let d = self.r(b, rs) as u32;
-                let w = self.fw(f);
-                self.wfield(bus, a, d, w);
-                self.cyc(3);
-            }
-            Move0NoR | Move1NoR => {
-                let f = kind == Move1NoR;
-                let o = self.param_word(bus) as u32;
-                self.clr(ST_N | ST_Z | ST_V);
-                let a = (self.r(b, rs) as u32).wrapping_add(o);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(5);
-            }
-            Move0NoNi | Move1NoNi => {
-                let f = kind == Move1NoNi;
-                let o = self.param_word(bus) as u32;
-                let a = (self.r(b, rs) as u32).wrapping_add(o);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                let d = self.r(b, rd) as u32;
-                let w = self.fw(f);
-                self.wfield(bus, d, v, w);
-                let d = self.r(b, rd) as u32;
-                self.set(b, rd, d.wrapping_add(fw_inc(w)) as i32);
-                self.cyc(5);
-            }
-            Move0NoNo | Move1NoNo => {
-                let f = kind == Move1NoNo;
-                let o1 = self.param_word(bus) as u32;
-                let o2 = self.param_word(bus) as u32;
-                let a = (self.r(b, rs) as u32).wrapping_add(o1);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                let d = (self.r(b, rd) as u32).wrapping_add(o2);
-                let w = self.fw(f);
-                self.wfield(bus, d, v, w);
-                self.cyc(5);
-            }
-            Move0Ra | Move1Ra => {
-                let f = kind == Move1Ra;
-                let a = self.param_long(bus);
-                let d = self.r(b, rd) as u32;
-                let w = self.fw(f);
-                self.wfield(bus, a, d, w);
-                self.cyc(3);
-            }
-            Move0Ar | Move1Ar => {
-                let f = kind == Move1Ar;
-                self.clr(ST_N | ST_Z | ST_V);
-                let a = self.param_long(bus);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                self.set(b, rd, v as i32);
-                self.set_nz(v);
-                self.cyc(5);
-            }
-            Move0ANi | Move1ANi => {
-                let f = kind == Move1ANi;
-                let a = self.param_long(bus);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, a, fx);
-                let d = self.r(b, rd) as u32;
-                let w = self.fw(f);
-                self.wfield(bus, d, v, w);
-                let d = self.r(b, rd) as u32;
-                self.set(b, rd, d.wrapping_add(fw_inc(w)) as i32);
-                self.cyc(5);
-            }
-            Move0Aa | Move1Aa => {
-                let f = kind == Move1Aa;
-                let s = self.param_long(bus);
-                let fx = self.fwex(f);
-                let v = self.rfield(bus, s, fx);
-                let d = self.param_long(bus);
-                let w = self.fw(f);
-                self.wfield(bus, d, v, w);
-                self.cyc(7);
-            }
-
-            // -------------------------------------------------- program control
-            Call => {
-                let pc = self.pc;
-                self.push(bus, pc);
-                self.pc = self.r(b, rd) as u32 & !0xf;
-                self.cyc(3);
-            }
-            Callr => {
-                let pc = self.pc;
-                self.push(bus, pc.wrapping_add(0x10));
-                let disp = self.param_word_no_inc(bus);
-                self.pc = self.pc.wrapping_add(((disp << 4) + 0x10) as u32);
-                self.cyc(3);
-            }
-            Calla => {
-                let pc = self.pc;
-                self.push(bus, pc.wrapping_add(0x20));
-                self.pc = self.param_long_no_inc(bus) & !0xf;
-                self.cyc(4);
-            }
-            Dsj | Dsjeq | Dsjne => {
-                let run = match kind {
-                    Dsjeq => self.flag(ST_Z),
-                    Dsjne => !self.flag(ST_Z),
-                    _ => true,
-                };
-                let mut taken = false;
-                if run {
-                    let v = self.r(b, rd).wrapping_sub(1);
-                    self.set(b, rd, v);
-                    taken = v != 0;
-                }
-                if taken {
-                    let disp = self.param_word_no_inc(bus);
-                    self.pc = self.pc.wrapping_add(((disp << 4) + 0x10) as u32);
-                    self.cyc(3);
-                } else {
-                    self.pc = self.pc.wrapping_add(16);
-                    self.cyc(2);
-                }
-            }
-            Dsjs => {
-                let v = self.r(b, rd).wrapping_sub(1);
-                self.set(b, rd, v);
-                if v != 0 {
-                    if op & 0x0400 != 0 {
-                        self.pc = self.pc.wrapping_sub(k << 4);
-                    } else {
-                        self.pc = self.pc.wrapping_add(k << 4);
-                    }
-                    self.cyc(2);
-                } else {
-                    self.cyc(3);
-                }
-            }
-            Emu => self.cyc(6),
-            Exgpc => {
-                let t = self.r(b, rd) as u32;
-                let pc = self.pc;
-                self.set(b, rd, pc as i32);
-                self.pc = t & !0xf;
-                self.cyc(2);
-            }
-            Getpc => {
-                let pc = self.pc;
-                self.set(b, rd, pc as i32);
-                self.cyc(1);
-            }
-            Getst => {
-                let st = self.st;
-                self.set(b, rd, st as i32);
-                self.cyc(1);
-            }
-            Jump => {
-                self.pc = self.r(b, rd) as u32 & !0xf;
-                self.cyc(2);
-            }
-            Popst => {
-                let v = self.pop(bus);
-                self.set_st(bus, v);
-                self.cyc(8);
-            }
-            Pushst => {
-                let st = self.st;
-                self.push(bus, st);
-                self.cyc(2);
-            }
-            Putst => {
-                let v = self.r(b, rd) as u32;
-                self.set_st(bus, v);
-                self.cyc(3);
-            }
-            Reti => {
-                let st = self.pop(bus);
-                self.pc = self.pop(bus) & !0xf;
-                self.set_st(bus, st);
-                self.cyc(11);
-            }
-            Rets => {
-                self.pc = self.pop(bus) & !0xf;
-                let offs = (op & 0x1f) as u32;
-                if offs != 0 {
-                    let sp = self.sp().wrapping_add(offs << 4);
-                    self.set_sp(sp);
-                }
-                self.cyc(7);
-            }
-            Rev => {
-                self.set(b, rd, 0x0008);
-                self.cyc(1);
-            }
-            Trap => {
-                let t = (op & 0x1f) as u32;
-                if t != 0 {
-                    let (pc, st) = (self.pc, self.st);
-                    self.push(bus, pc);
-                    self.push(bus, st);
-                }
-                self.set_st(bus, 0x10);
-                self.pc = self.rlong(bus, 0xffff_ffe0u32.wrapping_sub(t << 5)) & !0xf;
-                self.cyc(16);
-            }
-            Illop => {
-                let (pc, st) = (self.pc, self.st);
-                self.push(bus, pc);
-                self.push(bus, st);
-                self.set_st(bus, 0x10);
-                self.pc = self.rlong(bus, 0xffff_fc20);
-                self.cyc(16);
-            }
-            Unimpl => self.cyc(1),
-
-            _ => self.jump(bus, kind, op),
+    /// CPU cycle count at which the next scanline callback is due.
+    pub fn next_video_cycle(&self) -> u64 {
+        self.video.as_ref().map_or(u64::MAX, |v| v.next_cycle)
+    }
+    fn execute(&mut self, bus: &mut impl Bus, op: u16) {
+        let (kind, b) = OPTABLE[(op >> 4) as usize];
+        use Op::*;
+        match kind {
+            AddXy => self.x_add_xy(bus, kind, b, op),
+            SubXy => self.x_sub_xy(bus, kind, b, op),
+            CmpXy => self.x_cmp_xy(bus, kind, b, op),
+            Cpw => self.x_cpw(bus, kind, b, op),
+            Cvxyl => self.x_cvxyl(bus, kind, b, op),
+            Movx => self.x_movx(bus, kind, b, op),
+            Movy => self.x_movy(bus, kind, b, op),
+            PixtRi => self.x_pixt_ri(bus, kind, b, op),
+            PixtRixy => self.x_pixt_rixy(bus, kind, b, op),
+            PixtIr => self.x_pixt_ir(bus, kind, b, op),
+            PixtIi => self.x_pixt_ii(bus, kind, b, op),
+            PixtIxyr => self.x_pixt_ixyr(bus, kind, b, op),
+            PixtIxyixy => self.x_pixt_ixyixy(bus, kind, b, op),
+            Drav => self.x_drav(bus, kind, b, op),
+            FillL | FillXy | Line | PixbltBL | PixbltBXy | PixbltLL | PixbltLXy | PixbltXyL | PixbltXyXy => self.x_fill_l(bus, kind, b, op),
+            Abs => self.x_abs(bus, kind, b, op),
+            Add | Addc | AddiW | AddiL | Addk => self.x_add(bus, kind, b, op),
+            And | Andi | Andn | Or | Ori | Xor | Xori => self.x_and(bus, kind, b, op),
+            BtstK | BtstR => self.x_btst_k(bus, kind, b, op),
+            Clrc => self.x_clrc(bus, kind, b, op),
+            Setc => self.x_setc(bus, kind, b, op),
+            Cmp | CmpiW | CmpiL => self.x_cmp(bus, kind, b, op),
+            Dint => self.x_dint(bus, kind, b, op),
+            Eint => self.x_eint(bus, kind, b, op),
+            Divs => self.x_divs(bus, kind, b, op),
+            Divu => self.x_divu(bus, kind, b, op),
+            Exgf0 | Exgf1 => self.x_exgf0(bus, kind, b, op),
+            Lmo => self.x_lmo(bus, kind, b, op),
+            Mmfm => self.x_mmfm(bus, kind, b, op),
+            Mmtm => self.x_mmtm(bus, kind, b, op),
+            Mods => self.x_mods(bus, kind, b, op),
+            Modu => self.x_modu(bus, kind, b, op),
+            Mpys => self.x_mpys(bus, kind, b, op),
+            Mpyu => self.x_mpyu(bus, kind, b, op),
+            Neg | Negb => self.x_neg(bus, kind, b, op),
+            Nop => self.x_nop(bus, kind, b, op),
+            Not => self.x_not(bus, kind, b, op),
+            Setf0 | Setf1 => self.x_setf0(bus, kind, b, op),
+            Sext0 | Sext1 => self.x_sext0(bus, kind, b, op),
+            Zext0 | Zext1 => self.x_zext0(bus, kind, b, op),
+            RlK | RlR => self.x_rl_k(bus, kind, b, op),
+            SlaK | SlaR => self.x_sla_k(bus, kind, b, op),
+            SllK | SllR => self.x_sll_k(bus, kind, b, op),
+            SraK | SraR => self.x_sra_k(bus, kind, b, op),
+            SrlK | SrlR => self.x_srl_k(bus, kind, b, op),
+            Sub | Subb | SubiW | SubiL | Subk => self.x_sub(bus, kind, b, op),
+            MoviW | MoviL => self.x_movi_w(bus, kind, b, op),
+            Movk => self.x_movk(bus, kind, b, op),
+            MovbRn => self.x_movb_rn(bus, kind, b, op),
+            MovbNr => self.x_movb_nr(bus, kind, b, op),
+            MovbNn => self.x_movb_nn(bus, kind, b, op),
+            MovbRNo => self.x_movb_r_no(bus, kind, b, op),
+            MovbNoR => self.x_movb_no_r(bus, kind, b, op),
+            MovbNoNo => self.x_movb_no_no(bus, kind, b, op),
+            MovbRa => self.x_movb_ra(bus, kind, b, op),
+            MovbAr => self.x_movb_ar(bus, kind, b, op),
+            MovbAa => self.x_movb_aa(bus, kind, b, op),
+            MoveRr | MoveRrX => self.x_move_rr(bus, kind, b, op),
+            Move0Rn | Move1Rn => self.x_move0_rn(bus, kind, b, op),
+            Move0RDn | Move1RDn => self.x_move0_r_dn(bus, kind, b, op),
+            Move0RNi | Move1RNi => self.x_move0_r_ni(bus, kind, b, op),
+            Move0Nr | Move1Nr => self.x_move0_nr(bus, kind, b, op),
+            Move0DnR | Move1DnR => self.x_move0_dn_r(bus, kind, b, op),
+            Move0NiR | Move1NiR => self.x_move0_ni_r(bus, kind, b, op),
+            Move0Nn | Move1Nn => self.x_move0_nn(bus, kind, b, op),
+            Move0DnDn | Move1DnDn => self.x_move0_dn_dn(bus, kind, b, op),
+            Move0NiNi | Move1NiNi => self.x_move0_ni_ni(bus, kind, b, op),
+            Move0RNo | Move1RNo => self.x_move0_r_no(bus, kind, b, op),
+            Move0NoR | Move1NoR => self.x_move0_no_r(bus, kind, b, op),
+            Move0NoNi | Move1NoNi => self.x_move0_no_ni(bus, kind, b, op),
+            Move0NoNo | Move1NoNo => self.x_move0_no_no(bus, kind, b, op),
+            Move0Ra | Move1Ra => self.x_move0_ra(bus, kind, b, op),
+            Move0Ar | Move1Ar => self.x_move0_ar(bus, kind, b, op),
+            Move0ANi | Move1ANi => self.x_move0_a_ni(bus, kind, b, op),
+            Move0Aa | Move1Aa => self.x_move0_aa(bus, kind, b, op),
+            Call => self.x_call(bus, kind, b, op),
+            Callr => self.x_callr(bus, kind, b, op),
+            Calla => self.x_calla(bus, kind, b, op),
+            Dsj | Dsjeq | Dsjne => self.x_dsj(bus, kind, b, op),
+            Dsjs => self.x_dsjs(bus, kind, b, op),
+            Emu => self.x_emu(bus, kind, b, op),
+            Exgpc => self.x_exgpc(bus, kind, b, op),
+            Getpc => self.x_getpc(bus, kind, b, op),
+            Getst => self.x_getst(bus, kind, b, op),
+            Jump => self.x_jump(bus, kind, b, op),
+            Popst => self.x_popst(bus, kind, b, op),
+            Pushst => self.x_pushst(bus, kind, b, op),
+            Putst => self.x_putst(bus, kind, b, op),
+            Reti => self.x_reti(bus, kind, b, op),
+            Rets => self.x_rets(bus, kind, b, op),
+            Rev => self.x_rev(bus, kind, b, op),
+            Trap => self.x_trap(bus, kind, b, op),
+            Illop => self.x_illop(bus, kind, b, op),
+            Unimpl => self.x_unimpl(bus, kind, b, op),
+            _ => self.x_jcc(bus, kind, op),
         }
     }
 
@@ -1708,7 +1009,9 @@ impl Cpu {
         true
     }
 
-    fn jump(&mut self, bus: &mut impl Bus, kind: Op, op: u16) {
+    /// The conditional and absolute jumps (the remaining opcode kinds).
+    #[inline(always)]
+    pub fn x_jcc(&mut self, bus: &mut impl Bus, kind: Op, op: u16) {
         use Op::*;
         let (n, c, z, v) = (self.flag(ST_N), self.flag(ST_C), self.flag(ST_Z), self.flag(ST_V));
         let take = match kind {

@@ -181,6 +181,21 @@ impl Wolf {
         !self.gfx.is_empty()
     }
 
+    /// The first main CPU cycle at which the driver has board work before
+    /// an instruction: the end of the CPU's part of the timeslice, a blit
+    /// finishing, the stand-in sound board's reply. (Recompiled code runs
+    /// up to it without the driver.)
+    pub fn horizon(&self) -> u64 {
+        let mut h = self.slice_cycle;
+        if let Some(t) = self.dma_done_at {
+            h = h.min(cycle_of(t));
+        }
+        if let Sound::Hle(d) = &self.sound {
+            h = h.min(d.next_event());
+        }
+        h
+    }
+
     /// Advance to `self.now`: finish a blit whose time is up (MAME's
     /// dma_done timer: busy bit off, IRQ line on). Call before each step.
     pub fn update(&mut self) {

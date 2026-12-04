@@ -66,10 +66,18 @@ play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin b
 	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin \
 		--nvram build/play_cmos.bin $(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
 
+# Recompiled main-CPU code (rust/recomp): generate build/recomp/ from the ROM
+# and the flow listing, then rebuild; `umk3 run ... --recomp` uses it.
+# The output is derived from the ROM and stays in build/.
+recomp: build/umk3_l12_prog.bin build/umk3_l12.flow.asm
+	cargo build --release -p recomp
+	target/release/recomp build/umk3_l12_prog.bin build/umk3_l12.flow.asm build/umk3_l12.table.tsv build/recomp
+	cargo build --release
+
 build:
 	mkdir -p build
 
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp

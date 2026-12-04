@@ -50,7 +50,7 @@ pub(crate) struct Video {
     next_px: u64,
     /// Pixel time of the next callback, converted to the CPU cycle at which
     /// it happens.
-    next_cycle: u64,
+    pub(crate) next_cycle: u64,
 }
 
 impl Screen {

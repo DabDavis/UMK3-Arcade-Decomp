@@ -130,6 +130,11 @@ impl Dcs {
         self.latch_control
     }
 
+    /// The cycle at which `update` has something to do.
+    pub fn next_event(&self) -> u64 {
+        self.reply.map_or(u64::MAX, |r| r.0)
+    }
+
     /// Returns the value and whether the read found the latch empty.
     pub fn read(&mut self) -> (u16, bool) {
         let empty = self.latch_control & OUTPUT_EMPTY != 0;

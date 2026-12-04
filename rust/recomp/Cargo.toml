@@ -1,0 +1,9 @@
+[package]
+name = "recomp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Static recompiler: UMK3's TMS34010 code to Rust, from the flow analysis"
+
+[dependencies]
+tms34010 = { path = "../tms34010" }

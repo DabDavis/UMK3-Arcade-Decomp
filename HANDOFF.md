@@ -1,0 +1,103 @@
+# Handoff: static recompiler (started 2026-12-04)
+
+Last pushed commit: `a60df30` (slice-exact DCS). Everything below is
+**uncommitted** in the working tree. Commit and push only when asked.
+
+## Goal (agreed with the user)
+A **cycle-exact** recompiler for the main TMS34010 code: the same cycles,
+interrupts and timeslice behaviour as the interpreter, checked against MAME
+with `compare`. The aim is a trustworthy base for later hand-rewriting; the
+speedup is secondary. Generated code is derived from the ROM, so it stays in
+`build/` (gitignored). Only the generator is committed.
+
+## Done this session
+1. **Interpreter split into per-op methods.** This is `rust/tms34010/src/ops.rs`,
+   generated once by a script from the old `execute` match and now
+   hand-maintained.
+   - There are 94 `pub fn x_*(&mut self, bus, kind: Op, b: bool, op: u16)` methods,
+     all `#[inline(always)]`. The conditional and absolute jumps are
+     `x_jcc(bus, kind, op)`, in `lib.rs`; this was renamed from `jump` because
+     it clashed with `JUMP Rs` → `x_jump`.
+   - `execute` is now a dispatch table. Interpreter speed is unchanged
+     (60M instructions with sound and PIC: 5.04 s).
+   - New public helpers in `lib.rs`:
+     - `Cpu::decode(op)` and `Cpu::method_name(kind)` (the generator uses them);
+     - `next_video_cycle()`;
+     - `take_fault()`;
+     - `io_written` (set on every I/O register write).
+   - In `video.rs`, `next_cycle` is now `pub(crate)`.
+2. **Generator: the `rust/recomp` crate** (added to the workspace).
+   - `recomp ROM FLOW_ASM TABLE OUTDIR` reads `build/umk3_l12.flow.asm`
+     (which addresses are code, and the labels) and `table.tsv` (instruction
+     sizes).
+   - It writes `build/recomp/blocks.rs` plus `pNNN.rs` parts: 20,731 blocks
+     covering all 52,948 code instructions, generated in 0.16 s.
+   - Block boundaries: a block starts at a label, after data, or after a
+     block ender. It ends at an instruction that changes PC or ST (jcc, call,
+     callr, calla, dsj, dsjs, exgpc, jump, popst, putst, reti, rets, eint,
+     dint). It stops before FILL/PIXBLT/LINE, TRAP, ILLOP and unimplemented
+     opcodes, which are left to the interpreter. The longest block is 256
+     instructions.
+   - Each instruction sets `ppc`/`pc`/`bus.now` and calls `cpu.x_*` with
+     constants, then adds `bus.take_stall()`.
+   - Between instructions, the block returns to the driver if
+     `cycles >= h || cpu.io_written || bus.sync_at.is_some()`. It never
+     touches PC on exit, so an interrupt taken inside an instruction (by
+     `set_st` or an INTENB write) stands.
+3. **Wiring in `umk3`:**
+   - `rust/umk3/build.rs` sets `cfg(recomp)` when `build/recomp/blocks.rs`
+     exists, and the code is `include!`d. `src/recomp.rs` holds the lookup
+     table, indexed by `(pc - ROM base)/16`.
+   - `main.rs`: `run` now drives a `Machine { cpu, bus, frame, script, wav }`.
+     - `pre()` does the driver's per-instruction work: tick, frame end, WAV,
+       inputs, `check_interrupt`.
+     - `advance()` runs a block if there is one at PC (and at least 256 steps
+       remain), otherwise one `step`.
+     - The `--recomp` flag turns it on.
+   - The block horizon is `h = bus.horizon().min(cpu.next_video_cycle())`.
+     `Wolf::horizon()` in `wolfunit.rs` is the minimum of `slice_cycle`, the
+     DMA finish time and the stand-in sound board's reply (`hle::Dcs::next_event`).
+4. `make recomp`: builds the generator, generates into `build/recomp`, then rebuilds (about 75 s).
+
+## Results so far
+- `umk3 run` with `--snd --pic` gives the same final PC, cycles and blits as
+  the interpreter at 20M and at 60M instructions.
+  (60M: `PC=FF805C80 cycles=171054732 blits=84407`.)
+- Speed at 60M: **3.65 s recompiled against 5.04 s interpreted**, about 1.4x.
+  Most of the cost is the per-instruction exit check and the `ppc`/`pc`/`now`
+  stores.
+
+## Not yet verified / next steps
+1. **A real equivalence check.** The same final PC and cycles is not a
+   proof. Add an A/B lockstep, `umk3 abcheck`, that runs the interpreter
+   and the recompiled machine side by side and compares registers, ST and
+   cycles at every block exit. Then run `compare` (MAME lockstep) with
+   `--recomp`, and `tools/dcs_check.sh` and `tools/pic_check.sh` with
+   `--recomp`. These scripts call `umk3 run`, so add a pass-through for the
+   flag.
+2. `compare` and `play` don't use `Machine`/`--recomp` yet; only `run` does.
+3. Check the frame and input timing. `frame_end`/`apply_inputs` only run in
+   `pre()`, so with blocks they run less often. VCOUNT changes only in
+   `video_update`, which is bounded by `next_video_cycle`, so it should be
+   fine. Confirm it with an `--inputs` run plus `--snap` against the
+   interpreter.
+4. Make it faster without losing exactness:
+   - fold `ppc`/`pc` stores into one store at exit (pass the address in the
+     return value);
+   - skip the exit check after instructions that cannot touch I/O or sync
+     (ALU and register-only ops);
+   - turn the in-block `jcc` into Rust control flow (loops within a
+     function);
+   - specialise the `x_*` calls on constant `kind` (they already inline, so
+     the `match kind` should fold away; check the asm).
+5. Blocks are keyed only by start PC. A PC in the middle of a block (an
+   interrupt return, or `RETS` into the middle) falls back to the interpreter
+   until it reaches a block start. The `--recomp` coverage stat (interpreted
+   vs recompiled instructions) is not measured yet; add a counter.
+
+## Gotchas
+- After changing `ops.rs` signatures, regenerate (`make recomp`), or the old
+  `build/recomp` will not compile. To build without it, delete
+  `build/recomp/blocks.rs`.
+- The background shells `bj2v2f8gb`/`bffemo0md` from the earlier PIC
+  lockstep are stale waiters; ignore them.

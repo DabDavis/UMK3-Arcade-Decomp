@@ -22,6 +22,7 @@ mod hle;
 mod input;
 #[cfg(feature = "window")]
 mod play;
+mod recomp;
 mod security;
 mod wolfunit;
 
@@ -63,6 +64,8 @@ struct Opts<'a> {
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
+    /// --recomp: run the recompiled code where there is some.
+    recomp: bool,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -309,27 +312,82 @@ fn tick(cpu: &mut Cpu, bus: &mut Wolf, f: &mut Frame) {
     cpu.video_update(|v, p| f.line(&bus.vram, v, p));
 }
 
-fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
-    let (mut cpu, mut bus) = load(prog, o);
-    let mut frame = Frame::new();
-    let mut script = o.inputs.map(input::Script::load);
-    let mut wav = o.wav.map(Wav::create);
-    let mut nvram = o.nvram.map(|p| Nvram::new(p, &bus));
-    for n in 0..steps {
-        tick(&mut cpu, &mut bus, &mut frame);
-        let done = frame_end(&mut frame, &cpu, &bus, o);
+/// A whole machine as `run` drives it.
+struct Machine {
+    cpu: Cpu,
+    bus: Wolf,
+    frame: Frame,
+    script: Option<input::Script>,
+    wav: Option<Wav>,
+}
+
+impl Machine {
+    fn new(prog: &str, o: &Opts) -> Self {
+        let (cpu, bus) = load(prog, o);
+        Machine { cpu, bus, frame: Frame::new(), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create) }
+    }
+
+    /// The driver's work before an instruction: timers, frames, inputs,
+    /// interrupts.
+    fn pre(&mut self, o: &Opts) {
+        tick(&mut self.cpu, &mut self.bus, &mut self.frame);
+        let done = frame_end(&mut self.frame, &self.cpu, &self.bus, o);
         if done.is_some() {
-            if let Some(w) = wav.as_mut() {
-                w.add(&mut bus);
+            if let Some(w) = self.wav.as_mut() {
+                w.add(&mut self.bus);
             }
         }
-        apply_inputs(&mut script, &mut bus, done);
-        cpu.check_interrupt(&mut bus);
-        if let Err(f) = cpu.step(&mut bus) {
-            println!("stopped after {n} instructions: {f:?}");
-            return ExitCode::FAILURE;
+        apply_inputs(&mut self.script, &mut self.bus, done);
+        self.cpu.check_interrupt(&mut self.bus);
+    }
+
+    /// Run one instruction, or (with `rc`, if there is a block at PC and
+    /// at least `MAX_BLOCK` instructions are allowed) a recompiled block up
+    /// to the driver's next work. Returns the instructions executed.
+    fn advance(&mut self, o: &Opts, rc: Option<&recomp::Recomp>, allowed: u64) -> Result<u64, Fault> {
+        self.pre(o);
+        if allowed >= 256 {
+            if let Some(b) = rc.and_then(|r| r.lookup(self.cpu.pc)) {
+                self.cpu.io_written = false;
+                let h = self.bus.horizon().min(self.cpu.next_video_cycle());
+                let n = b(&mut self.cpu, &mut self.bus, h) as u64;
+                return match self.cpu.take_fault() {
+                    Some(f) => Err(f),
+                    None => Ok(n),
+                };
+            }
+        }
+        self.cpu.step(&mut self.bus).map(|_| 1)
+    }
+}
+
+fn recomp_or_exit(o: &Opts) -> Option<recomp::Recomp> {
+    if !o.recomp {
+        return None;
+    }
+    let r = recomp::Recomp::new();
+    if r.is_none() {
+        eprintln!("--recomp: this build has no recompiled code (make recomp, then rebuild)");
+        std::process::exit(1);
+    }
+    r
+}
+
+fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
+    let mut m = Machine::new(prog, o);
+    let mut nvram = o.nvram.map(|p| Nvram::new(p, &m.bus));
+    let rc = recomp_or_exit(o);
+    let mut n = 0;
+    while n < steps {
+        match m.advance(o, rc.as_ref(), steps - n) {
+            Ok(k) => n += k,
+            Err(f) => {
+                println!("stopped after {n} instructions: {f:?}");
+                return ExitCode::FAILURE;
+            }
         }
     }
+    let Machine { cpu, mut bus, mut wav, .. } = m;
     println!("ran {steps} instructions, PC={:08X} cycles={} blits={}", cpu.pc, cpu.cycles, bus.blits);
     let cmds = bus.sound.commands();
     println!(
@@ -634,6 +692,7 @@ fn main() -> ExitCode {
         wav: opt("--wav"),
         nvram: opt("--nvram"),
         pic: opt("--pic"),
+        recomp: args.iter().any(|a| a == "--recomp"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
