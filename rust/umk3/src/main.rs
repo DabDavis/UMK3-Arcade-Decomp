@@ -4,6 +4,11 @@
 //!       Reset and execute up to STEPS instructions (default 1,000,000).
 //!       With --snap, write every Nth frame (default 60) to DIR/fNNNNNN.ppm.
 //!
+//!   umk3 abcheck PROG.bin [STEPS] [run options]
+//!       Run the recompiled code (--recomp) and the interpreter side by side
+//!       and compare the whole CPU and scheduler state after every
+//!       recompiled run, and memory once a frame.
+//!
 //!   umk3 compare PROG.bin TRACE [--max N] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Lockstep check against a MAME trace that logs the full register
 //!       state before every instruction (tools/cpu_compare.sh makes one):
@@ -44,6 +49,7 @@ const VECTORS: [(u32, &str); 6] = [
     (0xffff_ffa0, "INT2"),
 ];
 
+#[derive(Clone, Copy)]
 struct Opts<'a> {
     cmos: Option<&'a str>,
     gfx: Option<&'a str>,
@@ -346,11 +352,11 @@ impl Machine {
     /// to the driver's next work. Returns the instructions executed.
     fn advance(&mut self, o: &Opts, rc: Option<&recomp::Recomp>, allowed: u64) -> Result<u64, Fault> {
         self.pre(o);
-        if allowed >= 256 {
-            if let Some(b) = rc.and_then(|r| r.lookup(self.cpu.pc)) {
+        if allowed >= recomp::MAX_BLOCK {
+            if let Some(r) = rc.filter(|r| r.lookup(self.cpu.pc).is_some()) {
                 self.cpu.io_written = false;
                 let h = self.bus.horizon().min(self.cpu.next_video_cycle());
-                let n = b(&mut self.cpu, &mut self.bus, h) as u64;
+                let n = r.run(&mut self.cpu, &mut self.bus, h, allowed);
                 return match self.cpu.take_fault() {
                     Some(f) => Err(f),
                     None => Ok(n),
@@ -377,14 +383,32 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let mut m = Machine::new(prog, o);
     let mut nvram = o.nvram.map(|p| Nvram::new(p, &m.bus));
     let rc = recomp_or_exit(o);
+    // UMK3_BLOCKSTATS: tally block entries and instructions per start PC.
+    let mut stats = std::env::var_os("UMK3_BLOCKSTATS").map(|_| std::collections::HashMap::<u32, (u64, u64)>::new());
     let mut n = 0;
     while n < steps {
+        let pc = m.cpu.pc;
         match m.advance(o, rc.as_ref(), steps - n) {
-            Ok(k) => n += k,
+            Ok(k) => {
+                n += k;
+                if let Some(s) = stats.as_mut() {
+                    let e = s.entry(pc).or_default();
+                    e.0 += 1;
+                    e.1 += k;
+                }
+            }
             Err(f) => {
                 println!("stopped after {n} instructions: {f:?}");
                 return ExitCode::FAILURE;
             }
+        }
+    }
+    if let Some(s) = stats {
+        let mut v: Vec<_> = s.into_iter().collect();
+        v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+        println!("hot start PCs (entries, instructions, per entry):");
+        for (pc, (e, k)) in v.iter().take(25) {
+            println!("  {pc:08X} {e:>9} {k:>10} {:>6.2}", *k as f64 / *e as f64);
         }
     }
     let Machine { cpu, mut bus, mut wav, .. } = m;
@@ -402,6 +426,85 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     if let Some(n) = nvram.as_mut() {
         n.save(&bus);
     }
+    ExitCode::SUCCESS
+}
+
+/// Everything an A/B check compares after a block.
+fn ab_state(m: &Machine) -> String {
+    let (c, b) = (&m.cpu, &m.bus);
+    format!(
+        "pc={:08X} st={:08X} cyc={} regs={:08X?} io={:04X?} irq={} blits={} slice={}/{} base={} frame={}",
+        c.pc, c.st, c.cycles, c.regs, c.io, b.irq, b.blits, b.slice_cycle, b.slice_target, b.base, m.frame.count
+    )
+}
+
+fn hash_words(h: &mut u64, w: &[u16]) {
+    for &x in w {
+        *h = (*h ^ x as u64).wrapping_mul(0x100_0000_01b3);
+    }
+}
+
+/// Memory that only gets checked once per frame (too big for every block).
+fn ab_mem(m: &Machine) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325;
+    hash_words(&mut h, &m.bus.ram);
+    hash_words(&mut h, &m.bus.vram);
+    hash_words(&mut h, &m.bus.palette);
+    hash_words(&mut h, &m.bus.cmos);
+    h
+}
+
+/// umk3 abcheck: run the recompiled machine and the interpreter side by
+/// side; after every block, step the interpreter the same number of
+/// instructions and compare the whole CPU and scheduler state.
+fn abcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
+    let Some(rc) = recomp_or_exit(&Opts { recomp: true, ..*o }) else { unreachable!() };
+    let mut a = Machine::new(prog, o);
+    let mut b = Machine::new(prog, o);
+    let (mut n, mut blocks, mut in_blocks) = (0u64, 0u64, 0u64);
+    let mut last_frame = a.frame.count;
+    let mut prev = ab_state(&a);
+    while n < steps {
+        let pc = a.cpu.pc;
+        let k = match a.advance(o, Some(&rc), steps - n) {
+            Ok(k) => k,
+            Err(f) => {
+                println!("recompiled machine stopped after {n} instructions: {f:?}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let block = rc.lookup(pc).is_some() && steps - n >= recomp::MAX_BLOCK;
+        if block {
+            blocks += 1;
+            in_blocks += k;
+        }
+        for _ in 0..k {
+            if let Err(f) = b.advance(o, None, 1) {
+                println!("interpreter stopped after {n} instructions: {f:?}");
+                return ExitCode::FAILURE;
+            }
+        }
+        n += k;
+        let (sa, sb) = (ab_state(&a), ab_state(&b));
+        let mem = a.frame.count != last_frame && ab_mem(&a) != ab_mem(&b);
+        if sa != sb || mem {
+            println!("MISMATCH after {n} instructions ({k} from {pc:08X}, block={block})");
+            println!("  before: {prev}");
+            println!("  recomp: {sa}");
+            println!("  interp: {sb}");
+            if mem {
+                println!("  memory differs (ram/vram/palette/cmos)");
+            }
+            return ExitCode::FAILURE;
+        }
+        last_frame = a.frame.count;
+        prev = sa;
+    }
+    println!(
+        "abcheck: {n} instructions identical; {blocks} blocks ran {in_blocks} instructions ({:.1}%), frames {}",
+        100.0 * in_blocks as f64 / n as f64,
+        a.frame.count
+    );
     ExitCode::SUCCESS
 }
 
@@ -696,14 +799,16 @@ fn main() -> ExitCode {
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
+        Some("abcheck") if args.len() >= 3 => abcheck(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3], max, &o),
         #[cfg(feature = "window")]
         Some("play") if args.len() >= 3 => play::play(&args[2], &o, opt("--record"), args.iter().any(|a| a == "--fast")),
         _ => {
             eprintln!(
                 "usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--inputs F] [--snap DIR [--every N]]\n\
+                 \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
-                 \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast]\n\
+                 \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
                  \x20      (--snd F: sound ROM image; run also takes --wav OUT)"
             );
             ExitCode::FAILURE

@@ -11,11 +11,13 @@
 //!   P1  arrows move    Q HP  W BL  E HK   A LP  S RN  D LK   5 coin  1 start
 //!   P2  I J K L move   U HP  O BL  P HK   7 LP  8 RN  9 LK   6 coin  2 start
 //!   F2 test   F3 service coin   Tab fast-forward   Esc quit
+//!
+//! With `--recomp` the recompiled code runs where there is some.
 
 use crate::audio::Audio;
 use crate::input::{self, Cabinet, Pad, Recorder, Script};
 use crate::wolfunit::Sound;
-use crate::{apply_inputs, frame_end, load, tick, Frame, Nvram, Opts, VIS_H, VIS_W};
+use crate::{apply_inputs, frame_end, load, recomp_or_exit, tick, Frame, Nvram, Opts, VIS_H, VIS_W};
 use minifb::{Key, Scale, Window, WindowOptions};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -63,12 +65,13 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
         return ExitCode::FAILURE;
     };
     let (mut cpu, mut bus) = load(prog, o);
+    let rc = recomp_or_exit(o);
     let mut frame = Frame::new();
     let mut script = o.inputs.map(Script::load);
     let mut recorder = record.map(Recorder::create);
     let mut nvram = o.nvram.map(|p| Nvram::new(p, &bus));
     let opts = WindowOptions { scale: Scale::X2, ..WindowOptions::default() };
-    let mut window = match Window::new("UMK3 (Rust interpreter)", VIS_W, VIS_H, opts) {
+    let mut window = match Window::new(if rc.is_some() { "UMK3 (Rust, recompiled)" } else { "UMK3 (Rust interpreter)" }, VIS_W, VIS_H, opts) {
         Ok(w) => w,
         Err(e) => {
             eprintln!("window: {e}");
@@ -99,7 +102,18 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
                 break k;
             }
             cpu.check_interrupt(&mut bus);
-            if let Err(f) = cpu.step(&mut bus) {
+            // A recompiled run stops at the next video update, so a frame
+            // still ends at a tick() above.
+            let r = match rc.as_ref().filter(|r| r.lookup(cpu.pc).is_some()) {
+                Some(r) => {
+                    cpu.io_written = false;
+                    let h = bus.horizon().min(cpu.next_video_cycle());
+                    r.run(&mut cpu, &mut bus, h, u64::MAX);
+                    cpu.take_fault().map_or(Ok(()), Err)
+                }
+                None => cpu.step(&mut bus),
+            };
+            if let Err(f) = r {
                 eprintln!("stopped at frame {}: {f:?}", frame.count);
                 return ExitCode::FAILURE;
             }

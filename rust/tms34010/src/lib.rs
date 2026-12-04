@@ -881,6 +881,10 @@ impl Cpu {
     }
 
     /// A fault the last instructions raised (as `step` returns them).
+    pub fn has_fault(&self) -> bool {
+        self.fault.is_some()
+    }
+
     pub fn take_fault(&mut self) -> Option<Fault> {
         self.fault.take()
     }

@@ -4,6 +4,7 @@
 # port, the sound CPU's reads and writes of its side), with the time of each.
 #
 #   tools/dcs_check.sh [SECONDS]
+#   UMK3_FLAGS=--recomp tools/dcs_check.sh    (extra flags for our run)
 #
 # Runs MAME (headless, no inputs) for SECONDS of emulated time (default 60),
 # logging the accesses from Lua taps, then our emulator (UMK3_LATCHLOG) for
@@ -47,7 +48,7 @@ mv "$WORK/latch.log" "$WORK/mame_latch.txt"
 cargo build --release -q -p umk3
 steps=$(( (SECS + 1) * 6250000 ))
 UMK3_LATCHLOG="$WORK/ours_latch.txt" "$ROOT/target/release/umk3" run "$ROOT/build/umk3_l12_prog.bin" "$steps" \
-    --cmos "$cmos" --snd "$ROOT/build/umk3_snd.bin" --pic "$ROOT/build/umk3_pic.bin" >/dev/null
+    --cmos "$cmos" --snd "$ROOT/build/umk3_snd.bin" --pic "$ROOT/build/umk3_pic.bin" ${UMK3_FLAGS:-} >/dev/null
 n=$(wc -l < "$WORK/mame_latch.txt")
 head -n "$n" "$WORK/ours_latch.txt" > "$WORK/ours_latch_n.txt"
 if cmp -s "$WORK/mame_latch.txt" "$WORK/ours_latch_n.txt"; then

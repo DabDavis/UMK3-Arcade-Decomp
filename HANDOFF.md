@@ -1,7 +1,7 @@
 # Handoff: static recompiler (started 2026-12-04)
 
-Last pushed commit: `a60df30` (slice-exact DCS). Everything below is
-**uncommitted** in the working tree. Commit and push only when asked.
+Last pushed commit: `e746d34` (recompiler start). The "Session 2" items
+below are **uncommitted**. Commit and push only when asked.
 
 ## Goal (agreed with the user)
 A **cycle-exact** recompiler for the main TMS34010 code: the same cycles,
@@ -67,15 +67,41 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
   Most of the cost is the per-instruction exit check and the `ppc`/`pc`/`now`
   stores.
 
+## Session 2 (2026-12-04, uncommitted)
+- **`umk3 abcheck PROG [STEPS] [run options]`**: A/B lockstep. One machine
+  runs recompiled, a second one is interpreted; after each recompiled run
+  the interpreter steps the same number of instructions, then PC, ST,
+  cycles, registers, I/O registers, IRQ, blits, slice state and frame count
+  are compared. RAM/VRAM/palette/CMOS hashes are compared at each new frame.
+  Results: 130M instructions with `--snd --pic --inputs build/inp/coin_start.txt`
+  (coin, start, fight; 3528 frames) identical, 97.5% of instructions recompiled.
+- **Block chaining** (`Recomp::run` in `umk3/src/recomp.rs`): after a block,
+  the next block runs straight away unless the horizon is reached, an I/O
+  register was written, a sync is pending, a fault is pending, fewer than
+  `MAX_BLOCK` steps are allowed, or the block ended with an ST-changing
+  instruction (POPST/PUTST/RETI/EINT/DINT; the generator sets bit 31 of the
+  return value). The hot code is short loops (2-13 instructions), so before
+  this a driver `pre()` ran every ~2 instructions; now every 25-260.
+- `UMK3_BLOCKSTATS=1 umk3 run ...` prints the hot start PCs with entries and
+  instructions per entry.
+- Speed at 60M with `--cmos build/mame/cmos.bin`: CPU only 0.83 s recompiled
+  against 2.84 s interpreted (3.4x); with `--snd --pic` 3.43 s against 5.47 s:
+  the DCS/PIC emulation (~2.6 s) is now the bottleneck.
+- Also identical: 130M with `--cmos build/mame/cmos.bin --inputs ...` and
+  HLE sound (2816 frames), with chaining on.
+- `umk3 play ... --recomp` runs the recompiled code (builds; not yet tried
+  in a window). `UMK3_FLAGS=--recomp tools/dcs_check.sh`: 76/76 latch
+  accesses match MAME in 60 s.
+- Note: without `--cmos` the game sits in a loop at FFBA0E20 (no blits in
+  60M); the HANDOFF reference numbers use `--cmos build/mame/cmos.bin`.
+
 ## Not yet verified / next steps
-1. **A real equivalence check.** The same final PC and cycles is not a
-   proof. Add an A/B lockstep, `umk3 abcheck`, that runs the interpreter
-   and the recompiled machine side by side and compares registers, ST and
-   cycles at every block exit. Then run `compare` (MAME lockstep) with
+1. ~~A/B lockstep~~ done (`abcheck`). Still to do: run `compare` (MAME lockstep) with
    `--recomp`, and `tools/dcs_check.sh` and `tools/pic_check.sh` with
    `--recomp`. These scripts call `umk3 run`, so add a pass-through for the
    flag.
-2. `compare` and `play` don't use `Machine`/`--recomp` yet; only `run` does.
+2. `compare` doesn't take `--recomp` (abcheck against the interpreter,
+   which matches MAME, covers it). `play --recomp` needs a manual try.
 3. Check the frame and input timing. `frame_end`/`apply_inputs` only run in
    `pre()`, so with blocks they run less often. VCOUNT changes only in
    `video_update`, which is bounded by `next_video_cycle`, so it should be
