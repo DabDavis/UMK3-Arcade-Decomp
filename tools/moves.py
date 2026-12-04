@@ -5,25 +5,40 @@ press/release handler checks, with their input sequences.
 Usage: moves.py PROG.bin > build/umk3_l12.moves.txt
 
 Tables (see symbols.txt): button_press_moves / button_release_moves hold a
-long per button (0 HP 1 LP 2 BL 3 HK 4 LK 5 RN) pointing at a long per
+long per button (0 HP 1 LP 2 BL 3 HK 4 LK 5 RN; the press table also has 6 up
+and 7 down, for stick events; 8/9 left/right are empty) pointing at a long per
 character id (0-17h), each a handler `MOVI movelist,A14; JR special_move_scan`.
 A move list entry is 160h bits; the list ends with a 0 long:
-  +00h, +20h  longs (masks?)          +40h  kind (word, move_kind_table)
+  +00h, +20h  buttons that may be held, as P1 / P2 input bits (IN1 << 16 | IN0):
+              the move fails if this side holds any other (FF9D6FA0); extra ones
+              are printed as +HP+LK (pressed together)
+  +40h  kind (word, move_kind_table)
   +50h  pre-check routine or 0         +70h  action routine
   +90h  frame window                   +A0h  sequence when facing right
   +100h sequence when facing left (6 words each, 0-terminated, newest first)
 Sequence codes: 0-5 buttons as above, 6 up, 7 down, 8 left, 9 right.
 Printed oldest first, with left/right as B/F for the facing-right copy.
+
+Handlers that are custom code are shown as such; when they start with an
+inline check (MOVI mask,A0; MOVI mask,A1; MOVI sequence,A11; CALLR
+match_input_seq) that sequence is printed too.
 """
 import struct
 import sys
 
 ROM_BASE = 0xFF800000
 PRESS, RELEASE = 0xFF9CD620, 0xFF9D2210
+MATCH_INPUT_SEQ = 0xFF9CD0B0
 CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
          "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile Ermac "
          "Classic-Sub-Zero Human-Smoke Noob-Saibot").split()
 BUTTONS = "HP LP BL HK LK RN".split()
+# P1 input bits (IN1 << 16 | IN0) of each button; P2's are these << 8 (IN0) / << 4 (IN1).
+P1_BITS = {"HP": 0x10, "BL": 0x20, "HK": 0x40, "LP": 0x10000, "LK": 0x20000, "RN": 0x40000}
+
+
+def p2_bits(m):
+    return (m & 0xFFFF) << 8 | (m >> 16) << 20
 CODES = {0: "HP", 1: "LP", 2: "BL", 3: "HK", 4: "LK", 5: "RN", 6: "U", 7: "D", 8: "B", 9: "F"}
 
 
@@ -45,6 +60,10 @@ def main():
             out.append(CODES.get(c, f"?{c:X}"))
         return " ".join(reversed(out))
 
+    def callr_target(a):
+        # CALLR: 0D3Fh, then a signed word displacement in words from the next instruction.
+        return (a + 32 + struct.unpack("<h", struct.pack("<H", w(a + 16)))[0] * 16) & 0xFFFFFFFF
+
     def movi_target(handler):
         # MOVI IL,A14: opcode 09EEh, then the 32-bit immediate.
         if w(handler) != 0x09EE:
@@ -55,13 +74,27 @@ def main():
     for c, name in enumerate(CHARS):
         print(f"== {c:02X} {name}")
         for table, kind in ((PRESS, "press"), (RELEASE, "release")):
-            for b, bname in enumerate(BUTTONS):
+            for b, bname in enumerate(BUTTONS + (["U", "D"] if table == PRESS else [])):
                 h = l(l(table + 32 * b) + 32 * c)
                 if not h:
                     continue
                 lst = movi_target(h)
                 if lst is None:
-                    print(f"  {bname} {kind:7s} handler {h:08X} (not a move list)")
+                    regs, a = {}, h
+                    while w(a) & 0xFFE0 in (0x09C0, 0x09E0):   # MOVI IW/IL to an A register
+                        op = w(a)
+                        if op & 0x20:
+                            regs[op & 15], a = w(a + 16) | w(a + 32) << 16, a + 48
+                        else:
+                            regs[op & 15], a = struct.unpack("<h", struct.pack("<H", w(a + 16)))[0] & 0xFFFFFFFF, a + 32
+                    if {0, 1, 11} <= regs.keys() and w(a) == 0x0D3F and callr_target(a) == MATCH_INPUT_SEQ:
+                        mask, sq = regs[0], regs[11]
+                        combo = "".join("+" + b for b in BUTTONS[:6] if mask & P1_BITS[b] and b != bname)
+                        trig = ('+' if kind == 'press' else '^') + bname + combo
+                        print(f"  {bname} {kind:7s} handler {h:08X}: custom code, inline check "
+                              f"win {w(sq):3d}  {seq(sq + 16)} {trig}")
+                    else:
+                        print(f"  {bname} {kind:7s} handler {h:08X}: custom code")
                     continue
                 if lst in seen:
                     print(f"  {bname} {kind:7s} list {lst:08X} = {seen[lst]}")
@@ -71,10 +104,15 @@ def main():
                 a = lst
                 while l(a):
                     pre = l(a + 0x50)
+                    mask = l(a)
+                    assert bname not in P1_BITS or mask & P1_BITS[bname] or kind == "release", hex(a)
+                    combo = "".join("+" + b for b in BUTTONS if mask & P1_BITS[b] and b != bname)
                     print(f"    {a:08X} kind {w(a + 0x40):X} win {w(a + 0x90):3d}  "
-                          f"{seq(a + 0xA0) + ' ' + ('+' if kind == 'press' else '^') + bname:28s}"
+                          f"{seq(a + 0xA0) + ' ' + ('+' if kind == 'press' else '^') + bname + combo:28s}"
                           f" act {l(a + 0x70):08X}" + (f" pre {pre:08X}" if pre else "")
-                          + f"  [{l(a):08X} {l(a + 0x20):08X}]")
+                          )
+                    if p2_bits(mask) != l(a + 0x20):
+                        print(f"      (P2 buttons {l(a + 0x20):08X}, not {p2_bits(mask):08X}: P2 may not hold the button P1 may)")
                     if seq(a + 0x100).translate(str.maketrans("BF", "FB")) != seq(a + 0xA0):
                         print(f"      (facing left: {seq(a + 0x100)})")
                     a += 0x160

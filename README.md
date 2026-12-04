@@ -279,8 +279,8 @@ first N syncs with the registers that differed.
    (state, object, process, character, health, input histories), damage, random,
    inline switch tables, game states, object motion fields, the per-character button
    handlers, the special-move matcher and the move list format (`make moves`). Next:
-   the two leading longs of a move entry, the handlers that are not move lists
-   (Jax, Sonya, ...: custom code), the `+160h` object
+   the 15 custom button handlers without an inline check (Kano, Jax, Sub-Zero,
+   Cyrax, Shang Tsung, Smoke...), the `+160h` object
    flags (bits 11/12 halve or quarter damage), the rest of the game-state handlers
    (switch at `FF808540`) and the process ids (`+20h`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;

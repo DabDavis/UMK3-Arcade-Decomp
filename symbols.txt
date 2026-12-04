@@ -69,14 +69,18 @@ FF8178E0 reset
 FF99E610 char_wins_text      # long per character id -> "KANO WINS" ...
 FF806E80 obj_alloc           # A0 = cleared object from obj_free (Z set when none)
 FF81C5B0 input_hist_push     # A1 = ring (press_hist...), A0 = button: logs button << 16 | frame_count
-FF9CD620 button_press_moves  # long per button (0 hp 1 lp 2 bl 3 hk 4 lk 5 run) -> long per character id 0-17h -> handler (0 = none)
+FF9CD620 button_press_moves  # long per button (0 hp 1 lp 2 bl 3 hk 4 lk 5 run; 6 up 7 down: stick events) -> long per character id 0-17h -> handler (0 = none)
 FF9D2210 button_release_moves # same, for releases
 FF9CCEC0 special_move_scan    # A14 = move list (each handler sets it): entries of 160h bits until a 0 long:
+                              # +0h/+20h buttons P1/P2 may hold (input bits; others held -> no match;
+                              # Sonya's LK combos have P1's LK bit in the P2 mask, a ROM data bug),
                               # +40h kind (word, -> move_kind_table), +50h pre-check routine or 0,
                               # +70h action routine, +90h input sequence (match_input_seq); first match runs
 FF9CD0B0 match_input_seq      # A11 = sequence: frame window, then input codes until 0 (0-5 buttons from
                               # press_hist, 6+ stick from stick_hist, by the first code); C set if all
                               # seen within the window
+FF9D6FA0 move_buttons_ok      # A0/A1 = P1/P2 mask: Z set when this side (A8) holds nothing outside it
+FF9D7060 held_buttons_of_a8   # A2 = buttons held by A8's side (187FF80 inverted, masked)
 FF9D88A0 press_hist_of_a8     # A7 = ring pointer, A6 = ring, for the side whose object is A8
 FF9D8960 stick_hist_of_a8
 FF9D8820 hist_prev            # A7 back one entry (wrapping in the ring A6): A0 = that entry

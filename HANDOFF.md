@@ -286,3 +286,14 @@ interpreted steps); 1.6M slices.
   animality, Liu Kang and Scorpion babalities, Liu Kang fire fatality.
 - Kinds named in symbols.txt (move_kind_table comment); 25 handlers are custom
   code rather than `MOVI list,A14; JR special_move_scan`, not decoded yet.
+
+## Session 10 (2026-12-04): move masks, stick moves, inline checks
+- Move entry +0h/+20h: buttons P1/P2 may hold (input bits IN1<<16|IN0); the
+  move fails if any other is held (move_buttons_ok). Sonya's two LK combos
+  have P1's LK bit in the P2 mask (ROM data bug; P2 holding LK fails them),
+  not tried in the emulator.
+- Stick events dispatch like buttons with A0 = 6-9; the press table has rows
+  6 (up) and 7 (down); moves.py prints them.
+- moves.py decodes inline checks in custom handlers (MOVI masks/sequence +
+  CALLR match_input_seq): 12 of 27 custom handlers. The rest (Kano, Jax,
+  Sub-Zero, Cyrax, Shang Tsung, Smoke...) are custom code to read.
