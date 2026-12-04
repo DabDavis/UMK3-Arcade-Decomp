@@ -217,13 +217,17 @@ impl Wolf {
     /// synchronize() from the main CPU.
     fn ext_head(&self, line: Time) -> Time {
         let base = self.base;
+        // The screen's timers: lines 15 and 35 of each frame (35 not in the
+        // first) and each frame's start; the first after `base`.
         let k = base / FRAME;
-        let screen = [k * FRAME + 15 * LINE, (k + 1) * FRAME, (k + 1) * FRAME + 15 * LINE, (k + 1) * FRAME + 35 * LINE]
-            .into_iter()
-            .chain((k >= 1).then_some(k * FRAME + 35 * LINE))
-            .filter(|&t| t > base)
-            .min()
-            .unwrap();
+        let start = k * FRAME;
+        let screen = if base < start + 15 * LINE {
+            start + 15 * LINE
+        } else if k >= 1 && base < start + 35 * LINE {
+            start + 35 * LINE
+        } else {
+            start + FRAME
+        };
         let sound = (base / SOUND_UPDATE + 1) * SOUND_UPDATE;
         let dma = self.dma_done_at.filter(|&t| t > base).unwrap_or(Time::MAX);
         screen.min(sound).min(dma).min(line).min(self.main_sync.unwrap_or(Time::MAX))

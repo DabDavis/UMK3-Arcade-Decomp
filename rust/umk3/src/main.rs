@@ -86,19 +86,22 @@ struct Frame {
     px: Vec<u16>,
     count: u64,
     last_v: u16,
+    /// Copy scanlines into `px`. Only snapshots and the window look at the
+    /// pixels; the display timing and interrupts run either way.
+    draw: bool,
 }
 
 impl Frame {
-    fn new() -> Self {
+    fn new(draw: bool) -> Self {
         // MAME counts a frame at time 0 (its screen starts in vertical blank),
         // so our first complete frame is its frame 1.
-        Frame { px: vec![0; VIS_W * VIS_H], count: 1, last_v: 0 }
+        Frame { px: vec![0; VIS_W * VIS_H], count: 1, last_v: 0, draw }
     }
 
     /// MAME midtunit_video_device::scanline_update.
     fn line(&mut self, vram: &[u16], vcount: u16, p: &tms34010::DisplayParams) {
         let y = vcount as usize;
-        if !(VIS_Y.0..VIS_Y.1).contains(&y) {
+        if !self.draw || !(VIS_Y.0..VIS_Y.1).contains(&y) {
             return;
         }
         let src = ((p.rowaddr as usize) << 9) & 0x3fe00;
@@ -336,7 +339,7 @@ struct Machine {
 impl Machine {
     fn new(prog: &str, o: &Opts) -> Self {
         let (cpu, bus) = load(prog, o);
-        Machine { cpu, bus, frame: Frame::new(), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create) }
+        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create) }
     }
 
     /// The driver's work before an instruction: timers, frames, inputs,
@@ -577,7 +580,7 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     if let wolfunit::Sound::Hle(_) = bus.sound {
         bus.dcs_stall = false;
     }
-    let mut frame = Frame::new();
+    let mut frame = Frame::new(o.snap.is_some());
     let mut script = o.inputs.map(input::Script::load);
     let reader = BufReader::with_capacity(1 << 20, File::open(trace).unwrap_or_else(|e| panic!("{trace}: {e}")));
     let mut history: VecDeque<String> = VecDeque::with_capacity(40);

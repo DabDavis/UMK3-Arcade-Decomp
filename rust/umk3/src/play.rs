@@ -66,7 +66,7 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
     };
     let (mut cpu, mut bus) = load(prog, o);
     let rc = recomp_or_exit(o);
-    let mut frame = Frame::new();
+    let mut frame = Frame::new(true);
     let mut script = o.inputs.map(Script::load);
     let mut recorder = record.map(Recorder::create);
     let mut nvram = o.nvram.map(|p| Nvram::new(p, &bus));

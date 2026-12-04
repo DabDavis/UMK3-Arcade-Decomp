@@ -21,6 +21,37 @@ pub trait Ports {
     fn read_done(&mut self, _addr: u8, _value: u8) {}
     /// Before each instruction: cycles executed so far (for tracing).
     fn clock(&mut self, _cycles: u64) {}
+    /// True if `clock` or `read_done` record anything: `run` then executes
+    /// every instruction instead of skipping idle loops.
+    fn traced(&self) -> bool {
+        false
+    }
+}
+
+/// The state an idle-loop iteration must leave as it found it (`run`):
+/// everything but the cycle count and, while Timer 0 counts instruction
+/// cycles, the timer and its prescaler.
+#[derive(PartialEq)]
+struct Key {
+    pc: u16,
+    w: u8,
+    option: u8,
+    alu: u8,
+    wdt: u16,
+    status: u8,
+    fsr: u8,
+    port_data: [u8; 3],
+    port_tris: [u8; 3],
+    stack: [u16; 2],
+    opcode: u16,
+    delay_timer: i32,
+    rtcc: bool,
+    count_cycles: u8,
+    config: u16,
+    temp_config: u16,
+    ram: [u8; 128],
+    tmr0: Option<u8>,
+    prescaler: Option<u16>,
 }
 
 const PA_REG: u8 = 0xe0;
@@ -69,6 +100,8 @@ pub struct Pic16c57 {
     inst_cycles: u8,
 
     icount: i64,
+    /// Timer 0 was read (an idle loop that reads it is not skipped).
+    tmr0_read: bool,
     /// Instruction cycles executed since power-on.
     pub cycles: u64,
 }
@@ -100,6 +133,7 @@ impl Pic16c57 {
             temp_config: 0,
             rtcc: false,
             count_cycles: 0,
+            tmr0_read: false,
             inst_cycles: 0,
             icount: 0,
             cycles: 0,
@@ -220,7 +254,10 @@ impl Pic16c57 {
     fn reg_read<P: Ports>(&mut self, p: &mut P, addr: u8) -> u8 {
         match addr & 0x0f {
             0 => 0,
-            1 => self.tmr0,
+            1 => {
+                self.tmr0_read = true;
+                self.tmr0
+            }
             2 => self.pc as u8,
             3 => self.status,
             4 => self.fsr | !DATA_MASK,
@@ -617,8 +654,17 @@ impl Pic16c57 {
     /// Run for `cycles` instruction cycles (MAME's execute_run: whole
     /// instructions until the budget is spent). Returns the cycles used,
     /// which may be one more than asked.
+    ///
+    /// Idle loops are skipped: the ports' inputs do not change during a run
+    /// (the other CPUs run before or after it), so when a short backward
+    /// GOTO arrives where it did last time in this run with the same state,
+    /// every further iteration would do the same, and the ones that fit in
+    /// the budget are accounted at once (cycles, Timer 0), leaving the last
+    /// partial one to run.
     pub fn run<P: Ports>(&mut self, p: &mut P, cycles: i64) -> i64 {
         self.icount = cycles;
+        let spin = !p.traced();
+        let mut last: Option<(Key, u64)> = None;
         loop {
             self.execute(p);
             self.icount -= self.inst_cycles as i64;
@@ -626,8 +672,73 @@ impl Pic16c57 {
             if self.icount <= 0 {
                 break;
             }
+            if spin
+                && self.opcode & 0xe00 == 0xa00
+                && self.status & PD_FLAG != 0
+                && self.pc < self.prevpc
+                && self.prevpc - self.pc < 16
+            {
+                self.spin(&mut last);
+            }
         }
         cycles - self.icount
+    }
+
+    fn key(&self, internal: bool) -> Key {
+        Key {
+            pc: self.pc,
+            w: self.w,
+            option: self.option,
+            alu: self.alu,
+            wdt: self.wdt,
+            status: self.status,
+            fsr: self.fsr,
+            port_data: self.port_data,
+            port_tris: self.port_tris,
+            stack: self.stack,
+            opcode: self.opcode,
+            delay_timer: self.delay_timer,
+            rtcc: self.rtcc,
+            count_cycles: self.count_cycles,
+            config: self.config,
+            temp_config: self.temp_config,
+            ram: self.ram,
+            tmr0: if internal { None } else { Some(self.tmr0) },
+            // With the prescaler on the watchdog, it must not change either.
+            prescaler: if internal && !self.psa() { None } else { Some(self.prescaler) },
+        }
+    }
+
+    /// At an idle-loop candidate's target: skip the whole iterations that
+    /// fit in the budget if the last one changed nothing.
+    fn spin(&mut self, last: &mut Option<(Key, u64)>) {
+        // Timer 0 counting instruction cycles, not inhibited: it advances
+        // by the cycles run, which can be done in bulk.
+        let internal = self.option & T0CS_FLAG == 0 && self.delay_timer <= 0;
+        let key = self.key(internal);
+        if let Some((k, c)) = last.as_ref() {
+            if *k == key && !self.tmr0_read {
+                let d = (self.cycles - c) as i64;
+                let n = (self.icount - 1) / d;
+                if n > 0 {
+                    let total = (n * d) as u64;
+                    self.icount -= total as i64;
+                    self.cycles += total;
+                    if internal {
+                        if self.psa() {
+                            self.tmr0 = self.tmr0.wrapping_add(total as u8);
+                        } else {
+                            let rate = 2u64 << self.ps();
+                            let t = self.prescaler as u64 + total;
+                            self.tmr0 = self.tmr0.wrapping_add((t / rate) as u8);
+                            self.prescaler = (t % rate) as u16;
+                        }
+                    }
+                }
+            }
+        }
+        self.tmr0_read = false;
+        *last = Some((key, self.cycles));
     }
 
     /// One instruction; returns its cycles.

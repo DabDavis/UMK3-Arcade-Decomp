@@ -116,7 +116,7 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
 - What is left in the ADSP is real work (mixing loop 0115-011D etc.) and
   the 744k slices; an ADSP recompiler would have to handle program RAM.
 
-## Session 4 (2026-12-04, uncommitted): sound CPU recompiler
+## Session 4 (2026-12-04, pushed 0bb06bd): sound CPU recompiler
 - `rust/umk3/src/dcs/adsp_recomp.rs`. The DCS program is in RAM, so code is
   found by a run: `make adsprecomp` (UMK3_ADSPGEN=build/adsp_recomp, 130M
   interpreted with the input script) writes `build/adsp_recomp/blocks.rs`
@@ -151,6 +151,30 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
   What is left is real work (multifunction ops with DAG data access through
   `Board::data_read/write`) and ~740k slices with spin detection; Ir counts
   no longer track wall time well.
+
+## Session 5 (2026-12-04): cheaper video, PIC idle skip, scheduler head
+Profile (callgrind, 20M with sound, PIC, `--recomp`): 4.49G -> 3.39G
+instructions. 60M with the saved CMOS: 1.51 s -> 1.24 s.
+- `Frame::draw`: scanlines are copied into `Frame::px` only with `--snap`
+  (and in `play`). The display timing and interrupts run either way. This
+  was 17% of the run.
+- PIC idle skip (`Pic16c57::run`/`spin`): its program waits in
+  `09A CLRWDT; BTFSS PORTC,7; GOTO 09A` for the main CPU's clock bit, which
+  cannot change during the PIC's part of a slice. When a short backward
+  GOTO arrives with the same state as last time in this run (`Key`:
+  everything except the cycle count, and, while Timer 0 counts instruction
+  cycles, its value and prescaler), the whole iterations that fit are
+  skipped. Timer 0 is advanced in bulk, which equals adding cycle by cycle.
+  A loop that reads TMR0 is never skipped. Off when `Ports::traced`
+  (UMK3_PICLOG). The PIC's final state (registers, RAM, TMR0, cycles) is
+  identical with and without the skip.
+- `Wolf::ext_head`: the screen timers are computed directly instead of
+  through an iterator chain.
+Checked: abcheck 130M identical, 130M/60M WAVs equal to the baseline,
+dcs_check 76/76 with `--recomp`, `--snap` frames byte-equal to the
+session-3 baseline build.
+Remaining: main-CPU recompiled code + bus ~50%, DCS ~32% (`b_0115_0`
+mixing loop; per-instruction exit checks), PIC ~5%.
 
 ## Not yet verified / next steps
 1. ~~A/B lockstep~~ done (`abcheck`). Still to do: run `compare` (MAME lockstep) with

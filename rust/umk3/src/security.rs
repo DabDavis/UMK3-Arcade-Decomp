@@ -55,6 +55,10 @@ impl Ports for Pins {
         self.cycles = cycles;
     }
 
+    fn traced(&self) -> bool {
+        self.log.is_some()
+    }
+
     fn read_done(&mut self, addr: u8, value: u8) {
         if let Some(f) = self.log.as_mut() {
             use std::io::Write;
