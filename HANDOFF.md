@@ -1,6 +1,6 @@
 # Handoff: static recompiler (started 2026-12-04)
 
-Last pushed commit: `5f0292a` (abcheck, block chaining). Commit and push
+Last pushed commit: see git log (session 3: ADSP spin-loop skip). Commit and push
 only when asked.
 
 ## Goal (agreed with the user)
@@ -95,7 +95,7 @@ speedup is secondary. Generated code is derived from the ROM, so it stays in
 - Note: without `--cmos` the game sits in a loop at FFBA0E20 (no blits in
   60M); the HANDOFF reference numbers use `--cmos build/mame/cmos.bin`.
 
-## Session 3 (2026-12-04, uncommitted): sound CPU spin-loop skip
+## Session 3 (2026-12-04, pushed): sound CPU spin-loop skip
 - Profiling (`UMK3_ADSPPROF=1 umk3 run ... --snd ...` prints the ADSP's hot
   program addresses at exit; `UMK3_ADSPPROF=FILE` also dumps program RAM as
   24-bit big-endian words) showed 81% of ADSP instructions in two
