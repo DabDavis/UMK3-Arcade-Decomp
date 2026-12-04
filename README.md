@@ -28,6 +28,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/pic_check.sh`: checks the PIC core (and our PIC timing) against MAME.
 - `tools/dcs_check.sh`: checks the sound board's latch traffic, with times, against MAME.
 - `symbols.txt`: hand-maintained names for addresses. Add to it as you learn things.
+  `ADDR NAME` lines, plus `struct NAME p1=BASE p2=BASE` followed by `.OFFSET field` lines,
+  which name the field in every copy (`p1_health`, `p2_health`).
 
 ## Usage
     make                                   # everything below
@@ -94,8 +96,15 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
 ## Landmarks
 - Reset vector: `FF8178E0` (DINT, SP = `010FFFF0`, hardware init, then `JA FFBA5BB0`).
 - Other vectors: 1 → `FF8045D0`, 2 → `FF81F0F0`, 10 → `FF81DDB0`, rest → `FF81F110`.
-- RAM from Fightcade's training-mode script: P1 health `01060A60`, P2 health `01061610`,
-  P1 facing `01030541`, P2 facing `0105FA01`, combo counter = [`010615C0`/`01060A10`] + `390`.
+- Processes, objects, the player blocks, game states and character ids: see the
+  comments in `symbols.txt`.
+- Finding the code behind a RAM address: `umk3 run PROG STEPS [run options] --watch
+  ADDR[+N][,...]` (bit addresses, `+N` = N words) prints every change with the frame,
+  the writing PC, the return address at SP, A8 and A13. It runs the interpreter.
+  For example, `--watch 1060A60` with `--inputs build/inp/coin_start.txt` shows
+  the round-start health fill (`health_fill_proc`) and the first hit (`damage_player`).
+- ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
+  `fatal_lockup`, the "<NAME> WINS" table that gives the character ids.
 
 ## Confirming coverage with MAME traces
 Needs MAME (tested with 0.276; `apt install mame` on Debian). Tracing runs at about 10%
@@ -261,8 +270,14 @@ session (two coins, start, mode and fighter select, into a fight) matched for
 first N syncs with the registers that differed.
 
 ## Next steps
-1. Name things: start from `p1_health`/`p2_health` users and `process_sleep` callers.
-2. Map the process system (dispatcher near `FF969930`, process struct layout via A13).
+1. Name things. Done: the process system, object lists and allocation, the player block
+   (state, object, process, character, health, input histories), damage, random,
+   inline switch tables, game states. Next: the object fields (`+160h` flags; bits
+   11/12 halve or quarter damage), the per-character move tables
+   (`button_press_moves`), the rest of the game-state handlers (switch at `FF808540`)
+   and the per-process ids (`+20h`).
+2. Register-relative names: `*A13(20h)` (process) and `*A8(1F0h)` (object) fields
+   cannot be named from `symbols.txt` yet; flow.py would need per-register types.
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
    (`make coverage`).
 4. Record more MAME sessions (above) until traces stop finding missed code.

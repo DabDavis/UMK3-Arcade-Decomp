@@ -7,20 +7,87 @@
 01800000 IO_BASE
 01B00000 VIDEO_CONTROL
 
-# RAM (from Fightcade's fbneo-training-mode umk3.lua)
-01060A60 p1_health
-01061610 p2_health
+# RAM. Found with `umk3 run ... --watch ADDR[+N]` (logs every change with the writing PC).
+# p1_direction/p2_direction come from Fightcade's fbneo-training-mode umk3.lua (unverified).
 01030541 p1_direction
 0105FA01 p2_direction
-010615C0 p1_object_ptr     # [ptr] + 390h = P1 combo counter (per training script)
-01060A10 p2_object_ptr     # [ptr] + 390h = P2 combo counter
+0105B950 random_seed        # shifted/xored by random_bits
+0105D800 frame_count        # +1 per display interrupt
+01060960 game_state         # 1 attract, 14h mode select, 4 fighter select, 0Dh choose your destiny, 7 round intro, 2 fight (6 briefly between); 15h states (switch at FF808540)
+0106A0A0 proc_active        # head (dummy node) of the active process list
+0106A0C0 proc_free          # free process list
+0106A0E0 frames_pending     # display interrupt +1; the main loop waits for it, then clears it
+0106A0F0 frames_this_pass
+0106A100 frames_avg         # (avg + 2*this) / 2
+0106A110 proc_pool          # 169 processes of 6F0h bits (proc_init)
+
+# Player block: one per side, 0BB0h bits apart (the code addresses each field absolutely).
+struct player p1=10609A0 p2=1061550
+.00  state                  # 0 out, 3 joining, 4, 1 playing (P1 in coin_start)
+.30  obj                    # long: the fighter's object
+.70  proc                   # long: the fighter's process (in proc_pool). The fbneo training script
+                            # reads its "P1 combo counter" at [p2_proc] + 390h (a byte in P2's
+                            # process, cleared by FF9AF220): hits taken by the other side.
+.90  char                   # character id (list below)
+.C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
+.130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
+                            # (button << 16 | frame_count). +3D0h and +910h look the same (unseen yet)
+.670 release_hist           # button releases, same layout
+
+# Character ids, from the "<NAME> WINS" text table (char_wins_text, indexed by id) and
+# checked on screen for 0Fh and 13h:
+#  0 Kano       1 Sonya      2 Jax         3 Nightwolf   4 Sub-Zero    5 Stryker
+#  6 Sindel     7 Sektor     8 Cyrax       9 Kung Lao    A Kabal       B Sheeva
+#  C Shang Tsung D Liu Kang  E Smoke (cyborg) F Kitana  10 Jade       11 Mileena
+# 12 Scorpion  13 Reptile   14 Ermac      15 classic Sub-Zero  16 human Smoke
+# 17 Noob Saibot 18 Motaro  19 Shao Kahn
+
+# Objects: 210h bits each. +0 next; lists sorted by +C0h (long) then +A0h (long);
+# +180h scale? (1000100h at alloc); +1F0h character id for fighters.
+010608C0 obj_free
+0105DC10 obj_list0
+0105DC30 obj_list1
+0105DC50 obj_list2
 
 # ROM
 FF8178E0 reset
+FF99E610 char_wins_text      # long per character id -> "KANO WINS" ...
+FF806E80 obj_alloc           # A0 = cleared object from obj_free (Z set when none)
+FF81C5B0 input_hist_push     # A1 = ring (press_hist...), A0 = button: logs button << 16 | frame_count
+FF9CD620 button_press_moves  # long per button -> long per character id -> handler (0 = none)
+FF9D2210 button_release_moves # same, for releases
+FF8071B0 obj_insert          # A0 = object -> obj_list0, sorted
+FF9B6660 obj_insert_a8       # obj_insert(A8)
+FF9B6980 process_set_entry   # A0 = process, A7 = new entry: sleep 1, fresh stack
+FFB612D0 fatal_mk_lock       # B0 = code: "MK LOCK - %d", then JA FF817C00 (warm start?)
+FFB61330 fatal_lockup        # B0 = code: "SYSTEM LOCK UP - %d" (5 bad process_kill, 0Ch illegal trap)
+FF81DDB0 display_irq        # trap 10 (DI): frames_pending++, frame_count++
+FF8045D0 dma_irq            # trap 1 (INT1, blitter done)
 
 # Routines identified while building tools/flow.py (names with ? are guesses)
+# Processes (cooperative; A13 = current process). Node: +0 next, +20h id (word),
+# +30h sleep ticks, +40h saved A7-A12 (A7 = resume PC), stack A12 grows down from +6F0h.
+FF969610 process_main_loop     # waits for frames_pending, then runs every process whose sleep reaches 0
 FF9697F0 process_sleep         # MOVI ticks,A0 ; CALLA: saves A7-A12 + return PC in the process, switches
-FF96A630 random?               # called with a range in A0 before picking inline entries
+FF969800 process_sleep_a7      # same, resume PC already in A7
+FF969950 process_die           # unlink A13, free it, run the next one (reached with JA/JAcc)
+FF969A70 process_init          # build the free list, empty the active list
+FF969C10 process_kill          # A0 = process (not self)
+FF969DD0 process_create        # A1 = id, A7 = entry; copies A8-A11; returns A0 (0 if none free)
+FF969FA0 process_kill_class    # kill every other process with (id & A1) == (A0 & A1)
+FF96A170 process_find          # first other process with (id & A1) == (A0 & A1), A0 = it or 0
+FF96A4D0 random_bits           # 32-bit random from random_seed and the TMS34010 refresh counter
+FF96A630 random              # A0 = n: returns 1..n
+FF96A6C0 random_signed       # A0 = n: random(2n) - n
+FF96A770 random_permille     # A0 = chance in 1/1000: C set when it hits
+FF9AE220 switch_inline       # A0 = index, A1 = count, CALLA followed by count code pointers (index >= count -> 0)
+FF9AE2B0 lookup_inline       # A0 = index, A1 = count: A0 = inline long[index], continues after the table
+FF9BA590 anim_step           # A9 = animation script: frame pointers, or commands 0-0Fh
+FF9BB540 anim_play           # runs the A9 script, sleeping A0 ticks per frame (process-stack call)
+FFB58650 sound_call          # A0 = sound id (table FFB54F60)
+FFB000B0 damage_player       # A6 = side (0 P1), A10 = damage; 1/4 or 1/2 when the target's flags (bits 12/11) say so
+FFB003E0 damage_char_hook    # per-character adjustment of A10: 17h-19h take 3/4
+FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one
 FFB58550 pick_random_inline    # MOVK n,A0 ; CALLR: inline n x long; picks one (sound/speech?)
 FFB26FD0 jump_inline_table     # inline jump table indexed by *A8(1F0h)

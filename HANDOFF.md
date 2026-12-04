@@ -243,3 +243,20 @@ interpreted steps); 1.6M slices.
   `build/recomp/blocks.rs`.
 - The background shells `bj2v2f8gb`/`bffemo0md` from the earlier PIC
   lockstep are stale waiters; ignore them.
+
+## Session 7 (2026-12-04): back to the decomp (naming)
+- `umk3 run ... --watch ADDR[+N][,..]`: logs every change of the watched RAM
+  words (frame, writing PC, return address at SP, A8, A13); interpreter only.
+- `symbols.txt` structs: `struct player p1=10609A0 p2=1061550` then `.C0 health`
+  names both copies (flow.py `load_symbols`).
+- Named (see symbols.txt comments): display/DMA interrupts, the process system
+  (main loop, sleep, create, kill, die, find, node layout), object free list,
+  lists and insert, the player block (state, obj, proc, char, health, press and
+  release histories), game states (from --snap screens), character ids (the
+  "<NAME> WINS" table at FF99E610, two checked on screen), damage_player and its
+  per-character hook, random helpers, inline switch tables, anim script step,
+  sound call, fatal error handlers.
+- Checked: `make recomp` with the new labels gives the same 60M state, recompiled
+  and interpreted (PC=FF805C80 cycles=171054732 blits=84407).
+- Note: /tmp (2.7 GB) filled up (2.3 GB of it another project's Claude temp
+  files); large outputs now go to build/tmp/ (gitignored).

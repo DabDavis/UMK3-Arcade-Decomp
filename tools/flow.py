@@ -331,13 +331,28 @@ class Analysis:
 
 
 def load_symbols(path):
+    """ADDR NAME lines, plus structs whose copies get one name per field:
+
+        struct player p1=10609A0 p2=1061550
+        .C0 health        -> p1_health = 1060A60, p2_health = 1061610
+    """
     syms = {}
+    bases = None
     with open(path) as f:
         for line in f:
             line = line.split("#", 1)[0].strip()
-            if line:
-                a, name = line.split()[:2]
-                syms[int(a, 16)] = name
+            if not line:
+                continue
+            w = line.split()
+            if w[0] == "struct":
+                bases = [(p.split("=")[0], int(p.split("=")[1], 16)) for p in w[2:]]
+            elif w[0].startswith("."):
+                off = int(w[0][1:], 16)
+                for prefix, base in bases:
+                    syms[base + off] = f"{prefix}_{w[1]}"
+            else:
+                bases = None
+                syms[int(w[0], 16)] = w[1]
     return syms
 
 
