@@ -10,6 +10,8 @@
 
 mod gfx;
 mod optable;
+mod video;
+pub use video::{DisplayParams, Screen};
 pub use optable::{Op, OPTABLE};
 
 pub const ST_N: u32 = 1 << 31;
@@ -74,6 +76,11 @@ pub trait Bus {
     fn from_shiftreg(&mut self, _addr: u32, _shiftreg: &[u16]) -> bool {
         false
     }
+    /// Extra cycles the machine charges the current instruction (MAME's
+    /// adjust_icount from a memory handler). Taken and cleared after each step.
+    fn take_stall(&mut self) -> u64 {
+        0
+    }
 }
 
 /// Something the interpreter cannot do yet. The instruction that raised it
@@ -93,8 +100,9 @@ pub struct Cpu {
     pub io: [u16; 32],
     /// Cycles executed (MAME's counts).
     pub cycles: u64,
-    /// Horizontal position for HCOUNT reads, set by the machine.
-    pub hcount: u16,
+    /// Scanline timing (`set_screen`); without it VCOUNT never changes,
+    /// HCOUNT reads 0 and no display interrupt happens.
+    video: Option<video::Video>,
     /// Take interrupts automatically when ST/INTENB change (as MAME does
     /// while executing). Off in lockstep comparisons, which inject them.
     pub auto_interrupts: bool,
@@ -176,7 +184,7 @@ impl Cpu {
             st: 0,
             io: [0; 32],
             cycles: 0,
-            hcount: 0,
+            video: None,
             auto_interrupts: true,
             touched_io: false,
             convsp: 0,
@@ -190,10 +198,11 @@ impl Cpu {
     }
 
     pub fn reset(&mut self, bus: &mut impl Bus) {
-        let (auto, split) = (self.auto_interrupts, self.gfx_split);
+        let (auto, split, video) = (self.auto_interrupts, self.gfx_split, self.video.take());
         *self = Cpu::new();
         self.auto_interrupts = auto;
         self.gfx_split = split;
+        self.video = video;
         self.pc = self.rlong(bus, 0xffff_ffe0) & 0xffff_fff0;
         self.st = 0x10;
     }
@@ -607,16 +616,18 @@ impl Cpu {
     // ---------------------------------------------------------- I/O registers
 
     fn io_read(&mut self, n: usize) -> u16 {
-        self.touched_io = true;
+        // Without a screen the timing registers are guesses.
+        self.touched_io = self.video.is_none();
         match n {
-            ioreg::HCOUNT => self.hcount,
+            ioreg::HCOUNT => self.hcount(),
             ioreg::REFCNT => ((self.cycles / 16) & 0xfffc) as u16,
+            ioreg::INTPEND => self.intpend_read(),
             _ => self.io[n],
         }
     }
 
     fn io_write(&mut self, bus: &mut impl Bus, n: usize, data: u16) {
-        self.touched_io = true;
+        self.touched_io = self.video.is_none();
         let old = self.io[n];
         self.io[n] = data;
         match n {
@@ -742,6 +753,7 @@ impl Cpu {
         self.ppc = self.pc;
         let op = self.fetch(bus);
         self.execute(bus, op);
+        self.cycles += bus.take_stall();
         match self.fault.take() {
             Some(Fault::Unimplemented { pc, what, .. }) => Err(Fault::Unimplemented { pc, op, what }),
             None => Ok(()),

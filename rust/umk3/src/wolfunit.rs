@@ -4,12 +4,14 @@
 //!   00000000-003FFFFF  VRAM (MAME's two-entries-per-word layout; reads are
 //!                      hardware unless the graphics ROM is loaded, since
 //!                      the blitter needs it to draw)
-//!   01000000-013FFFFF  main RAM
+//!   01000000-013FFFFF  main RAM (writes to 0106A060-0106A09F cost 100
+//!                      cycles, as in MAME's init_umk3)
 //!   01400000-0145FFFF  CMOS (write-enabled one write at a time)
 //!   01480000-014FFFFF  CMOS write enable
-//!   01600000-0160001F  security PIC        (hardware)
-//!   01680000-0168001F  sound board (DCS)   (hardware)
-//!   01800000-0187FFFF  I/O: inputs/DIPs emulated; word 4 (PIC/DCS status) is hardware
+//!   01600000-0160001F  security PIC        (HLE, hle.rs; marked hardware)
+//!   01680000-0168001F  sound board (DCS)   (HLE, hle.rs; marked hardware)
+//!   01800000-0187FFFF  I/O: inputs/DIPs; word 1 resets the DCS (bit 4) and
+//!                      PIC (bit 5); word 4 is PIC/DCS status (marked hardware)
 //!   01880000-018FFFFF  palette RAM
 //!   01A00000-01A000FF  DMA blitter (+mirror 01A80000), see blitter.rs; busy
 //!                      bit and INT1 timed in CPU cycles (`now`)
@@ -17,11 +19,12 @@
 //!   02000000-06FFFFFF  graphics ROM reads (when an image is loaded)
 //!   FF800000-FFFFFFFF  program ROM
 //!
-//! Regions marked "hardware" are not emulated yet: reads return FFFFh and
-//! writes are dropped. Every access to them sets `touched_hw`, so a lockstep
-//! comparison can take the result from MAME instead.
+//! Regions marked "hardware" are not emulated exactly: reads return FFFFh
+//! (or the HLE's answer) and writes are dropped. Every access to them sets
+//! `touched_hw`, so a lockstep comparison can take the result from MAME.
 
 use crate::blitter;
+use crate::hle::{Dcs, SerialPic, EMPTY_READ_STALL};
 use tms34010::Bus;
 
 pub struct Wolf {
@@ -58,6 +61,19 @@ pub struct Wolf {
     pub irq: bool,
     /// Blits started (statistics).
     pub blits: u64,
+    /// Cycles to charge the current instruction (see `take_stall`).
+    stall: u64,
+    pub pic: SerialPic,
+    pub dcs: Dcs,
+    /// Charge MAME's DCS empty-read stall. Off in lockstep comparisons,
+    /// where MAME's (not our HLE's) latch state decides it.
+    pub dcs_stall: bool,
+}
+
+/// MAME midwunit: 8 MHz pixel clock, 506 x 289 total, vertical blank from
+/// line 274. The CPU runs at 50 MHz / 8 = 6.25 MHz: 25/32 cycle a pixel.
+pub fn screen() -> tms34010::Screen {
+    tms34010::Screen { width: 506, height: 289, vblank_start: 274, num: 25, den: 32 }
 }
 
 /// MAME's TMS34010 runs at 50 MHz / 8: 160 ns a cycle. A blit takes 41 ns
@@ -98,6 +114,10 @@ impl Wolf {
             dma_done_at: None,
             irq: false,
             blits: 0,
+            stall: 0,
+            pic: SerialPic::new(528),
+            dcs: Dcs::new(),
+            dcs_stall: true,
         }
     }
 
@@ -113,6 +133,7 @@ impl Wolf {
     /// Advance to `self.now`: finish a blit whose time is up (MAME's
     /// dma_done timer: busy bit off, IRQ line on). Call before each step.
     pub fn update(&mut self) {
+        self.dcs.update(self.now);
         if let Some(t) = self.dma_done_at {
             if self.now >= t {
                 self.dma_done_at = None;
@@ -120,6 +141,11 @@ impl Wolf {
                 self.irq = true;
             }
         }
+    }
+
+    /// VRAM word as the CPU would read it now (no side effects).
+    pub fn peek_vram(&self, a: u32) -> u16 {
+        self.vram_read(a)
     }
 
     fn vram_read(&self, a: u32) -> u16 {
@@ -174,6 +200,10 @@ impl Wolf {
 }
 
 impl Bus for Wolf {
+    fn take_stall(&mut self) -> u64 {
+        std::mem::take(&mut self.stall)
+    }
+
     fn read_word(&mut self, a: u32) -> u16 {
         match a {
             0x0000_0000..=0x003f_ffff => {
@@ -191,6 +221,18 @@ impl Bus for Wolf {
                 self.dma[reg]
             }
             0x01b0_0000..=0x01b0_001f => self.control,
+            0x0160_0000..=0x0160_001f => {
+                self.hw(a);
+                self.pic.read()
+            }
+            0x0168_0000..=0x0168_001f => {
+                self.hw(a);
+                let (v, empty) = self.dcs.read();
+                if empty && self.dcs_stall {
+                    self.stall += EMPTY_READ_STALL;
+                }
+                v
+            }
             0x0200_0000..=0x06ff_ffff => {
                 // MAME midwunit_gfxrom_r: bank = 0x800000 bytes * control bits 8-9.
                 let o = 0x80_0000 * ((self.control as usize >> 8) & 3) + idx(a, 0x0200_0000) * 2;
@@ -206,17 +248,16 @@ impl Bus for Wolf {
             0x0180_0000..=0x0187_ffff => match idx(a, 0x0180_0000) % 8 {
                 n @ 0..=3 => self.ports[n],
                 4 => {
-                    // security PIC status << 12 | DCS control: not emulated.
+                    // security PIC status << 12 | DCS latch control
                     self.hw(a);
-                    0xffff
+                    self.pic.status() << 12 | self.dcs.control()
                 }
                 _ => 0xffff,
             },
             0xff80_0000..=0xffff_ffff => self.rom[idx(a, 0xff80_0000)],
-            _ => {
-                self.hw(a);
-                0xffff
-            }
+            // Unmapped: MAME's default unmap value is 0 (no mirroring). The
+            // attract mode reads 41205270.. through a pointer from FF9A13A0.
+            _ => 0,
         }
     }
 
@@ -225,7 +266,16 @@ impl Bus for Wolf {
             0x0000_0000..=0x003f_ffff => self.vram_write(a, d),
             0x01a0_0000..=0x01a0_00ff | 0x01a8_0000..=0x01a8_00ff => self.dma_write(a & !0x0008_0000, d),
             0x01b0_0000..=0x01b0_001f => self.control = d,
-            0x0100_0000..=0x013f_ffff => self.ram[idx(a, 0x0100_0000)] = d,
+            0x0100_0000..=0x013f_ffff => {
+                if (0x0106_a060..=0x0106_a09f).contains(&a) {
+                    // MAME's umk3_palette_hack_w: the palette queue pointers.
+                    // MAME's TMS34010 timing ignores the instruction cache, so
+                    // the CPU runs fast and the 17-entry queue can wrap (wrong
+                    // colours). MAME charges 100 cycles per write; so do we.
+                    self.stall += 100;
+                }
+                self.ram[idx(a, 0x0100_0000)] = d
+            }
             0x0140_0000..=0x0145_ffff => {
                 if self.cmos_write_enable {
                     self.cmos[idx(a, 0x0140_0000)] = d;
@@ -238,9 +288,22 @@ impl Bus for Wolf {
                 let n = idx(a, 0x0180_0000) % 8;
                 self.iodata[n] = d;
                 if n == 1 {
-                    // bit 4: sound CPU reset, bit 5: security PIC reset.
-                    self.hw(a);
+                    // bit 4: sound CPU held in reset, bit 5: security PIC reset.
+                    if d & 0x10 != 0 {
+                        self.dcs.reset();
+                    }
+                    if d & 0x20 != 0 {
+                        self.pic.reset();
+                    }
                 }
+            }
+            0x0160_0000..=0x0160_001f => {
+                self.hw(a);
+                self.pic.write(d & 0xff);
+            }
+            0x0168_0000..=0x0168_001f => {
+                self.hw(a);
+                self.dcs.write(d & 0xff, self.now);
             }
             0xff80_0000..=0xffff_ffff => {}
             _ => self.hw(a),

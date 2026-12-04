@@ -259,6 +259,16 @@ impl Cpu {
         self.shiftreg[0]
     }
 
+    /// FILL's word read: with SRT set MAME uses dummy_shiftreg_r, which does
+    /// no transfer (the shift register keeps what the game loaded, e.g. a
+    /// blank row FILL then copies over the screen).
+    fn fill_rd(&mut self, bus: &mut impl Bus, a: u32) -> u16 {
+        if self.io[crate::ioreg::DPYCTL] & 0x0800 == 0 {
+            return self.rdw(bus, a) as u16;
+        }
+        self.shiftreg[0]
+    }
+
     fn gfx_wr(&mut self, bus: &mut impl Bus, a: u32, d: u16) {
         if self.io[crate::ioreg::DPYCTL] & 0x0800 == 0 {
             return self.wrw(bus, a, d as u32);
@@ -284,7 +294,7 @@ impl Cpu {
             let mut dw = daddr >> 4;
             self.gfxcycles += words * m.timing;
             if left != 0 {
-                let mut word = self.gfx_rd(bus, dw << 4);
+                let mut word = self.fill_rd(bus, dw << 4);
                 let mut mask = (pmask << (daddr & 15)) as u16;
                 for _ in 0..left {
                     Self::gfx_pixel(&m, &mut word, mask, color);
@@ -294,7 +304,7 @@ impl Cpu {
                 dw = dw.wrapping_add(1);
             }
             for _ in 0..full {
-                let mut word = if m.rop != 0 || m.trans { self.gfx_rd(bus, dw << 4) } else { 0 };
+                let mut word = if m.rop != 0 || m.trans { self.fill_rd(bus, dw << 4) } else { 0 };
                 let mut mask = pmask as u16;
                 for _ in 0..ppw {
                     Self::gfx_pixel(&m, &mut word, mask, color);
@@ -304,7 +314,7 @@ impl Cpu {
                 dw = dw.wrapping_add(1);
             }
             if right != 0 {
-                let mut word = self.gfx_rd(bus, dw << 4);
+                let mut word = self.fill_rd(bus, dw << 4);
                 let mut mask = pmask as u16;
                 for _ in 0..right {
                     Self::gfx_pixel(&m, &mut word, mask, color);

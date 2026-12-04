@@ -1,17 +1,21 @@
 //! umk3: run and verify the Rust TMS34010 interpreter on the UMK3 program ROM.
 //!
-//!   umk3 run PROG.bin [STEPS] [--cmos CMOS.bin] [--gfx GFX.bin]
+//!   umk3 run PROG.bin [STEPS] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Reset and execute up to STEPS instructions (default 1,000,000).
+//!       With --snap, write every Nth frame (default 60) to DIR/fNNNNNN.ppm.
 //!
-//!   umk3 compare PROG.bin TRACE [--max N] [--cmos CMOS.bin] [--gfx GFX.bin]
+//!   umk3 compare PROG.bin TRACE [--max N] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Lockstep check against a MAME trace that logs the full register
 //!       state before every instruction (tools/cpu_compare.sh makes one):
-//!           R <pc> <st> <a0..a14> <sp> <b0..b14>|<MAME disassembly>
-//!       Interrupts are injected where MAME took them. When an instruction
+//!           R <pc> <st> <a0..a14> <sp> <b0..b14> [<totalcycles>]|<MAME disassembly>
+//!       Cycle counts are checked too (if the trace has them), and we take
+//!       interrupts from our own timers; any MAME took that we did not are
+//!       reported and injected. When an instruction
 //!       touched hardware that is not emulated yet, registers are taken from
 //!       MAME ("hw sync"). Any other difference stops the run with a report.
 
 mod blitter;
+mod hle;
 mod wolfunit;
 
 use std::collections::VecDeque;
@@ -35,6 +39,61 @@ const VECTORS: [(u32, &str); 6] = [
 struct Opts<'a> {
     cmos: Option<&'a str>,
     gfx: Option<&'a str>,
+    snap: Option<&'a str>,
+    every: u64,
+    /// --dump N: at frame N write palette, I/O registers and VRAM (as the CPU
+    /// sees it) to SNAP/ours/dump.txt, one hex word per line.
+    dump: Option<u64>,
+}
+
+/// The visible picture as MAME's screen has it: x 101-500, y 20-273.
+const VIS_X: (usize, usize) = (101, 501);
+const VIS_Y: (usize, usize) = (20, 274);
+const VIS_W: usize = VIS_X.1 - VIS_X.0;
+const VIS_H: usize = VIS_Y.1 - VIS_Y.0;
+
+/// Palette indices of the frame being scanned out.
+struct Frame {
+    px: Vec<u16>,
+    count: u64,
+    last_v: u16,
+}
+
+impl Frame {
+    fn new() -> Self {
+        // MAME counts a frame at time 0 (its screen starts in vertical blank),
+        // so our first complete frame is its frame 1.
+        Frame { px: vec![0; VIS_W * VIS_H], count: 1, last_v: 0 }
+    }
+
+    /// MAME midtunit_video_device::scanline_update.
+    fn line(&mut self, vram: &[u16], vcount: u16, p: &tms34010::DisplayParams) {
+        let y = vcount as usize;
+        if !(VIS_Y.0..VIS_Y.1).contains(&y) {
+            return;
+        }
+        let src = ((p.rowaddr as usize) << 9) & 0x3fe00;
+        let mut col = (p.coladdr as usize) << 1;
+        let row = &mut self.px[(y - VIS_Y.0) * VIS_W..][..VIS_W];
+        row.fill(0);
+        for x in p.heblnk as usize..p.hsblnk as usize {
+            if (VIS_X.0..VIS_X.1).contains(&x) {
+                row[x - VIS_X.0] = vram[src + (col & 0x1ff)] & 0x7fff;
+            }
+            col += 1;
+        }
+    }
+
+    /// Binary PPM through the xRGB-555 palette.
+    fn save(&self, path: &str, palette: &[u16]) {
+        let mut out = format!("P6\n{VIS_W} {VIS_H}\n255\n").into_bytes();
+        let c5 = |v: u16| ((v & 31) << 3 | (v & 31) >> 2) as u8;
+        for &i in &self.px {
+            let c = palette[i as usize];
+            out.extend([c5(c >> 10), c5(c >> 5), c5(c)]);
+        }
+        std::fs::write(path, out).unwrap_or_else(|e| panic!("{path}: {e}"));
+    }
 }
 
 fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
@@ -52,26 +111,70 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
         }
     }
     let mut cpu = Cpu::new();
+    cpu.set_screen(wolfunit::screen());
     cpu.reset(&mut bus);
     (cpu, bus)
 }
 
+/// With --snap: when a frame is complete (VCOUNT reached vertical blank),
+/// save every Nth one.
+fn snap(frame: &mut Option<Frame>, cpu: &Cpu, bus: &Wolf, o: &Opts) {
+    let (Some(f), Some(dir)) = (frame.as_mut(), o.snap) else { return };
+    let v = cpu.io[tms34010::ioreg::VCOUNT];
+    if v != f.last_v && v as usize == VIS_Y.1 {
+        if f.count % o.every == 0 {
+            f.save(&format!("{dir}/f{:06}.ppm", f.count), &bus.palette);
+        }
+        if o.dump == Some(f.count) {
+            let mut t = String::new();
+            for w in &bus.palette {
+                t += &format!("P {w:04X}\n");
+            }
+            for w in &cpu.io {
+                t += &format!("I {w:04X}\n");
+            }
+            t += &format!("C {:04X}\n", bus.control);
+            for a in (0..0x40_0000u32).step_by(16) {
+                t += &format!("V {:04X}\n", bus.peek_vram(a));
+            }
+            std::fs::write(format!("{dir}/dump.txt"), t).unwrap();
+        }
+        f.count += 1;
+    }
+    f.last_v = v;
+}
+
+/// Bring timers up to the cycle count before an instruction: DMA done,
+/// scanlines. MAME takes an interrupt as soon as one is pending, enabled
+/// and IE is set, so checking before each instruction matches it.
+fn tick(cpu: &mut Cpu, bus: &mut Wolf, frame: Option<&mut Frame>) {
+    bus.now = cpu.cycles;
+    bus.update();
+    cpu.set_int1(bus.irq);
+    match frame {
+        Some(f) => {
+            cpu.video_update(|v, p| f.line(&bus.vram, v, p));
+        }
+        None => {
+            cpu.video_update(|_, _| {});
+        }
+    }
+}
+
 fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
+    let mut frame = o.snap.map(|_| Frame::new());
     for n in 0..steps {
-        bus.now = cpu.cycles;
-        let was = bus.irq;
-        bus.update();
-        cpu.set_int1(bus.irq);
-        if bus.irq && !was {
-            cpu.check_interrupt(&mut bus);
-        }
+        tick(&mut cpu, &mut bus, frame.as_mut());
+        snap(&mut frame, &cpu, &bus, o);
+        cpu.check_interrupt(&mut bus);
         if let Err(f) = cpu.step(&mut bus) {
             println!("stopped after {n} instructions: {f:?}");
             return ExitCode::FAILURE;
         }
     }
     println!("ran {steps} instructions, PC={:08X} cycles={} blits={}", cpu.pc, cpu.cycles, bus.blits);
+    println!("sound commands: {}", bus.dcs.commands.iter().map(|c| format!("{c:04X}")).collect::<Vec<_>>().join(" "));
     ExitCode::SUCCESS
 }
 
@@ -80,23 +183,27 @@ struct Rec {
     pc: u32,
     st: u32,
     regs: [u32; 31],
+    /// MAME's total cycle count, if the trace has it.
+    cycles: Option<u64>,
     text: String,
 }
 
 fn parse(line: &str) -> Option<Rec> {
     let rest = line.strip_prefix("R ")?;
     let (vals, text) = rest.split_once('|')?;
-    let v: Vec<u32> = vals.split_whitespace().map(|x| u32::from_str_radix(x, 16).unwrap_or(0)).collect();
-    if v.len() != 33 {
+    let v: Vec<u64> = vals.split_whitespace().map(|x| u64::from_str_radix(x, 16).unwrap_or(0)).collect();
+    if v.len() != 33 && v.len() != 34 {
         return None;
     }
+    let cycles = v.get(33).copied();
+    let v: Vec<u32> = v[..33].iter().map(|&x| x as u32).collect();
     let mut regs = [0u32; 31];
     // a0..a14 sp -> regs[0..16]; b0..b14 -> regs[30 - n]
     regs[..16].copy_from_slice(&v[2..18]);
     for n in 0..15 {
         regs[30 - n] = v[18 + n];
     }
-    Some(Rec { pc: v[0], st: v[1], regs, text: text.trim_end().to_string() })
+    Some(Rec { pc: v[0], st: v[1], regs, cycles, text: text.trim_end().to_string() })
 }
 
 fn reg_name(i: usize) -> String {
@@ -125,8 +232,9 @@ fn diff(cpu: &Cpu, r: &Rec) -> Vec<String> {
 
 fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
-    cpu.auto_interrupts = false;
     cpu.gfx_split = true;
+    bus.dcs_stall = false;
+    let mut frame = o.snap.map(|_| Frame::new());
     let reader = BufReader::with_capacity(1 << 20, File::open(trace).unwrap_or_else(|e| panic!("{trace}: {e}")));
     let mut history: VecDeque<String> = VecDeque::with_capacity(40);
     let (mut n, mut syncs, mut irqs) = (0u64, 0u64, 0u64);
@@ -137,6 +245,13 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     // Stack pointers of interrupt frames pushed right after an instruction
     // that read unemulated hardware: the ST saved in them is ours, not MAME's.
     let mut tainted_frames: Vec<u32> = vec![];
+    let irqlog = std::env::var_os("UMK3_IRQLOG").is_some();
+    // MAME's totalcycles minus ours; checked before every instruction.
+    let mut cyc_base: Option<i64> = None;
+    let mut cyc_sites: std::collections::BTreeMap<u32, (u64, i64)> = Default::default();
+    let mut cyc_reported = 0;
+    let mut prev_pc = 0u32;
+    let mut missed = 0u64;
 
     for line in reader.lines() {
         let Ok(line) = line else { break };
@@ -156,7 +271,30 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
             }
         }
 
-        // MAME took an interrupt before this instruction?
+        // Our timers and interrupts.
+        tick(&mut cpu, &mut bus, frame.as_mut());
+        snap(&mut frame, &cpu, &bus, o);
+        if let Some(v) = cpu.pending_vector() {
+            let name = VECTORS.iter().find(|x| x.0 == v).map_or("?", |x| x.1);
+            if irqlog {
+                eprintln!("IRQ {name} n={n} cyc={} st={:08X}", cpu.cycles, cpu.st);
+            }
+            if touched {
+                // Interrupt entry leaves the general registers alone:
+                // take MAME's values for them now (not SP).
+                for i in (0..31).filter(|&i| i != 15) {
+                    cpu.regs[i] = rec.regs[i] as i32;
+                }
+            }
+            cpu.take_interrupt(&mut bus, v);
+            if touched {
+                tainted_frames.push(cpu.regs[15] as u32);
+            }
+            irqs += 1;
+            *irq_counts.entry(name).or_default() += 1;
+        }
+
+        // MAME took an interrupt we did not? Report, and take it to go on.
         if cpu.pc != rec.pc {
             for (v, name) in VECTORS {
                 let target = cpu.rlong(&mut bus, v) & !0xf;
@@ -168,12 +306,18 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
                             cpu.regs[i] = rec.regs[i] as i32;
                         }
                     }
+                    missed += 1;
+                    if missed <= 10 {
+                        let io = &cpu.io;
+                        eprintln!(
+                            "MISSED {name} n={n} cyc={} st={:08X} intpend={:04X} intenb={:04X} vcount={}",
+                            cpu.cycles, cpu.st, io[18], io[17], io[29]
+                        );
+                    }
                     cpu.take_interrupt(&mut bus, v);
                     if touched {
                         tainted_frames.push(cpu.regs[15] as u32);
                     }
-                    irqs += 1;
-                    *irq_counts.entry(name).or_default() += 1;
                     break;
                 }
             }
@@ -188,7 +332,11 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
                 }
                 cpu.st = rec.st;
                 syncs += 1;
-                *sync_sites.entry(cpu.ppc).or_default() += 1;
+                let c = sync_sites.entry(cpu.ppc).or_default();
+                *c += 1;
+                if *c == 1 {
+                    eprintln!("first sync at {:08X} n={n}: hw {last_hw:08X} (C0000000 = I/O reg or RETI)", cpu.ppc);
+                }
             } else {
                 println!("DIVERGENCE after {n} instructions ({syncs} hw syncs, {irqs} interrupts)");
                 println!("last instructions (MAME):");
@@ -202,9 +350,30 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
                 if touched {
                     println!("  (previous instruction touched hardware at {last_hw:08X})");
                 }
+                println!("  cycles {} VCOUNT {} next scanline {:?}", cpu.cycles, cpu.io[29], cpu.next_scanline());
                 return ExitCode::FAILURE;
             }
         }
+
+        if let Some(mc) = rec.cycles {
+            let base = mc as i64 - cpu.cycles as i64;
+            match cyc_base {
+                None => cyc_base = Some(base),
+                Some(b) if b != base => {
+                    let e = cyc_sites.entry(prev_pc).or_default();
+                    e.0 += 1;
+                    e.1 += base - b;
+                    if cyc_reported < 20 {
+                        cyc_reported += 1;
+                        let last = history.back().map_or("", String::as_str);
+                        eprintln!("CYCLES n={n} after {last}: MAME {:+} vs ours", base - b);
+                    }
+                    cyc_base = Some(base);
+                }
+                _ => {}
+            }
+        }
+        prev_pc = rec.pc;
 
         if history.len() == 32 {
             history.pop_front();
@@ -221,9 +390,6 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
             }
         }
 
-        bus.now = cpu.cycles;
-        bus.update();
-        cpu.set_int1(bus.irq);
         bus.touched_hw = false;
         if let Err(Fault::Unimplemented { pc, op, what }) = cpu.step(&mut bus) {
             println!("STOP after {n} instructions: {what} {op:04X} at {pc:08X} ({})", rec.text);
@@ -242,6 +408,15 @@ fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     }
     report(n, syncs, irqs, &irq_counts, &sync_sites);
     println!("blits: {}", bus.blits);
+    println!("interrupts MAME took that we did not: {missed}");
+    if !cyc_sites.is_empty() {
+        let mut top: Vec<_> = cyc_sites.iter().collect();
+        top.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+        println!("cycle mismatches (after instruction at, count, MAME minus ours):");
+        for (pc, (c, d)) in top.iter().take(15) {
+            println!("  {pc:08X}  {c}  {d:+}");
+        }
+    }
     ExitCode::SUCCESS
 }
 
@@ -253,7 +428,7 @@ fn report(
     sync_sites: &std::collections::BTreeMap<u32, u64>,
 ) {
     println!("{n} instructions matched MAME");
-    println!("interrupts injected: {irqs} {irq_counts:?}");
+    println!("interrupts taken: {irqs} {irq_counts:?}");
     println!("hw syncs: {syncs} at {} instruction sites", sync_sites.len());
     let mut top: Vec<_> = sync_sites.iter().collect();
     top.sort_by(|a, b| b.1.cmp(a.1));
@@ -271,12 +446,18 @@ fn main() -> ExitCode {
         .map(|v| v.parse().expect("--max N"))
         .unwrap_or(u64::MAX);
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
-    let o = Opts { cmos: opt("--cmos"), gfx: opt("--gfx") };
+    let o = Opts {
+        cmos: opt("--cmos"),
+        gfx: opt("--gfx"),
+        snap: opt("--snap"),
+        every: opt("--every").map_or(60, |v| v.parse().expect("--every N")),
+        dump: opt("--dump").map(|v| v.parse().expect("--dump N")),
+    };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3], max, &o),
         _ => {
-            eprintln!("usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] | umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F]");
+            eprintln!("usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--snap DIR [--every N]] | umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F]");
             ExitCode::FAILURE
         }
     }
