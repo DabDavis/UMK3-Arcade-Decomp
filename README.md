@@ -281,8 +281,8 @@ first N syncs with the registers that differed.
    inline switch tables, game states, object motion fields, the per-character button
    handlers, the special-move matcher and the move list format (`make moves`). Next:
    the 15 custom button handlers without an inline check (Kano, Jax, Sub-Zero,
-   Cyrax, Shang Tsung, Smoke...), the `+160h` object
-   flags (bits 11/12 halve or quarter damage), the rest of the game-state handlers
+   Cyrax, Shang Tsung, Smoke...), the 123 entries of `reaction_table` (which attack
+   forces which reaction), the other `+160h` object flags, the rest of the game-state handlers
    (switch at `FF808540`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.

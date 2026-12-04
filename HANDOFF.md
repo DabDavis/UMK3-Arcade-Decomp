@@ -305,3 +305,12 @@ interpreted steps); 1.6M slices.
   (id 6), scroll_x / scroll_x_px (checked with --watch: 190h at round start).
 - symbols.txt struct fields can be marked `long`; flow.py then names the high
   word too (`; A8.xpos+10h`).
+
+## Session 12 (2026-12-04): damage flags, forced reactions
+- obj +160h bits 11/12 (half/quarter damage) are set by reaction handlers;
+  each flags bit has a set/clear routine (FF9AFF10.., store at FF9B08E0).
+- force_reaction (FFAC9CF0): the attacker sends the opponent's process to
+  reaction_dispatch with A10 (via its saved A10) -> reaction_table (123).
+  opp_set_entry (FF9B8B20) is the general "redirect the opponent" routine.
+- Process +140h/+170h = opponent's object/process (fighters, button events).
+- ROM text near reaction_table: the hidden "RELLIM OHCANEP" realm message.

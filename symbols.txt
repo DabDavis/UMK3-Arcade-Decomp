@@ -56,7 +56,9 @@ struct obj reg=A8
 .A0  ypos       long  # 16.16; second sort key
 .C0  z          long  # first sort key of the display lists
 .F0  oflags                 # bit 4: mirror the image
-.160 flags                  # fighters: bits 11/12 halve/quarter damage taken
+.160 flags                  # fighters: bit 11 halves, bit 12 quarters damage taken (set by some
+                            # reactions, e.g. reaction_table FFADE750: quarter when the attacker is
+                            # Liu Kang); each bit has a set/clear routine ending in FF9B08E0
 .180 scale                  # 1000100h at alloc (y.x, 8.8?)
 .1A0 blit_parts long  # buffer anim_set_frame fills, one entry per image part
 .1D0 frame      long  # current animation frame (list of image headers)
@@ -114,6 +116,8 @@ struct proc reg=A13
 .30  sleep                  # word: ticks left
 .40  save_a12               # saved A12..A7 (MMTM), A12 = the process stack, from +6F0h down
 .E0  save_a7    long  # resume PC
+.140 opp_obj    long  # fighter and button-event processes: the opponent's object
+.170 opp_proc   long  # ... and the opponent's process
 # Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
 # sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
 # (sets game_state), 6 camera_proc, 8 (44 sites; wait in the loop at FF9BBDF0), 11h attract,
@@ -139,6 +143,14 @@ FF9BB540 anim_play           # runs the A9 script, sleeping A0 ticks per frame (
 FFB58650 sound_call          # A0 = sound id (table FFB54F60)
 FFB000B0 damage_player       # A6 = side (0 P1), A10 = damage; 1/4 or 1/2 when the target's flags (bits 12/11) say so
 FFB003E0 damage_char_hook    # per-character adjustment of A10: 17h-19h take 3/4
+FF9AFF10 flags_set_half_damage    # A8.flags |= 800h
+FF9AFF80 flags_set_quarter_damage # A8.flags |= 1000h
+FF9B8B20 opp_set_entry       # A7 = entry: reset the opponent's process state, then
+                             # process_set_entry(opp_proc, A7)
+FFAC9CF0 force_reaction      # A10 = reaction index: the opponent resumes at reaction_dispatch with
+                             # A10 (written into its saved A10, process +80h) -> reaction_table[A10]
+FFAD5BA0 reaction_dispatch
+FFAD5C00 reaction_table      # 123 code pointers
 FF948800 camera_proc         # id 6: scrolls to keep the fighters' midpoint near the view centre
 FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one
