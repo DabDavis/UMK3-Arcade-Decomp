@@ -32,7 +32,8 @@ struct player p1=10609A0 p2=1061550
 .C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
 .130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
                             # (button << 16 | frame_count). +910h looks the same (unseen yet)
-.3D0 stick_hist             # joystick events (codes >= 6), same layout; read by match_input_seq
+.3D0 stick_hist             # joystick events, same layout: 6 up 7 down 8 left 9 right (screen directions;
+                            # a diagonal logs horizontal then vertical)
 .670 release_hist           # button releases, same layout
 
 # Character ids, from the "<NAME> WINS" text table (char_wins_text, indexed by id) and
@@ -79,7 +80,16 @@ FF9CD0B0 match_input_seq      # A11 = sequence: frame window, then input codes u
 FF9D88A0 press_hist_of_a8     # A7 = ring pointer, A6 = ring, for the side whose object is A8
 FF9D8960 stick_hist_of_a8
 FF9D8820 hist_prev            # A7 back one entry (wrapping in the ring A6): A0 = that entry
-FF9EFE10 move_kind_table
+FF9EFE10 move_kind_table      # kinds, from tools/moves.py output (build/umk3_l12.moves.txt) and known move
+                              # lists: 0 special, 1 projectile, 2 fatality (mostly), 3 the shared "D D ^RN",
+                              # 4 animality, 5 animality (Kabal's), 6 friendship, 7 babality
+FFA2C8D0 move_animality       # action of every kind 4/5 move
+FF9D71F0 move_babality        # action of every kind 7 move
+FFA3F5B0 move_friendship      # action of the kind 6 moves
+FF9F8640 move_fatality_a      # actions of most kind 2 moves
+FF9F86D0 move_fatality_b
+FF9F0D00 fatality_check?      # pre-check of most fatalities
+FF9F1900 finisher_check?      # pre-check of every friendship/babality
 FF96B150 obj_stop            # A8: xvel = yvel = 0
 FF9BA1A0 anim_set_frame      # A8, A0 = frame: sets +1D0h, fills the blit parts (mirrored by oflags bit 4)
 FF8071B0 obj_insert          # A0 = object -> obj_list0, sorted

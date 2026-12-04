@@ -45,6 +45,11 @@ build/pcset: tools/trace/pcset.cpp | build
 tracecheck: build/umk3_l12.static.asm
 	python3 -I tools/trace_compare.py build/umk3_l12.static build/umk3_l12.table.tsv build/mame/pcs/*.pcs
 
+# Special-move lists per character and button (tools/moves.py).
+moves: build/umk3_l12.moves.txt
+build/umk3_l12.moves.txt: tools/moves.py build/umk3_l12_prog.bin
+	python3 -I tools/moves.py build/umk3_l12_prog.bin > $@
+
 coverage: build/umk3_l12.flow.asm
 	python3 -I tools/coverage.py build/umk3_l12.flow build/umk3_l12.table.tsv
 
@@ -90,4 +95,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves

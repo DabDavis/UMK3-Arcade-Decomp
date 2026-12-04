@@ -276,3 +276,13 @@ interpreted steps); 1.6M slices.
 - Checked after the new code entries: `make recomp`, 60M state unchanged
   (PC=FF805C80 cycles=171054732 blits=84407), abcheck 130M with inputs identical
   (97.5% recompiled).
+
+## Session 9 (2026-12-04): special-move lists
+- Stick codes 6 up 7 down 8 left 9 right (screen directions), from an input
+  script with each direction. Move entry: window, sequence for facing right,
+  sequence for facing left, 0-terminated, newest first.
+- `tools/moves.py` / `make moves` -> build/umk3_l12.moves.txt. Checked against
+  known UMK3 moves: Kitana fan throw/lift/square wave, Kabal fireball and
+  animality, Liu Kang and Scorpion babalities, Liu Kang fire fatality.
+- Kinds named in symbols.txt (move_kind_table comment); 25 handlers are custom
+  code rather than `MOVI list,A14; JR special_move_scan`, not decoded yet.

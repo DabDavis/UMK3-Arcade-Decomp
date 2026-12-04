@@ -14,6 +14,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `ref/`: MAME's Wolf-unit driver sources (`midwunit*`) for the memory map. Not committed.
 
 - `tools/flow.py`: code-following disassembler (see below).
+- `tools/moves.py` (`make moves`): every character's special-move lists, decoded
+  (`build/umk3_l12.moves.txt`: kind, input sequence, action and check routines).
 - `tools/coverage.py`: how much of the ROM is code, and which unreached regions still
   decode like code.
 - `tools/mame_trace.sh`, `tools/trace/pcset.cpp`, `tools/trace_compare.py`: MAME
@@ -276,8 +278,9 @@ first N syncs with the registers that differed.
 1. Name things. Done: the process system, object lists and allocation, the player block
    (state, object, process, character, health, input histories), damage, random,
    inline switch tables, game states, object motion fields, the per-character button
-   handlers and the special-move matcher. Next: the move list entries (kinds at
-   `move_kind_table`, the two history readers, joystick codes), the `+160h` object
+   handlers, the special-move matcher and the move list format (`make moves`). Next:
+   the two leading longs of a move entry, the handlers that are not move lists
+   (Jax, Sonya, ...: custom code), the `+160h` object
    flags (bits 11/12 halve or quarter damage), the rest of the game-state handlers
    (switch at `FF808540`) and the process ids (`+20h`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
