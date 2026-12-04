@@ -1,6 +1,6 @@
 //! umk3: run and verify the Rust TMS34010 interpreter on the UMK3 program ROM.
 //!
-//!   umk3 run PROG.bin [STEPS] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
+//!   umk3 run PROG.bin [STEPS] [--cmos CMOS.bin] [--nvram F] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Reset and execute up to STEPS instructions (default 1,000,000).
 //!       With --snap, write every Nth frame (default 60) to DIR/fNNNNNN.ppm.
 //!
@@ -56,6 +56,9 @@ struct Opts<'a> {
     snd: Option<&'a str>,
     /// --wav FILE: write the sound output (needs --snd).
     wav: Option<&'a str>,
+    /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
+    /// exists (else from --cmos), written back while running and at exit.
+    nvram: Option<&'a str>,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -118,7 +121,8 @@ fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
         let rom = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
         bus.sound = wolfunit::Sound::Dcs(Box::new(dcs::Dcs::new(rom)));
     }
-    if let Some(path) = o.cmos {
+    let cmos = o.nvram.filter(|p| std::path::Path::new(p).exists()).or(o.cmos);
+    if let Some(path) = cmos {
         // MAME's nvram file: the CMOS words, little-endian.
         let data = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert_eq!(data.len(), bus.cmos.len() * 2, "{path}: wrong CMOS size");
@@ -161,6 +165,35 @@ fn frame_end(f: &mut Frame, cpu: &Cpu, bus: &Wolf, o: &Opts) -> Option<u64> {
         std::fs::write(format!("{dir}/dump.txt"), t).unwrap();
     }
     Some(done)
+}
+
+/// Writes the CMOS to a file (MAME's nvram format) when it has changed.
+struct Nvram {
+    path: String,
+    saved: Vec<u16>,
+}
+
+impl Nvram {
+    fn new(path: &str, bus: &Wolf) -> Self {
+        let exists = std::path::Path::new(path).exists();
+        // A new file is written at the first save, even if nothing changed.
+        let saved = if exists { bus.cmos.clone() } else { vec![] };
+        Nvram { path: path.to_string(), saved }
+    }
+
+    /// Save if the CMOS differs from the last save. Written to a temporary
+    /// file and renamed, so a crash never leaves a half-written one.
+    fn save(&mut self, bus: &Wolf) {
+        if bus.cmos == self.saved {
+            return;
+        }
+        let bytes: Vec<u8> = bus.cmos.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let tmp = format!("{}.tmp", self.path);
+        match std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &self.path)) {
+            Ok(()) => self.saved = bus.cmos.clone(),
+            Err(e) => eprintln!("{}: {e}", self.path),
+        }
+    }
 }
 
 /// Sound output to a 16-bit mono WAV file.
@@ -234,6 +267,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let mut frame = Frame::new();
     let mut script = o.inputs.map(input::Script::load);
     let mut wav = o.wav.map(Wav::create);
+    let mut nvram = o.nvram.map(|p| Nvram::new(p, &bus));
     for n in 0..steps {
         tick(&mut cpu, &mut bus, &mut frame);
         let done = frame_end(&mut frame, &cpu, &bus, o);
@@ -259,6 +293,9 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     if let Some(w) = wav.as_mut() {
         w.add(&mut bus, cpu.cycles);
         w.finish();
+    }
+    if let Some(n) = nvram.as_mut() {
+        n.save(&bus);
     }
     ExitCode::SUCCESS
 }
@@ -546,6 +583,7 @@ fn main() -> ExitCode {
         inputs: opt("--inputs"),
         snd: opt("--snd"),
         wav: opt("--wav"),
+        nvram: opt("--nvram"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -556,7 +594,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--inputs F] [--snap DIR [--every N]]\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
-                 \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--inputs F | --record F] [--fast]\n\
+                 \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast]\n\
                  \x20      (--snd F: sound ROM image; run also takes --wav OUT)"
             );
             ExitCode::FAILURE

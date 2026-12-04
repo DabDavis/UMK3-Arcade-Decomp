@@ -52,11 +52,12 @@ interp:
 cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin
 	tools/cpu_compare.sh $(MAX)
 
-# Play in a window (keys: rust/umk3/src/play.rs). Uses the factory CMOS that
-# cpucompare saves, if there is one.
+# Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
+# scores) persists in build/play_cmos.bin; the first session starts from the
+# factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
 play: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin
 	target/release/umk3 play build/umk3_l12_prog.bin --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin \
-		$(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
+		--nvram build/play_cmos.bin $(if $(wildcard build/mame/cmos.bin),--cmos build/mame/cmos.bin) $(ARGS)
 
 build:
 	mkdir -p build

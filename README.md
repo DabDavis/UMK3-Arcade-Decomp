@@ -177,6 +177,13 @@ at 2x scale with sound (cpal, the default output device) and runs at the real
 F2 is the test button, F3 a service coin, Esc quits. The factory settings need
 two credits to start.
 
+CMOS (credits, settings, audits, high scores) persists: `--nvram F` loads it from F
+if F exists (otherwise from `--cmos`) and writes it back, in MAME's nvram format,
+every few seconds when it changed and at exit (`run` writes it at the end). `make
+play` keeps it in `build/play_cmos.bin`, starting from the factory image; delete
+that file to reset. Checked against MAME: two coins, save, reboot, START reaches
+mode select with two credits on both, and the saved CMOS bytes match MAME's.
+
 Inputs are sampled once a frame, once it has been scanned out. `play --record F`
 writes them as an input script, one line per change (`FRAME IN0 IN1 IN2`, see
 `rust/umk3/src/input.rs`). `run --inputs F`, `play --inputs F` and

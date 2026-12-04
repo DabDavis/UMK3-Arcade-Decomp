@@ -1,5 +1,8 @@
 //! `umk3 play`: the game in a window, keyboard as the cabinet controls.
 //!
+//! With `--nvram F` the CMOS (credits, settings, audits, high scores) is
+//! loaded from F and written back every few seconds and at exit.
+//!
 //! Inputs are sampled once a frame, when it has been scanned out (the same
 //! point an input script applies them), so `--record` makes a script that
 //! `run --inputs` / `compare --inputs` replay exactly.
@@ -12,7 +15,7 @@
 use crate::audio::Audio;
 use crate::input::{self, Cabinet, Pad, Recorder, Script};
 use crate::wolfunit::Sound;
-use crate::{apply_inputs, frame_end, load, tick, Frame, Opts, VIS_H, VIS_W};
+use crate::{apply_inputs, frame_end, load, tick, Frame, Nvram, Opts, VIS_H, VIS_W};
 use minifb::{Key, Scale, Window, WindowOptions};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -63,6 +66,7 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
     let mut frame = Frame::new();
     let mut script = o.inputs.map(Script::load);
     let mut recorder = record.map(Recorder::create);
+    let mut nvram = o.nvram.map(|p| Nvram::new(p, &bus));
     let opts = WindowOptions { scale: Scale::X2, ..WindowOptions::default() };
     let mut window = match Window::new("UMK3 (Rust interpreter)", VIS_W, VIS_H, opts) {
         Ok(w) => w,
@@ -129,6 +133,12 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
         if let Some(r) = recorder.as_mut() {
             r.frame(done, [bus.ports[0], bus.ports[1], bus.ports[3]]);
         }
+        // CMOS to disk every 5 s or so, if it changed.
+        if done % 274 == 0 {
+            if let Some(n) = nvram.as_mut() {
+                n.save(&bus);
+            }
+        }
 
         // Real time, unless fast-forwarding.
         next += period;
@@ -138,6 +148,9 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
         } else {
             std::thread::sleep(next - now);
         }
+    }
+    if let Some(n) = nvram.as_mut() {
+        n.save(&bus);
     }
     println!("{} frames", frame.count - 1);
     ExitCode::SUCCESS
