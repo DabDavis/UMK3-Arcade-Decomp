@@ -73,6 +73,9 @@ struct Opts<'a> {
     watch: Option<&'a str>,
     /// --procs F[,F..]: `run` lists the active processes at these frames.
     procs: Option<&'a str>,
+    /// --at A[,B..]: `run` logs each time execution reaches these addresses
+    /// (forces the interpreter).
+    at: Option<&'a str>,
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
@@ -420,7 +423,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
             })
             .collect()
     });
-    let rc = if watch.is_empty() { recomp_or_exit(o) } else { None };
+    let at: std::collections::HashSet<u32> = o.at.map_or(Default::default(), |v| {
+        v.split(',').map(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).expect("--at HEX[,HEX]")).collect()
+    });
+    let rc = if watch.is_empty() && at.is_empty() { recomp_or_exit(o) } else { None };
     let widx: Vec<usize> = watch.iter().map(|&a| ((a - 0x0100_0000) >> 4) as usize).collect();
     let mut wold: Vec<u16> = widx.iter().map(|&i| m.bus.ram[i]).collect();
     let mut proc_frames: Vec<u64> = o.procs.map_or(vec![], |v| v.split(',').map(|f| f.parse().expect("--procs F[,F..]")).collect());
@@ -431,6 +437,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let mut n = 0;
     while n < steps {
         let pc = m.cpu.pc;
+        if at.contains(&pc) {
+            let r = &m.cpu.regs;
+            println!("at {pc:08X} from {:08X} frame {} a0 {:08X} a8 {:08X} a10 {:08X} a13 {:08X}", m.cpu.ppc, m.frame.count, r[0], r[8], r[10], r[13]);
+        }
         match m.advance(o, rc.as_ref(), steps - n) {
             Ok(k) => {
                 n += k;
@@ -863,6 +873,7 @@ fn main() -> ExitCode {
         recomp: args.iter().any(|a| a == "--recomp"),
         watch: opt("--watch"),
         procs: opt("--procs"),
+        at: opt("--at"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -876,7 +887,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..])"
+                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..])"
             );
             ExitCode::FAILURE
         }

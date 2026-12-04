@@ -50,6 +50,11 @@ moves: build/umk3_l12.moves.txt
 build/umk3_l12.moves.txt: tools/moves.py build/umk3_l12_prog.bin
 	python3 -I tools/moves.py build/umk3_l12_prog.bin > $@
 
+# Attack descriptors per character (tools/attacks.py).
+attacks: build/umk3_l12.attacks.txt
+build/umk3_l12.attacks.txt: tools/attacks.py build/umk3_l12_prog.bin
+	python3 -I tools/attacks.py build/umk3_l12_prog.bin > $@
+
 coverage: build/umk3_l12.flow.asm
 	python3 -I tools/coverage.py build/umk3_l12.flow build/umk3_l12.table.tsv
 
@@ -95,4 +100,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks

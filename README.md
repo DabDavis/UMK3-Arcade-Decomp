@@ -16,6 +16,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/flow.py`: code-following disassembler (see below).
 - `tools/moves.py` (`make moves`): every character's special-move lists, decoded
   (`build/umk3_l12.moves.txt`: kind, input sequence, action and check routines).
+- `tools/attacks.py` (`make attacks`): every character's attack descriptors (hit box,
+  damage, hit and block reactions) by attack id (`build/umk3_l12.attacks.txt`).
 - `tools/coverage.py`: how much of the ROM is code, and which unreached regions still
   decode like code.
 - `tools/mame_trace.sh`, `tools/trace/pcset.cpp`, `tools/trace_compare.py`: MAME
@@ -109,6 +111,8 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
   For example, `--watch 1060A60` with `--inputs build/inp/coin_start.txt` shows
   the round-start health fill (`health_fill_proc`) and the first hit (`damage_player`).
   `--procs F1,F2,..` lists the game's processes (id, sleep, resume PC) at those frames.
+  `--at ADDR[,..]` logs each time execution reaches an address (with the previous PC,
+  the frame, A0, A8, A10, A13).
 - ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
   `fatal_lockup`, the "<NAME> WINS" table that gives the character ids.
 
@@ -281,8 +285,8 @@ first N syncs with the registers that differed.
    inline switch tables, game states, object motion fields, the per-character button
    handlers, the special-move matcher and the move list format (`make moves`). Next:
    the 15 custom button handlers without an inline check (Kano, Jax, Sub-Zero,
-   Cyrax, Shang Tsung, Smoke...), the 123 entries of `reaction_table` (which attack
-   forces which reaction), the other `+160h` object flags, the rest of the game-state handlers
+   Cyrax, Shang Tsung, Smoke...), names for the attack ids (0-0Eh are the
+   normals every playable list shares) and the 123 reactions, the other `+160h` object flags, the rest of the game-state handlers
    (switch at `FF808540`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.

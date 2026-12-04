@@ -150,7 +150,17 @@ FF9B8B20 opp_set_entry       # A7 = entry: reset the opponent's process state, t
 FFAC9CF0 force_reaction      # A10 = reaction index: the opponent resumes at reaction_dispatch with
                              # A10 (written into its saved A10, process +80h) -> reaction_table[A10]
 FFAD5BA0 reaction_dispatch
-FFAD5C00 reaction_table      # 123 code pointers
+FFAD5C00 reaction_table      # 123 code pointers: force_reaction indexes it from 0, hits from entry 2
+FFAD5C40 hit_reactions       # = reaction_table + 2 entries; attack_check: victim resumes at [reaction]
+                             # (e.g. 0Ah = FFAE9090, seen after Reptile's 1Ah-damage hit on Kitana)
+FFAEF440 block_reactions     # attack_check, blocked hit: [A11 low byte]
+FFAF2480 attack_lists        # long per character id -> list of descriptor pointers by attack id
+                             # (tools/attacks.py, make attacks)
+FFAF23D0 attack_desc         # A0 = attack id, A8 = attacker: A0 = descriptor
+FFAFF400 attack_check        # A0 = attack id (attack_desc), descriptor 7 words: box (4), A11 (hit reaction << 8 |
+                             # block reaction), A7 (damage << 8 | low byte, used when blocked), one more;
+                             # tests the box against the opponent (skipped if its flags bit 8 is set);
+                             # on a hit: damage_player, the opponent resumes at hit_reactions[...]
 FF948800 camera_proc         # id 6: scrolls to keep the fighters' midpoint near the view centre
 FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one

@@ -314,3 +314,16 @@ interpreted steps); 1.6M slices.
   opp_set_entry (FF9B8B20) is the general "redirect the opponent" routine.
 - Process +140h/+170h = opponent's object/process (fighters, button events).
 - ROM text near reaction_table: the hidden "RELLIM OHCANEP" realm message.
+
+## Session 13 (2026-12-04): attacks and hit reactions
+- `umk3 run ... --at ADDR[,..]` logs each arrival at an address (previous PC,
+  frame, A0/A8/A10/A13); interpreter only.
+- Hits: attack_check (FFAFF400, 49 call sites) takes an attack id; attack_desc
+  looks it up in attack_lists[char] (descriptor: box, hit<<8|block reaction,
+  damage<<8|byte, word). A hit calls damage_player and sends the victim to
+  hit_reactions[n] (= reaction_table + 2 entries); a block goes through
+  block_reactions. force_reaction's two callers use indices 0 and 1 only.
+- Checked with --at/--watch: Reptile's attack 0Bh (26 dmg, reaction 0Ah ->
+  FFAE9090) on Kitana at frame 2532-2533.
+- tools/attacks.py / make attacks. Attacks 0-0Eh are the same for all 15
+  playable lists (normals); Motaro and Kahn have their own.

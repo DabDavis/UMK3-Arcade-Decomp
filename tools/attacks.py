@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Dump the attack descriptors: for each character, the attacks attack_check
+can test, by attack id.
+
+Usage: attacks.py PROG.bin > build/umk3_l12.attacks.txt
+
+attack_lists (FFAF2480) holds a long per character id (0-19h) pointing at a
+list of descriptor pointers indexed by attack id (attack_desc, FFAF23D0).
+Characters that share a list are printed once. A descriptor is 7 words:
+  box: x, y, w, h (relative to the attacker; x mirrored when facing left)
+  reactions: hit reaction << 8 | block reaction (hit_reactions / block_reactions)
+  damage << 8 | the byte the blocked path compares (FFAFFEC0)
+  one more word (1 almost everywhere)
+Seen in a run: Reptile's attack 0Bh (26 damage, hit reaction 0Ah) on Kitana.
+"""
+import struct
+import sys
+
+ROM_BASE = 0xFF800000
+ATTACK_LISTS = 0xFFAF2480
+DESC_LO, DESC_HI = 0xFFAF2000, 0xFFB00000
+CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
+         "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile Ermac "
+         "Classic-Sub-Zero Human-Smoke Noob-Saibot Motaro Shao-Kahn").split()
+
+
+def main():
+    rom = open(sys.argv[1], "rb").read()
+
+    def w(a):
+        return struct.unpack_from("<H", rom, (a - ROM_BASE) // 8)[0]
+
+    def l(a):
+        return struct.unpack_from("<I", rom, (a - ROM_BASE) // 8)[0]
+
+    by_list = {}
+    for c, name in enumerate(CHARS):
+        by_list.setdefault(l(ATTACK_LISTS + 32 * c), []).append(f"{c:02X} {name}")
+    for base, users in by_list.items():
+        print(f"== {', '.join(users)}  (list {base:08X})")
+        print("   id desc      box x    y    w    h   hit blk  dmg  low  w6")
+        i = 0
+        while DESC_LO <= l(base + 32 * i) < DESC_HI:
+            p = l(base + 32 * i)
+            x, y, bw, bh, react, dmg, w6 = (w(p + 16 * k) for k in range(7))
+            print(f"   {i:2X} {p:08X}  {x:04X} {y:04X} {bw:04X} {bh:04X}  {react >> 8:2X}  {react & 255:2X}"
+                  f"  {dmg >> 8:3d}  {dmg & 255:3d}  {w6:04X}")
+            i += 1
+
+
+if __name__ == "__main__":
+    main()
