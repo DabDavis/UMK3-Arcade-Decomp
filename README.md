@@ -108,6 +108,7 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
   the writing PC, the return address at SP, A8 and A13. It runs the interpreter.
   For example, `--watch 1060A60` with `--inputs build/inp/coin_start.txt` shows
   the round-start health fill (`health_fill_proc`) and the first hit (`damage_player`).
+  `--procs F1,F2,..` lists the game's processes (id, sleep, resume PC) at those frames.
 - ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
   `fatal_lockup`, the "<NAME> WINS" table that gives the character ids.
 
@@ -282,7 +283,7 @@ first N syncs with the registers that differed.
    the 15 custom button handlers without an inline check (Kano, Jax, Sub-Zero,
    Cyrax, Shang Tsung, Smoke...), the `+160h` object
    flags (bits 11/12 halve or quarter damage), the rest of the game-state handlers
-   (switch at `FF808540`) and the process ids (`+20h`).
+   (switch at `FF808540`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions

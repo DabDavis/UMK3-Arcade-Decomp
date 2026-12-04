@@ -71,6 +71,8 @@ struct Opts<'a> {
     /// --watch A[+N][,B..]: RAM words (bit addresses, hex; +N: N words) whose changes `run`
     /// logs with the writing instruction (forces the interpreter).
     watch: Option<&'a str>,
+    /// --procs F[,F..]: `run` lists the active processes at these frames.
+    procs: Option<&'a str>,
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
@@ -379,6 +381,20 @@ impl Machine {
     }
 }
 
+/// The game's process list (symbols.txt: proc_active, struct proc): id,
+/// sleep ticks and resume PC (saved A7) of each process.
+fn list_processes(bus: &mut Wolf, frame: u64) {
+    let long = |bus: &mut Wolf, a: u32| bus.read_word(a) as u32 | (bus.read_word(a + 16) as u32) << 16;
+    println!("processes at frame {frame}:");
+    let mut p = long(bus, 0x0106_A0A0);
+    let mut n = 0;
+    while p != 0 && n < 200 {
+        println!("  {p:08X} id {:04X} sleep {:4} resume {:08X}", bus.read_word(p + 0x20), bus.read_word(p + 0x30) as i16, long(bus, p + 0xE0));
+        p = long(bus, p);
+        n += 1;
+    }
+}
+
 fn recomp_or_exit(o: &Opts) -> Option<recomp::Recomp> {
     if !o.recomp {
         return None;
@@ -407,6 +423,9 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let rc = if watch.is_empty() { recomp_or_exit(o) } else { None };
     let widx: Vec<usize> = watch.iter().map(|&a| ((a - 0x0100_0000) >> 4) as usize).collect();
     let mut wold: Vec<u16> = widx.iter().map(|&i| m.bus.ram[i]).collect();
+    let mut proc_frames: Vec<u64> = o.procs.map_or(vec![], |v| v.split(',').map(|f| f.parse().expect("--procs F[,F..]")).collect());
+    proc_frames.sort_unstable();
+    proc_frames.reverse();
     // UMK3_BLOCKSTATS: tally block entries and instructions per start PC.
     let mut stats = std::env::var_os("UMK3_BLOCKSTATS").map(|_| std::collections::HashMap::<u32, (u64, u64)>::new());
     let mut n = 0;
@@ -415,6 +434,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         match m.advance(o, rc.as_ref(), steps - n) {
             Ok(k) => {
                 n += k;
+                if proc_frames.last().is_some_and(|&f| m.frame.count >= f) {
+                    proc_frames.pop();
+                    list_processes(&mut m.bus, m.frame.count);
+                }
                 for (j, &i) in widx.iter().enumerate() {
                     let v = m.bus.ram[i];
                     if v != wold[j] {
@@ -839,6 +862,7 @@ fn main() -> ExitCode {
         pic: opt("--pic"),
         recomp: args.iter().any(|a| a == "--recomp"),
         watch: opt("--watch"),
+        procs: opt("--procs"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -852,7 +876,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --wav OUT and --watch ADDR[+N][,..])"
+                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..])"
             );
             ExitCode::FAILURE
         }

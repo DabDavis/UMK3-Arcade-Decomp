@@ -338,14 +338,16 @@ def load_symbols(path):
         .C0 health        -> p1_health = 1060A60, p2_health = 1061610
 
     A struct reached through a register by convention (reg=A13: the current
-    process) names its fields in comments: *A13(20h) -> ; A13.id.
+    process) names its fields in comments: *A13(20h) -> ; A13.id. A field
+    marked `long` (.80 xpos long) also names its high word: A8.xpos+10h.
 
     `ADDR NAME code` also makes ADDR a trusted code entry (code reached only
     through tables flow.py does not follow).
 
-    Returns (absolute names, {register: {offset: field}}, code entries).
+    Returns (absolute names, {register: {offset: field}}, code entries,
+    {register: offsets of long fields}).
     """
-    syms, regs, entries = {}, {}, []
+    syms, regs, entries, longs = {}, {}, [], {}
     bases = fields = None
     with open(path) as f:
         for line in f:
@@ -360,27 +362,33 @@ def load_symbols(path):
                 for k, v in kv:
                     if k == "reg":
                         fields = regs.setdefault(v.upper(), {})
+                        lng = longs.setdefault(v.upper(), set())
             elif w[0].startswith("."):
                 off = int(w[0][1:], 16)
                 for prefix, base in bases:
                     syms[base + off] = f"{prefix}_{w[1]}"
                 if fields is not None:
                     fields[off] = w[1]
+                    if w[2:3] == ["long"]:
+                        lng.add(off)
             else:
                 bases, fields = [], None
                 syms[int(w[0], 16)] = w[1]
                 if w[2:3] == ["code"]:
                     entries.append(int(w[0], 16))
-    return syms, regs, entries
+    return syms, regs, entries, longs
 
 
-def field_comment(text, regs):
+def field_comment(text, regs, longs):
     """'; A8.xpos' for *A8(80h) / *A8 operands of a register with a struct."""
     out = []
     for r, off in re.findall(r"(?<!-)\*([AB]\d+)\b(?:\(([0-9A-F]+)h\))?(?!\+)", text):
-        name = regs.get(r, {}).get(int(off, 16) if off else 0)
-        if name:
-            out.append(f"{r}.{name}")
+        fields = regs.get(r, {})
+        o = int(off, 16) if off else 0
+        if o in fields:
+            out.append(f"{r}.{fields[o]}")
+        elif o - 0x10 in longs.get(r, ()):
+            out.append(f"{r}.{fields[o - 0x10]}+10h")   # high word of a long field
     return f"    ; {', '.join(out)}" if out else ""
 
 
@@ -393,7 +401,7 @@ def label_name(a, kind, syms):
 def main():
     table_path, sym_path, out = sys.argv[1:4]
     table = load_table(table_path)
-    syms, regs, sym_entries = load_symbols(sym_path)
+    syms, regs, sym_entries, longs = load_symbols(sym_path)
 
     def rom_word(a):
         """32-bit little-endian value at bit address a, or None outside ROM."""
@@ -566,7 +574,7 @@ def main():
                     shown = ", ".join(f"{r:08X}" for r in refs[:6]) + (" ..." if len(refs) > 6 else "")
                     f.write(f"\n{names[a]}:" + (f"    ; refs: {shown}" if refs else "") + "\n")
                 insn = an.code[a]
-                f.write(f"{a:08X}:   {sym_text(insn.text)}{field_comment(insn.text, regs)}\n")
+                f.write(f"{a:08X}:   {sym_text(insn.text)}{field_comment(insn.text, regs, longs)}\n")
                 a += insn.length
             else:
                 data_run.append((a, _word(a)))

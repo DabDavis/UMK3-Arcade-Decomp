@@ -297,3 +297,11 @@ interpreted steps); 1.6M slices.
 - moves.py decodes inline checks in custom handlers (MOVI masks/sequence +
   CALLR match_input_seq): 12 of 27 custom handlers. The rest (Kano, Jax,
   Sub-Zero, Cyrax, Shang Tsung, Smoke...) are custom code to read.
+
+## Session 11 (2026-12-04): process ids, camera
+- `umk3 run ... --procs F1,F2` lists the active processes (id, sleep, resume
+  PC) at those frames (also with --recomp; checked at block exits there).
+- Process ids named in symbols.txt (comment under struct proc); camera_proc
+  (id 6), scroll_x / scroll_x_px (checked with --watch: 190h at round start).
+- symbols.txt struct fields can be marked `long`; flow.py then names the high
+  word too (`; A8.xpos+10h`).

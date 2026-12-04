@@ -12,6 +12,8 @@
 01030541 p1_direction
 0105FA01 p2_direction
 0105B950 random_seed        # shifted/xored by random_bits
+0105DAD0 scroll_x           # long, 16.16: world x of the view's left edge (190h at round start);
+0105DAE0 scroll_x_px        # its integer word; camera_proc keeps the fighters' midpoint near scroll_x_px + C7h
 0105D800 frame_count        # +1 per display interrupt
 01060960 game_state         # 1 attract, 14h mode select, 4 fighter select, 0Dh choose your destiny, 7 round intro, 2 fight (6 briefly between); 15h states (switch at FF808540)
 0106A0A0 proc_active        # head (dummy node) of the active process list
@@ -47,17 +49,17 @@ struct player p1=10609A0 p2=1061550
 # Objects, 210h bits each, from obj_free. Object code keeps the current one in A8
 # (a convention, not a rule: check before trusting an A8.* comment).
 struct obj reg=A8
-.00  next                   # long: display list link
-.40  xvel                   # long, 16.16, added to xpos by the object pass (FF804000)
-.60  yvel                   # long, 16.16
-.80  xpos                   # long, 16.16 (fighters ~ 1F0h-235h)
-.A0  ypos                   # long, 16.16; second sort key
-.C0  z                      # long: first sort key of the display lists
+.00  next       long  # display list link
+.40  xvel       long  # 16.16, added to xpos by the object pass (FF804000)
+.60  yvel       long  # 16.16
+.80  xpos       long  # 16.16 (fighters ~ 1F0h-235h)
+.A0  ypos       long  # 16.16; second sort key
+.C0  z          long  # first sort key of the display lists
 .F0  oflags                 # bit 4: mirror the image
 .160 flags                  # fighters: bits 11/12 halve/quarter damage taken
 .180 scale                  # 1000100h at alloc (y.x, 8.8?)
-.1A0 blit_parts             # long: buffer anim_set_frame fills, one entry per image part
-.1D0 frame                  # long: current animation frame (list of image headers)
+.1A0 blit_parts long  # buffer anim_set_frame fills, one entry per image part
+.1D0 frame      long  # current animation frame (list of image headers)
 .1F0 char                   # word: character id (fighters)
 010608C0 obj_free
 0105DC10 obj_list0
@@ -107,11 +109,16 @@ FF8045D0 dma_irq            # trap 1 (INT1, blitter done)
 # Routines identified while building tools/flow.py (names with ? are guesses)
 # Processes (cooperative). The dispatcher keeps the running one in A13.
 struct proc reg=A13
-.00  next                   # long
+.00  next       long
 .20  id                     # word: class for process_find/process_kill_class
 .30  sleep                  # word: ticks left
 .40  save_a12               # saved A12..A7 (MMTM), A12 = the process stack, from +6F0h down
-.E0  save_a7                # resume PC
+.E0  save_a7    long  # resume PC
+# Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
+# sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
+# (sets game_state), 6 camera_proc, 8 (44 sites; wait in the loop at FF9BBDF0), 11h attract,
+# 11Ah health_fill_proc, 201h button events (log into press_hist and run the move checks).
+
 FF969610 process_main_loop     # waits for frames_pending, then runs every process whose sleep reaches 0
 FF9697F0 process_sleep         # MOVI ticks,A0 ; CALLA: saves A7-A12 + return PC in the process, switches
 FF969800 process_sleep_a7      # same, resume PC already in A7
@@ -132,6 +139,7 @@ FF9BB540 anim_play           # runs the A9 script, sleeping A0 ticks per frame (
 FFB58650 sound_call          # A0 = sound id (table FFB54F60)
 FFB000B0 damage_player       # A6 = side (0 P1), A10 = damage; 1/4 or 1/2 when the target's flags (bits 12/11) say so
 FFB003E0 damage_char_hook    # per-character adjustment of A10: 17h-19h take 3/4
+FF948800 camera_proc         # id 6: scrolls to keep the fighters' midpoint near the view centre
 FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one
 FFB58550 pick_random_inline    # MOVK n,A0 ; CALLR: inline n x long; picks one (sound/speech?)
