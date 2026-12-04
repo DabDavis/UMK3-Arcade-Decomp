@@ -357,6 +357,8 @@ impl Cpu {
     fn wfield(&mut self, bus: &mut impl Bus, addr: u32, data: u32, w: u32) {
         match w {
             0 => self.wlong(bus, addr, data),
+            // wfield_16: an aligned word is written as is (no read)
+            16 if addr & 15 == 0 => self.wrw(bus, addr, data & 0xffff),
             1..=17 => {
                 let mask = (1u32 << w) - 1;
                 let max = 17 - w;

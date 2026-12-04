@@ -110,11 +110,10 @@ pub fn play(prog: &str, o: &Opts, record: Option<&str>, fast: bool) -> ExitCode 
             *d = c8(c >> 10) << 16 | c8(c >> 5) << 8 | c8(c);
         }
         if let Sound::Dcs(d) = &mut bus.sound {
-            d.run_until(cpu.cycles);
+            let samples = d.take_samples();
             if let Some(a) = audio.as_mut() {
-                a.push(&d.samples, d.sample_rate);
+                a.push(&samples, d.sample_rate());
             }
-            d.samples.clear();
         }
         if let Err(e) = window.update_with_buffer(&buf, VIS_W, VIS_H) {
             eprintln!("window: {e}");

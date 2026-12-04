@@ -7,14 +7,16 @@
 //! holds the PIC in reset (MAME resets it on every such write).
 //!
 //! Timing follows MAME's scheduler: the PIC runs after the main CPU in each
-//! timeslice, up to the slice's end (`run_to`), so it sees everything the
+//! timeslice, up to the slice's end (`run_slice`), so it sees everything the
 //! main CPU wrote during the slice, and the main CPU sees what the PIC did
-//! only from the next slice on. Times are in picoseconds from power-on.
+//! only from the next slice on. Its time is kept in picoseconds from power-on.
 
+use crate::wolfunit::{Time, AS_PER_PS};
 use pic16c5x::{Pic16c57, Ports};
 
 /// One PIC instruction cycle: 4 MHz clock divided by 4.
 const PS_PER_CYCLE: u64 = 1_000_000;
+const AS_PER_CYCLE: Time = PS_PER_CYCLE as Time * AS_PER_PS;
 
 /// The pins between the PIC and the board (MAME's m_command, m_data_out,
 /// m_clk, m_status).
@@ -81,13 +83,23 @@ impl Pic {
         Pic { cpu: Pic16c57::new(&words), pins, local: 0 }
     }
 
-    /// Run up to time `t` as MAME's scheduler would for a slice ending
-    /// there: whole cycles, possibly one past `t`.
-    pub fn run_to(&mut self, t: u64) {
-        if t >= self.local + PS_PER_CYCLE {
-            let n = (t - self.local) / PS_PER_CYCLE;
-            let ran = self.cpu.run(&mut self.pins, n as i64) as u64;
-            self.local += ran * PS_PER_CYCLE;
+    /// The PIC's part of a MAME timeslice ending at `target` (base time
+    /// `base`): whole cycles, possibly one past `target`. Returns the
+    /// slice's end, lowered to the PIC's time if it stopped short (MAME's
+    /// scheduler does that for every CPU).
+    pub fn run_slice(&mut self, target: Time, base: Time) -> Time {
+        let local = self.local as Time * AS_PER_PS;
+        if target < local + AS_PER_CYCLE {
+            return target;
+        }
+        let n = (target - local) / AS_PER_CYCLE;
+        let ran = self.cpu.run(&mut self.pins, n as i64) as u64;
+        self.local += ran * PS_PER_CYCLE;
+        let local = self.local as Time * AS_PER_PS;
+        if local < target {
+            local.max(base)
+        } else {
+            target
         }
     }
 

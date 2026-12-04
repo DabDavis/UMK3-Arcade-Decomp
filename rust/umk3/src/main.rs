@@ -216,12 +216,18 @@ impl Wav {
         Wav { path: path.to_string(), data: vec![], rate: 31250.0 }
     }
 
-    /// Bring the sound board up to `cycles` and take its samples.
-    fn add(&mut self, bus: &mut Wolf, cycles: u64) {
+    /// Take the sound board's samples so far (with the silence before
+    /// the DAC started, so the file's time 0 is power-on, as MAME's is).
+    fn add(&mut self, bus: &mut Wolf) {
         if let wolfunit::Sound::Dcs(d) = &mut bus.sound {
-            d.run_until(cycles);
-            self.rate = d.sample_rate;
-            self.data.append(&mut d.samples);
+            self.rate = d.sample_rate();
+            if self.data.is_empty() {
+                if let Some(t) = d.dac_started() {
+                    let n = (t as f64 * 1e-18 * self.rate).round() as usize;
+                    self.data.resize(n, 0);
+                }
+            }
+            self.data.append(&mut d.take_samples());
         }
     }
 
@@ -271,27 +277,30 @@ fn apply_inputs(script: &mut Option<input::Script>, bus: &mut Wolf, done: Option
 /// catch up at each slice end.
 fn tick(cpu: &mut Cpu, bus: &mut Wolf, f: &mut Frame) {
     bus.now = cpu.cycles;
-    if bus.sync || bus.retime || cpu.cycles >= bus.slice_cycle {
-        bus.retime = false;
-        let next_timer = |cpu: &Cpu, bus: &Wolf| {
-            let line = cpu.next_scanline_px().map_or(Time::MAX, |p| p as Time * wolfunit::AS_PER_PIXEL);
-            (bus.next_timer().min(line), line)
-        };
-        if std::mem::take(&mut bus.sync) {
-            let s = cpu.cycles as Time * wolfunit::AS_PER_CYCLE;
-            if s < next_timer(cpu, bus).0 {
-                bus.slice_end(s);
-            }
+    let sync = bus.sync_at.take();
+    if sync.is_some() || cpu.cycles >= bus.slice_cycle {
+        // The main CPU's part of the timeslice is done, or it called
+        // synchronize(): that timer is now the first, so the slice ends
+        // after this instruction (MAME abort_timeslice).
+        if let Some(at) = sync {
+            bus.note_sync(at);
         }
+        // Like every CPU that ran, the main CPU lowers the slice's end to
+        // its own time if it stopped short of it (whole cycles, or aborted).
+        let local = cpu.cycles as Time * wolfunit::AS_PER_CYCLE;
+        if local < bus.slice_target {
+            bus.slice_target = local.max(bus.base);
+        }
+        let line = |cpu: &Cpu| cpu.next_scanline_px().map_or(Time::MAX, |p| p as Time * wolfunit::AS_PER_PIXEL);
         loop {
-            let (t, line) = next_timer(cpu, bus);
+            if bus.finish_slice(bus.slice_target, line(cpu)) {
+                cpu.video_update_one(&mut |v, p| f.line(&bus.vram, v, p));
+            }
+            let t = bus.next_target(line(cpu));
+            bus.slice_target = t;
             if wolfunit::cycle_of(t) > cpu.cycles {
                 bus.slice_cycle = wolfunit::cycle_of(t);
                 break;
-            }
-            bus.slice_end(t);
-            if t == line {
-                cpu.video_update_one(&mut |v, p| f.line(&bus.vram, v, p));
             }
         }
     }
@@ -311,7 +320,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         let done = frame_end(&mut frame, &cpu, &bus, o);
         if done.is_some() {
             if let Some(w) = wav.as_mut() {
-                w.add(&mut bus, cpu.cycles);
+                w.add(&mut bus);
             }
         }
         apply_inputs(&mut script, &mut bus, done);
@@ -329,7 +338,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         cmds.iter().take(40).map(|c| format!("{c:02X}")).collect::<Vec<_>>().join(" ")
     );
     if let Some(w) = wav.as_mut() {
-        w.add(&mut bus, cpu.cycles);
+        w.add(&mut bus);
         w.finish();
     }
     if let Some(n) = nvram.as_mut() {
@@ -393,7 +402,9 @@ fn diff(cpu: &Cpu, r: &Rec) -> Vec<String> {
 fn compare(prog: &str, trace: &str, max: u64, o: &Opts) -> ExitCode {
     let (mut cpu, mut bus) = load(prog, o);
     cpu.gfx_split = true;
-    bus.dcs_stall = false;
+    if let wolfunit::Sound::Hle(_) = bus.sound {
+        bus.dcs_stall = false;
+    }
     let mut frame = Frame::new();
     let mut script = o.inputs.map(input::Script::load);
     let reader = BufReader::with_capacity(1 << 20, File::open(trace).unwrap_or_else(|e| panic!("{trace}: {e}")));

@@ -7,11 +7,21 @@
 //! autobuffering, a timer copies each half-buffer of samples out and raises
 //! IRQ1 when the buffer wraps.
 //!
-//! Time is in ADSP cycles (`cpu.cycles`); the main CPU's 6.25 MHz cycles
-//! convert with `from_tms`. The board catches up (`run_until`) whenever the
-//! main CPU touches it and at the end of each video frame.
+//! Timing is MAME's. The board's timers and its synchronize() callbacks
+//! (the latch hand-offs, interrupt and reset line changes) are scheduler
+//! timers here too (`Timers`): they fire between timeslices (`fire`), and
+//! one set while the sound CPU runs that becomes the scheduler's first
+//! timer ends its slice. The sound CPU runs in the scheduler's timeslices
+//! (`run_slice`), after the main CPU, checking interrupts as each starts.
 
-use adsp2100::{Adsp, Bus, Event, IRQ1, IRQ2, TIMER};
+use crate::wolfunit::Time;
+use adsp2100::{Adsp, Bus, Event, IRQ0, IRQ1, IRQ2, TIMER};
+
+/// One ADSP-2105 cycle: 100 ns.
+const AS_PER_CYCLE: Time = 100_000_000_000;
+/// MAME's add_quantum(500 ns, 5 us) on a command from the main CPU.
+pub const BOOST_QUANTUM: Time = 500_000_000_000;
+pub const BOOST_TIME: Time = 5_000_000_000_000;
 
 const OUTPUT_EMPTY: u16 = 0x400;
 const INPUT_EMPTY: u16 = 0x800;
@@ -27,19 +37,81 @@ const TIMER_COUNT: usize = 28;
 const TIMER_PERIOD: usize = 29;
 const SYSCONTROL: usize = 31;
 
-/// ADSP cycles per main-CPU cycle: 10 MHz / 6.25 MHz = 8/5.
-pub fn from_tms(tms_cycles: u64) -> u64 {
-    tms_cycles * 8 / 5
-}
-
 /// Main-CPU cycles MAME charges a read of an empty output latch.
 pub const EMPTY_READ_STALL: u64 = 4444;
 
-/// What the board asks of the CPU after an instruction.
-#[derive(Debug)]
-enum Action {
-    Irq(usize, bool),
+/// The board's scheduler timers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tm {
+    /// The ADSP's internal timer (MAME m_internal_timer).
+    Internal,
+    /// Every half buffer of DAC output (m_reg_timer, periodic).
+    Reg,
+    /// End of the IRQ1 pulse.
+    Irq1End,
+    // synchronize() callbacks:
+    /// dcs_delayed_data_w: a command from the main CPU lands.
+    DataW(u16),
+    /// The input latch was read (auto-ack): IRQ2 goes low.
+    Irq2Clear,
+    /// latch_delayed_w: the output latch fills.
+    OutputLatch,
+    /// dcs_reset (I/O word 1 bit 4 set).
+    DcsReset,
+    /// The sound CPU's reset line (true: asserted).
+    ResetLine(bool),
+    /// SYSCONTROL bit 9: a reset pulse.
     Reboot,
+}
+
+impl Tm {
+    /// One-instance timers are moved by adjust(); the others are
+    /// synchronize()'s anonymous timers.
+    fn unique(self) -> bool {
+        matches!(self, Tm::Internal | Tm::Reg | Tm::Irq1End)
+    }
+}
+
+/// The board's part of MAME's timer list: (expiry, insertion order, what).
+#[derive(Default)]
+struct Timers {
+    list: Vec<(Time, u64, Tm)>,
+    seq: u64,
+    /// While the sound CPU runs: the scheduler's first timer outside the
+    /// board. A timer set before it (and before the board's others) ends
+    /// the slice (`abort`).
+    ext_head: Time,
+    abort: bool,
+}
+
+impl Timers {
+    fn head(&self) -> Time {
+        self.list.iter().map(|e| e.0).min().unwrap_or(Time::MAX)
+    }
+
+    fn cancel(&mut self, tm: Tm) {
+        self.list.retain(|e| e.2 != tm);
+    }
+
+    /// MAME timer adjust / synchronize: inserted after any timer expiring
+    /// at the same time; if it lands first, the running CPU's slice ends.
+    fn set(&mut self, at: Time, tm: Tm) {
+        if tm.unique() {
+            self.cancel(tm);
+        }
+        if at < self.ext_head && self.list.iter().all(|e| e.0 > at) {
+            self.abort = true;
+        }
+        self.seq += 1;
+        self.list.push((at, self.seq, tm));
+    }
+
+    /// The first timer due by `base`.
+    fn take_due(&mut self, base: Time) -> Option<(Time, Tm)> {
+        let i = (0..self.list.len()).filter(|&i| self.list[i].0 <= base).min_by_key(|&i| (self.list[i].0, self.list[i].1))?;
+        let (t, _, tm) = self.list.remove(i);
+        Some((t, tm))
+    }
 }
 
 /// Memory, latches and timers: everything but the CPU.
@@ -56,6 +128,7 @@ pub struct Board {
     pub latch_control: u16,
     pub input_data: u16,
     pub output_data: u16,
+    pre_output_data: u16,
     progflags: u16,
     // internal timer (MAME m_timer_*)
     timer_enable: bool,
@@ -65,34 +138,40 @@ pub struct Board {
     timer_scale: u32,
     timer_period: u32,
     timers_fired: u32,
-    /// Next internal timer interrupt.
-    timer_next: Option<u64>,
+    timers: Timers,
+    /// Cycle count at the start of the current instruction.
     now: u64,
-    actions: Vec<Action>,
     /// Set by a read of the input latch.
     pub commands_read: u64,
+    /// UMK3_LATCHLOG=FILE: latch accesses with their times, as
+    /// tools/dcs_check.sh logs MAME's.
+    log: Option<std::io::BufWriter<std::fs::File>>,
+}
+
+/// SPORT1 autobuffered output (MAME m_size, m_incs, m_ireg, m_ireg_base).
+struct Dac {
+    size: u16,
+    incs: u16,
+    ireg: usize,
+    ireg_base: u16,
+    /// Half-buffer timer period.
+    period: Time,
+    /// When output first started (the DAC is silent before).
+    started: Option<Time>,
+    sample_rate: f64,
+    samples: Vec<i16>,
 }
 
 pub struct Dcs {
     pub cpu: Adsp,
     pub board: Board,
-    /// CPU held in reset (I/O word 1 bit 4 set).
-    in_reset: bool,
-    // autobuffer (MAME m_size, m_incs, m_ireg, m_ireg_base)
-    size: u16,
-    incs: u16,
-    ireg: usize,
-    ireg_base: u16,
-    /// Half-buffer timer: next firing and period, in 1/`den` cycles.
-    buf_next: Option<u64>,
-    buf_period: u64,
-    buf_den: u64,
-    irq1_clear: Option<u64>,
-    /// DAC rate (Hz) and the samples produced since the last `take_samples`.
-    pub sample_rate: f64,
-    pub samples: Vec<i16>,
+    dac: Dac,
+    /// The sound CPU is held in reset (MAME: suspended, eating cycles).
+    suspended: bool,
     /// Commands from the main CPU (statistics / debugging).
     pub commands: Vec<u16>,
+    /// Times at which a command's add_quantum() was made (see `fire`).
+    pub boosts: Vec<Time>,
 }
 
 impl Board {
@@ -103,6 +182,25 @@ impl Board {
 
     fn rom_word(&self, i: usize) -> u16 {
         0xff00 | *self.rom.get(i).unwrap_or(&0xff) as u16
+    }
+
+    /// The current time, as MAME's scheduler gives it to the running CPU:
+    /// the start of its current instruction.
+    fn time(&self) -> Time {
+        self.now as Time * AS_PER_CYCLE
+    }
+
+    fn log(&mut self, what: &str, data: u16, t: Time) {
+        if let Some(f) = self.log.as_mut() {
+            use std::io::Write;
+            let _ = writeln!(f, "{what} {data:04X} {}", mame_time(t));
+        }
+    }
+
+    /// MAME synchronize(): a timer at the current time.
+    fn sync(&mut self, tm: Tm) {
+        let t = self.time();
+        self.timers.set(t, tm);
     }
 
     /// MAME dcs_boot (rev 1): load the boot page of the current data bank.
@@ -145,7 +243,8 @@ impl Board {
             }
         }
         if !self.timer_ignore {
-            self.timer_next = Some(self.now + self.timer_scale as u64 * (self.timer_start_count as u64 + 1));
+            let t = self.time() + self.timer_scale as Time * (self.timer_start_count as Time + 1) * AS_PER_CYCLE;
+            self.timers.set(t, Tm::Internal);
         }
     }
 
@@ -156,21 +255,8 @@ impl Board {
         } else {
             self.update_timer_count();
             self.timer_enable = false;
-            self.timer_next = None;
+            self.timers.cancel(Tm::Internal);
         }
-    }
-
-    /// MAME internal_timer_callback: returns true (the interrupt fires).
-    fn timer_fired(&mut self, now: u64) {
-        self.timers_fired += 1;
-        let target = self.timer_start_cycles
-            + self.timer_scale as u64
-                * (self.timer_start_count as u64 + 1 + self.timers_fired as u64 * (self.timer_period as u64 + 1));
-        self.timer_next = if !self.timer_ignore && (self.timer_period > 10 || self.timer_scale > 1) {
-            Some(target.max(now))
-        } else {
-            None
-        };
     }
 
     fn control_read(&mut self, n: usize) -> u16 {
@@ -194,9 +280,20 @@ impl Board {
         match n {
             SYSCONTROL => {
                 if data & 0x0200 != 0 {
-                    self.actions.push(Action::Reboot);
+                    // pulse_input_line(RESET), then boot now
+                    self.sync(Tm::Reboot);
+                    self.boot();
+                    self.control[SYSCONTROL] = 0;
                 }
-                // SPORT1 disabled: handled by the owner (stops the DAC)
+                // SPORT1 disabled: no more DAC output
+                if data & 0x0800 == 0 {
+                    self.timers.cancel(Tm::Reg);
+                }
+            }
+            S1_AUTOBUF => {
+                if data & 0x0002 == 0 {
+                    self.timers.cancel(Tm::Reg);
+                }
             }
             TIMER_SCALE => {
                 let d = (data as u32 & 0xff) + 1;
@@ -221,17 +318,21 @@ impl Board {
         }
     }
 
+    /// MAME input_latch_r with auto-ack: input empty now, IRQ2 low via
+    /// synchronize.
     fn input_latch_read(&mut self) -> u16 {
-        // auto-ack: input empty, IRQ2 low
         self.latch_control |= INPUT_EMPTY;
-        self.actions.push(Action::Irq(IRQ2, false));
+        self.log("ADSP R", self.input_data, self.time());
+        self.sync(Tm::Irq2Clear);
         self.commands_read += 1;
         self.input_data
     }
 
+    /// MAME output_latch_w: the latch fills via synchronize.
     fn output_latch_write(&mut self, data: u16) {
-        self.output_data = data;
-        self.latch_control &= !OUTPUT_EMPTY;
+        self.pre_output_data = data;
+        self.log("ADSP W", data, self.time());
+        self.sync(Tm::OutputLatch);
     }
 }
 
@@ -288,10 +389,6 @@ impl Bus for Board {
     fn clock(&mut self, cycles: u64) {
         self.now = cycles;
     }
-
-    fn wants_break(&mut self) -> bool {
-        !self.actions.is_empty()
-    }
 }
 
 impl Dcs {
@@ -307,6 +404,7 @@ impl Dcs {
             latch_control: INPUT_EMPTY | OUTPUT_EMPTY,
             input_data: 0,
             output_data: 0,
+            pre_output_data: 0,
             progflags: 0,
             timer_enable: false,
             timer_ignore: false,
@@ -315,27 +413,13 @@ impl Dcs {
             timer_scale: 1,
             timer_period: 0,
             timers_fired: 0,
-            timer_next: None,
+            timers: Timers::default(),
             now: 0,
-            actions: vec![],
             commands_read: 0,
+            log: std::env::var_os("UMK3_LATCHLOG").map(|p| std::io::BufWriter::new(std::fs::File::create(p).expect("UMK3_LATCHLOG"))),
         };
-        let mut dcs = Dcs {
-            cpu: Adsp::new(),
-            board,
-            in_reset: false,
-            size: 0,
-            incs: 0,
-            ireg: 0,
-            ireg_base: 0,
-            buf_next: None,
-            buf_period: 0,
-            buf_den: 1,
-            irq1_clear: None,
-            sample_rate: 31250.0,
-            samples: vec![],
-            commands: vec![],
-        };
+        let dac = Dac { size: 0, incs: 0, ireg: 0, ireg_base: 0, period: 0, started: None, sample_rate: 31250.0, samples: vec![] };
+        let mut dcs = Dcs { cpu: Adsp::new(), board, dac, suspended: false, commands: vec![], boosts: vec![] };
         // MAME machine_reset: reset_w(0), reset_w(1).
         dcs.dcs_reset();
         dcs.cpu.reset();
@@ -346,11 +430,11 @@ impl Dcs {
     fn dcs_reset(&mut self) {
         let b = &mut self.board;
         b.sound_bank = 0;
-        self.size = 0;
-        self.incs = 0;
-        self.ireg = 0;
+        self.dac.size = 0;
+        self.dac.incs = 0;
+        self.dac.ireg = 0;
         b.control = [0; 32];
-        for line in [adsp2100::IRQ0, IRQ1, IRQ2] {
+        for line in [IRQ0, IRQ1, IRQ2] {
             self.cpu.set_input(line, false);
         }
         b.latch_control = INPUT_EMPTY | OUTPUT_EMPTY;
@@ -358,193 +442,219 @@ impl Dcs {
         b.timer_ignore = false;
         b.timer_enable = false;
         b.timer_scale = 1;
-        b.timer_next = None;
+        b.timers.cancel(Tm::Internal);
+    }
+
+    pub fn sample_rate(&self) -> f64 {
+        self.dac.sample_rate
+    }
+
+    /// When the DAC first started: it is silent until then.
+    pub fn dac_started(&self) -> Option<Time> {
+        self.dac.started
+    }
+
+    /// The samples produced since the last call.
+    pub fn take_samples(&mut self) -> Vec<i16> {
+        std::mem::take(&mut self.dac.samples)
     }
 
     // ------------------------------------------------------------ host side
 
-    /// I/O word 1 bit 4: the sound CPU is held in reset while it is set.
-    pub fn reset_line(&mut self, held: bool, tms_now: u64) {
-        self.run_until(tms_now);
-        if held {
-            self.dcs_reset();
-            self.in_reset = true;
-        } else if self.in_reset {
-            self.in_reset = false;
-            self.cpu.reset();
+    /// MAME reset_w, from every write of I/O word 1 at time `at` (the
+    /// writing instruction's start): low (bit 4 set) resets the board and
+    /// holds the sound CPU in reset; high lets it run. Both synchronize.
+    pub fn reset_w(&mut self, state: bool, at: Time) {
+        if !state {
+            self.board.timers.set(at, Tm::DcsReset);
         }
+        self.board.timers.set(at, Tm::ResetLine(!state));
     }
 
-    /// The main CPU writes a byte (MAME data_w via dcs_delayed_data_w).
-    pub fn write(&mut self, data: u16, tms_now: u64) {
-        self.run_until(tms_now);
-        self.commands.push(data);
-        self.cpu.set_input(IRQ2, true);
-        self.board.latch_control &= !INPUT_EMPTY;
-        self.board.input_data = data;
+    /// MAME data_w: the command lands via synchronize.
+    pub fn data_w(&mut self, data: u16, at: Time) {
+        self.board.log("MAIN W", data, at);
+        self.board.timers.set(at, Tm::DataW(data));
     }
 
-    /// The main CPU reads the output latch; also returns whether it was empty.
-    pub fn read(&mut self, tms_now: u64) -> (u16, bool) {
-        self.run_until(tms_now);
+    /// MAME data_r (auto-ack): the output latch, and whether it was empty
+    /// (the reader then loses cycles).
+    pub fn data_r(&mut self, at: Time) -> (u16, bool) {
+        self.board.log("MAIN R", self.board.output_data, at);
         let empty = self.board.latch_control & OUTPUT_EMPTY != 0;
         self.board.latch_control |= OUTPUT_EMPTY;
         (self.board.output_data, empty)
     }
 
     /// Latch status (bit 11: input empty, bit 10: output empty).
-    pub fn control(&mut self, tms_now: u64) -> u16 {
-        self.run_until(tms_now);
+    pub fn control_r(&self) -> u16 {
         self.board.latch_control
     }
 
     // ----------------------------------------------------------- scheduling
 
-    /// The board's next timer (ps), for the scheduler: internal timer,
-    /// half-buffer timer, IRQ1 pulse end.
-    pub fn next_timer_ps(&self) -> u64 {
-        const PS: u64 = 100_000;
-        [self.board.timer_next.map(|c| c * PS), self.buf_next.map(|t| (t * PS).div_ceil(self.buf_den)), self.irq1_clear.map(|c| c * PS)]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(u64::MAX)
+    /// The board's first timer.
+    pub fn head(&self) -> Time {
+        self.board.timers.head()
     }
 
-    /// Run to time `t` (ps).
-    pub fn run_to_ps(&mut self, t: u64) {
-        let target = t / 100_000;
-        self.run_until_adsp(target);
-        // timers due at the slice end fire now (MAME: after the slice)
-        while self.cpu.cycles >= target && self.fire_timers(self.cpu.cycles) {}
+    pub fn suspended(&self) -> bool {
+        self.suspended
     }
 
-    /// Run the sound CPU and the board's timers up to main-CPU cycle `tms_now`.
-    pub fn run_until(&mut self, tms_now: u64) {
-        self.run_until_adsp(from_tms(tms_now));
-    }
-
-    fn run_until_adsp(&mut self, target: u64) {
-        while self.cpu.cycles < target {
-            let now = self.cpu.cycles;
-            if self.fire_timers(now) {
-                continue;
-            }
-            let next = [Some(target), self.board.timer_next, self.buf_next.map(|t| t.div_ceil(self.buf_den)), self.irq1_clear]
-                .into_iter()
-                .flatten()
-                .min()
-                .unwrap();
-            if self.in_reset {
-                self.cpu.cycles = next;
-                continue;
-            }
-            let slice = (next - now).min(i32::MAX as u64) as i32;
-            self.cpu.run(&mut self.board, slice, true);
-            self.after_instruction();
+    /// The sound CPU's part of a MAME timeslice ending at `target`, base
+    /// time `base`, the scheduler's first timer outside the board being
+    /// `ext_head`. Returns the slice's end: `target`, or earlier if the CPU
+    /// ended it early (MAME lowers the target to a CPU's local time).
+    pub fn run_slice(&mut self, target: Time, base: Time, ext_head: Time) -> Time {
+        let local = self.cpu.cycles as Time * AS_PER_CYCLE;
+        if target < local + AS_PER_CYCLE {
+            return target;
+        }
+        let n = ((target - local) / AS_PER_CYCLE).min(i32::MAX as Time) as i32;
+        if self.suspended {
+            self.cpu.cycles += n as u64;
+        } else {
+            let Dcs { cpu, board, dac, .. } = self;
+            board.timers.ext_head = ext_head;
+            board.timers.abort = false;
+            cpu.run_slice(board, n, |cpu, board| {
+                if !cpu.events.is_empty() {
+                    for (t, e) in std::mem::take(&mut cpu.events) {
+                        board.now = t;
+                        match e {
+                            Event::TimerEnable(on) => board.timer_enable_changed(on),
+                            Event::SportTx(port, _) => sound_tx(cpu, board, dac, port),
+                        }
+                    }
+                }
+                board.timers.abort
+            });
+        }
+        let local = self.cpu.cycles as Time * AS_PER_CYCLE;
+        if local < target {
+            local.max(base)
+        } else {
+            target
         }
     }
 
-    /// Fire any timer due at `now`; returns true if one did.
-    fn fire_timers(&mut self, now: u64) -> bool {
-        let mut fired = false;
-        if self.irq1_clear.is_some_and(|t| t <= now) {
-            self.irq1_clear = None;
-            self.cpu.set_input(IRQ1, false);
-            fired = true;
-        }
-        if self.board.timer_next.is_some_and(|t| t <= now) {
-            self.board.timer_fired(now);
-            // edge triggered
-            self.cpu.set_input(TIMER, true);
-            self.cpu.set_input(TIMER, false);
-            fired = true;
-        }
-        if self.buf_next.is_some_and(|t| t <= now * self.buf_den) {
-            self.buf_next = Some(self.buf_next.unwrap() + self.buf_period);
-            self.dcs_irq(now);
-            fired = true;
-        }
-        fired
-    }
-
-    /// Handle what the last instruction asked of the board.
-    fn after_instruction(&mut self) {
-        for (t, e) in std::mem::take(&mut self.cpu.events) {
-            self.board.now = t;
-            match e {
-                Event::TimerEnable(on) => self.board.timer_enable_changed(on),
-                Event::SportTx(port, _) => self.sound_tx(port, t),
-            }
-        }
-        for a in std::mem::take(&mut self.board.actions) {
-            match a {
-                Action::Irq(line, state) => self.cpu.set_input(line, state),
-                Action::Reboot => {
+    /// Run the board's timers due by `base` (MAME execute_timers).
+    pub fn fire(&mut self, base: Time) {
+        while let Some((t, tm)) = self.board.timers.take_due(base) {
+            match tm {
+                Tm::Internal => {
+                    // MAME internal_timer_callback
+                    let b = &mut self.board;
+                    b.timers_fired += 1;
+                    let target = b.timer_start_cycles as i128
+                        + b.timer_scale as i128
+                            * (b.timer_start_count as i128 + 1 + b.timers_fired as i128 * (b.timer_period as i128 + 1));
+                    let delta = (target - self.cpu.cycles as i128).max(0) as Time;
+                    if !b.timer_ignore && (b.timer_period > 10 || b.timer_scale > 1) {
+                        b.timers.set(t + delta * AS_PER_CYCLE, Tm::Internal);
+                    }
+                    // edge triggered
+                    self.cpu.set_input(TIMER, true);
+                    self.cpu.set_input(TIMER, false);
+                }
+                Tm::Reg => {
+                    self.board.timers.set(t + self.dac.period, Tm::Reg);
+                    self.dcs_irq();
+                }
+                Tm::Irq1End => self.cpu.set_input(IRQ1, false),
+                Tm::DataW(d) => {
+                    self.boosts.push(t);
+                    self.cpu.set_input(IRQ2, true);
+                    self.board.latch_control &= !INPUT_EMPTY;
+                    self.board.input_data = d;
+                    self.commands.push(d);
+                }
+                Tm::Irq2Clear => self.cpu.set_input(IRQ2, false),
+                Tm::OutputLatch => {
+                    self.board.latch_control &= !OUTPUT_EMPTY;
+                    self.board.output_data = self.board.pre_output_data;
+                }
+                Tm::DcsReset => self.dcs_reset(),
+                Tm::ResetLine(true) => self.suspended = true,
+                Tm::ResetLine(false) => {
+                    if self.suspended {
+                        self.suspended = false;
+                        self.cpu.reset();
+                    }
+                }
+                Tm::Reboot => {
+                    self.suspended = false;
                     self.cpu.reset();
-                    self.board.boot();
-                    self.board.control[SYSCONTROL] = 0;
                 }
             }
-        }
-        // SPORT1 or its autobuffering turned off: stop the DAC.
-        let b = &self.board;
-        if self.buf_next.is_some() && (b.control[SYSCONTROL] & 0x0800 == 0 || b.control[S1_AUTOBUF] & 0x0002 == 0) {
-            self.buf_next = None;
-        }
-    }
-
-    /// MAME sound_tx_callback: a write to TX1 starts autobuffered output.
-    fn sound_tx(&mut self, port: u8, now: u64) {
-        let c = self.board.control;
-        if port == 1 && c[SYSCONTROL] & 0x0800 != 0 && c[S1_AUTOBUF] & 0x0002 != 0 {
-            self.ireg = (c[S1_AUTOBUF] as usize >> 9) & 7;
-            let mreg = ((c[S1_AUTOBUF] as usize >> 7) & 3) | (self.ireg & 4);
-            let source = self.cpu.i[self.ireg] as u16 & !0xf;
-            self.incs = self.cpu.m[mreg] as u16;
-            self.size = self.cpu.l[self.ireg] as u16;
-            self.cpu.set_i(self.ireg, source as u32);
-            self.ireg_base = source;
-            self.recompute_sample_rate(now);
-        } else if port == 1 {
-            self.buf_next = None;
-        }
-    }
-
-    /// MAME recompute_sample_rate, in ADSP cycles: a sample every
-    /// `cycles_per_sample`; the timer fires every half buffer.
-    fn recompute_sample_rate(&mut self, now: u64) {
-        let c = self.board.control;
-        let cycles_per_sample: u64 = if c[S1_CONTROL] & 0x4000 != 0 {
-            2 * (c[S1_SCLKDIV] as u64 + 1) * 16
-        } else {
-            320 // external 31.25 kHz clock
-        };
-        self.sample_rate = 10e6 / cycles_per_sample as f64;
-        if self.incs != 0 {
-            self.buf_den = 2 * self.incs as u64;
-            self.buf_period = cycles_per_sample * self.size as u64;
-            self.buf_next = Some(now * self.buf_den + self.buf_period);
         }
     }
 
     /// MAME dcs_irq: copy half a buffer to the DAC; at the end of the
-    /// buffer, wrap and raise IRQ1.
-    fn dcs_irq(&mut self, now: u64) {
-        let mut reg = self.cpu.i[self.ireg] as i32;
-        let incs = self.incs as i32;
-        let count = self.size as i32 / (2 * if incs != 0 { incs } else { 1 });
+    /// buffer, wrap and pulse IRQ1 for a cycle.
+    fn dcs_irq(&mut self) {
+        let dac = &mut self.dac;
+        let mut reg = self.cpu.i[dac.ireg] as i32;
+        let incs = dac.incs as i32;
+        let count = dac.size as i32 / (2 * if incs != 0 { incs } else { 1 });
         for _ in 0..count {
             let s = self.board.data_read(reg as u32 & 0x3fff) as i16;
-            self.samples.push(s);
+            dac.samples.push(s);
             reg += incs;
         }
-        self.ireg_base = self.cpu.base[self.ireg] as u16;
-        if reg >= self.ireg_base as i32 + self.size as i32 {
-            reg = self.ireg_base as i32;
+        dac.ireg_base = self.cpu.base[dac.ireg] as u16;
+        if reg >= dac.ireg_base as i32 + dac.size as i32 {
+            reg = dac.ireg_base as i32;
             self.cpu.set_input(IRQ1, true);
-            self.irq1_clear = Some(now + 1);
+            let end = (self.cpu.cycles as Time + 1) * AS_PER_CYCLE;
+            self.board.timers.set(end, Tm::Irq1End);
         }
-        self.cpu.set_i(self.ireg, reg as u32);
+        self.cpu.set_i(dac.ireg, reg as u32);
+    }
+}
+
+/// A time as MAME's Lua shows one: seconds.milli,micro,nano.
+fn mame_time(t: Time) -> String {
+    let ns = t / 1_000_000_000;
+    format!("{:04}.{:03},{:03},{:03}", ns / 1_000_000_000, ns / 1_000_000 % 1000, ns / 1000 % 1000, ns % 1000)
+}
+
+/// MAME sound_tx_callback: a write to TX1 starts autobuffered output.
+fn sound_tx(cpu: &mut Adsp, board: &mut Board, dac: &mut Dac, port: u8) {
+    if port != 1 {
+        return;
+    }
+    let c = board.control;
+    if c[SYSCONTROL] & 0x0800 != 0 && c[S1_AUTOBUF] & 0x0002 != 0 {
+        dac.ireg = (c[S1_AUTOBUF] as usize >> 9) & 7;
+        let mreg = ((c[S1_AUTOBUF] as usize >> 7) & 3) | (dac.ireg & 4);
+        let source = cpu.i[dac.ireg] as u16 & !0xf;
+        dac.incs = cpu.m[mreg] as u16;
+        dac.size = cpu.l[dac.ireg] as u16;
+        cpu.set_i(dac.ireg, source as u32);
+        dac.ireg_base = source;
+        recompute_sample_rate(board, dac);
+    } else {
+        board.timers.cancel(Tm::Reg);
+    }
+}
+
+/// MAME recompute_sample_rate: the half-buffer timer, from now.
+fn recompute_sample_rate(board: &mut Board, dac: &mut Dac) {
+    let c = board.control;
+    let sample_period: Time = if c[S1_CONTROL] & 0x4000 != 0 {
+        // internal clock: 16 bits per sample (one channel)
+        AS_PER_CYCLE * 2 * (c[S1_SCLKDIV] as Time + 1) * 16
+    } else {
+        // external 31.25 kHz clock
+        1_000_000_000_000_000_000 / 31250
+    };
+    dac.sample_rate = 1e18 / sample_period as f64;
+    if dac.incs != 0 {
+        dac.period = sample_period * dac.size as Time / (2 * dac.incs as Time);
+        dac.started.get_or_insert(board.time());
+        let t = board.time() + dac.period;
+        board.timers.set(t, Tm::Reg);
     }
 }

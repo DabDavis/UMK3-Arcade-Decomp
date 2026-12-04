@@ -19,11 +19,6 @@ pub trait Bus {
     fn program_write(&mut self, addr: u32, data: u32);
     /// Called before each instruction with the cycle count at its start.
     fn clock(&mut self, _cycles: u64) {}
-    /// After an instruction: end the slice now (the board has work to do
-    /// that needs the CPU, such as changing an interrupt line).
-    fn wants_break(&mut self) -> bool {
-        false
-    }
 }
 
 /// Things the core reports to the board, in the instruction that caused them.
@@ -1136,25 +1131,32 @@ impl Adsp {
 
     // --------------------------------------------------------------- execution
 
-    /// MAME execute_run: check interrupts, then run until the slice's cycles
-    /// are used up, a jump to itself or IDLE ends it early, or (with
-    /// `stop_on_event`) an instruction reports an `Event`. Returns the cycles
-    /// used.
-    pub fn run<B: Bus>(&mut self, bus: &mut B, cycles: i32, stop_on_event: bool) -> i32 {
+    /// One MAME timeslice of `cycles` cycles (execute_run): interrupts are
+    /// checked as it starts, then instructions run until the cycles are
+    /// spent (a busy loop or IDLE spends the rest). After each instruction,
+    /// `after(cpu, bus)` handles what it did (`events`, board work) and
+    /// returns true if that aborts the slice (MAME abort_timeslice: the
+    /// remaining cycles are dropped). Returns the cycles used, as MAME
+    /// counts them; `cycles` advances by that much.
+    pub fn run_slice<B: Bus, F: FnMut(&mut Self, &mut B) -> bool>(&mut self, bus: &mut B, cycles: i32, mut after: F) -> i32 {
         self.icount = cycles;
         self.check_irqs();
         let start = self.cycles;
+        let mut stolen = 0;
         loop {
             bus.clock(self.cycles);
             self.step(bus);
+            if after(self, bus) && self.icount > 0 {
+                stolen = self.icount;
+                self.icount = 0;
+            }
             self.icount -= 1;
             self.cycles += 1;
-            if self.icount <= 0 || (stop_on_event && (!self.events.is_empty() || bus.wants_break())) {
+            if self.icount <= 0 {
                 break;
             }
         }
-        // A busy loop or IDLE zeroed icount: the rest of the slice passes idle.
-        let used = (cycles - self.icount).max((self.cycles - start) as i32);
+        let used = cycles - self.icount - stolen;
         self.cycles = start + used as u64;
         used
     }

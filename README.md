@@ -26,6 +26,7 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/prep_gfx.py`, `tools/prep_snd.py`, `tools/prep_pic.py`: graphics, sound and
   PIC ROM images for the interpreter.
 - `tools/pic_check.sh`: checks the PIC core (and our PIC timing) against MAME.
+- `tools/dcs_check.sh`: checks the sound board's latch traffic, with times, against MAME.
 - `symbols.txt`: hand-maintained names for addresses. Add to it as you learn things.
 
 ## Usage
@@ -147,23 +148,30 @@ reference to check against.
   `0106A060-0106A09F`, `init_umk3`). `dcs.rs` is the DCS 8K sound board (MAME
   `dcs_audio_8k_device`): the ADSP-2105 at 10 MHz running the sound ROMs, banked
   ROM, latches, the internal timer, and MAME's high-level SPORT1 autobuffer that
-  copies half-buffers to the DAC (31.25 kHz) and raises IRQ1. It catches up to the
-  main CPU whenever the main CPU touches it and at the end of each MAME timeslice.
+  copies half-buffers to the DAC (31.25 kHz) and raises IRQ1. Its timers and MAME's
+  synchronize() callbacks (a command landing in the input latch, the output latch
+  filling, IRQ2 dropping when the command is read, the reset line) are scheduler
+  timers, as in MAME.
   `security.rs` is the security PIC running its own program (U64, `--pic`), wired as
   MAME's `midway_serial_pic_emu_device`: command and clock in, a byte and a status
   bit out. `hle.rs` stands in for the PIC without its ROM (MAME's serial-number
   simulation, game 528) and, without sound ROMs, for the DCS latches (`03E7` answers
   `0002`).
-- Timing between the chips follows MAME's scheduler (`tick` in `main.rs`,
-  `next_timer`/`slice_end` in `wolfunit.rs`). A timeslice runs to the next timer:
-  the main CPU's scanline timer, the screen's (line 0 every frame; vertical blank
-  start and end from the second frame on), the sound manager's 50 Hz update, the
-  blitter, the DCS board's timers, or the 1/60 s quantum. The main CPU runs first,
-  executing the instructions that start before that time; writes that make MAME
-  synchronize (I/O word 1, the DMA command register, the sound latch) end its slice
-  after the instruction. Then the devices behind it catch up to the slice end, so
-  the PIC sees everything the main CPU wrote in the slice and the main CPU sees the
-  PIC's answer from the next slice on. Times are kept in attoseconds, as MAME's are.
+- Timing between the chips is MAME's scheduler (`tick` in `main.rs`,
+  `next_target`/`finish_slice` in `wolfunit.rs`). A timeslice runs to the next timer
+  (the main CPU's scanline timer, the screen's: line 0 every frame, vertical blank
+  start and end from the second frame on; the sound manager's 50 Hz update, the
+  blitter, the DCS board's timers, pending synchronize() callbacks) or to the end of
+  the quantum: 1/60 s, or 500 ns for 5 us after each sound command (MAME's
+  add_quantum). The main CPU runs first, then the sound CPU, then the PIC (a CPU held
+  in reset goes last); each runs the whole cycles that fit, and one that stops short
+  of the slice's end moves the end back to its own time. A timer set while a CPU
+  runs that becomes the first one (synchronize() from writes to I/O word 1, the DMA
+  command register, the sound latch; the sound CPU reading or writing its latches)
+  ends that CPU's slice after the instruction. Timers fire between slices, interrupts
+  are checked as a slice starts, and MAME's eat_cycles (an empty sound-latch read)
+  takes no more than is left of the slice. Times are kept in attoseconds, as MAME's
+  are.
 
 ```sh
 make interp                       # cargo build --release
@@ -174,16 +182,14 @@ target/release/umk3 run build/umk3_l12_prog.bin 200000000 \
 make cpucompare MAX=20000000      # lockstep against MAME
 ```
 
-`run` boots the game on its own (about 8x real time, 4-5x with sound) into attract
+`run` boots the game on its own (about 10x real time, 5x with sound) into attract
 mode; with `--snap` it writes every Nth frame as a PPM, scanned out the way MAME's
 `midtunit_video_device::scanline_update` does, and with `--snd`/`--wav` the sound.
 
 Sound check: MAME's `-wavwrite` output (at `-samplerate 31250`) is our DAC stream
-through a 7-tap smoothing filter (weights about .28/.46/.28) to within 1 LSB on
-average, over the attract music. Our music starts 0.15 s earlier than MAME's,
-because the main CPU's boot timing differs in the DCS handshakes (above), and
-in gameplay sound effects can land up to half a frame off against the music for the
-same reason.
+delayed by 1529 samples (48.9 ms, a constant in MAME's output path), sample for
+sample to within 1 LSB, over 40 s of attract mode. The `--wav` file starts at
+power-on, as MAME's does.
 
 ### Playing
 `make play` (or `umk3 play PROG --gfx GFX --snd SND [--cmos CMOS]`) opens a window
@@ -224,8 +230,8 @@ total cycle count before every instruction, and feeds it through a FIFO to
 - checks our cycle count against MAME's before every instruction (reports sites);
 - takes interrupts from our own timers (display interrupt, blitter done), and
   reports any MAME took that we did not;
-- after an instruction that touched hardware not emulated exactly (the DCS latches;
-  the PIC too when it runs from `hle.rs`), takes
+- after an instruction that touched hardware not emulated exactly (the PIC and the
+  DCS latches when they are the `hle.rs` stand-ins), takes
   the registers from MAME ("hw sync") and counts the site; an interrupt right after
   such an instruction takes MAME's registers first, and its ST after that RETI;
 - follows MAME through FILL/PIXBLT instructions that span several timeslices;
@@ -241,16 +247,14 @@ tools/frame_diff.sh /tmp/fd 30     # differing frames -> /tmp/fd/diff/K.png
 `make cpucompare` runs the PIC and the sound board from their ROMs (`PIC=` and
 `SND=`; set them empty for the stand-ins).
 
-Status: 20M instructions match MAME cycle for cycle with every interrupt
-generated by us. With the PIC running its program the four PIC handshake sites need
-no hw syncs (the stand-ins need 11.5K there): every value the main CPU reads from
-the PIC, and the time it reads it, is MAME's. `tools/pic_check.sh` checks the core
-alone (7.2M PIC instructions follow MAME's PC trace, fed MAME's port reads) and our
-timing (`OURS=` a `UMK3_PICLOG` from a lockstep run: all PIC port reads, values and
-times, match). What is left is 27 hw syncs at 2 DCS sites: our sound CPU takes a
-command and answers it earlier than MAME's, because MAME delays the main CPU's latch
-write to the end of the slice and then runs 500 ns slices for 5 us, which our DCS
-does not model yet. With the stand-ins the count is 15.4K at 6 sites.
+Status: with the PIC and the sound board running their ROMs, 20M instructions match
+MAME cycle for cycle with no hw syncs and every interrupt generated by us: every
+value the main CPU reads from the PIC and the sound latches, and the time it reads
+it, is MAME's (the stand-ins need 15.4K hw syncs at 6 sites). `tools/pic_check.sh`
+checks the PIC core alone (7.2M PIC instructions follow MAME's PC trace, fed MAME's
+port reads) and our PIC timing (`OURS=` a `UMK3_PICLOG` from a lockstep run: all port
+reads, values and times, match); `tools/dcs_check.sh` checks every latch access on
+both sides of the sound board (76 in 60 s of attract mode, values and times, match).
 With `INPUTS=tools/inputs/coin_start.txt` a scripted
 session (two coins, start, mode and fighter select, into a fight) matched for
 120M instructions, with every saved frame identical. `UMK3_SYNCLOG=N` prints the
