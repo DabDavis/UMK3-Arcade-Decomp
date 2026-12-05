@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 45, 2026-12-05; session 45 pushed)
-- Decomp: 767 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 46, 2026-12-05; session 46 pushed)
+- Decomp: 783 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1057,5 +1057,19 @@ interpreted steps); 1.6M slices.
   word, A3 position: kode screen boxes), FFA4E420, FF947900, FF94B110,
   FFB28580 / FFB285D0.
 - Named 747 -> 767. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 46 (2026-12-05): more top helpers
+- Named from the call-count list: align_nudge, opp_sound_group,
+  obj_create_at, opp_to_me / opp_to_me_flip, move_begin_air (no
+  set_on_ground), action_604, palette_temp (proc +210h bit 5 makes
+  fighter_palette restore it), obj_insert_list1, opp_char_anim,
+  attack_desc_save, text_print_2, stubs.
+- Seen but not named: FFB583F0 / FFB584A0 / FFB58040 / FFB580D0 (random
+  pick of inline sound pairs), FF9AF790 (restarts process 6 at FF94B540),
+  FFB6BD10 (before a "THIS IS MORTAL KOMBAT ... COPYRIGHT" string),
+  FFB95480, FFB81D20, FFBB8270 (adj_get 1).
+- Named 767 -> 783. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

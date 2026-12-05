@@ -1233,3 +1233,21 @@ FFB53D80 screen_flash        # word 105D7E0 (copied each frame to 18803F0 in pal
 FFA3EF60 push_off_500_jmp
 FFAC9F10 move_begin_jmp
 FFAC9F40 move_begin_action_jmp
+
+# Session 46: more top helpers.
+FFB10930 align_nudge         # obj_align_to(A8, A11), then obj_nudge by A0 (x low word, y high word)
+FFB56740 opp_sound_group     # sound_group_pick with the opponent's object
+FFB9A070 text_print_2        # the same as text_print
+FF9B2FA0 obj_create_at       # obj_create, obj_set_xy, flags_set_1
+FF9B8660 opp_to_me           # the opponent's position = A8's (obj_copy_pos)
+FF9B85B0 opp_to_me_flip      # opp_to_me, then flip the opponent
+FF9D9240 move_begin_air      # move_begin without set_on_ground
+FFAB5F20 action_604          # action = 604h (after a projectile is thrown)
+FFB04290 palette_temp        # obj_set_palette, and proc +210h bit 5 so fighter_palette restores it later
+FFA61370 char_anim_jmp
+FF8070B0 obj_insert_list1    # obj_insert into obj_list1
+FF9B6620 obj_insert_a8_list1 # obj_insert_list1 with A0 = A8
+FF9B92C0 opp_char_anim       # char_anim on the opponent (its object and process)
+FFAB5C30 attack_desc_save    # attack_desc of A0, kept in proc +100h
+FFA3EF00 fighter_stop_jmp
+FFA3EF30 x_distance_jmp2
