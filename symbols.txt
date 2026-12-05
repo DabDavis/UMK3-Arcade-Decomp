@@ -1258,8 +1258,8 @@ FF9B8EA0 opp_nudge           # obj_nudge on the opponent
 FF9B8FC0 opp_height          # height_above_ground of the opponent
 FF9BB630 char_anim_alt_play  # A9 >= 0: char_anim_alt A9; then play (shared with char_anim_play)
 FF9BB6A0 char_anim_play      # A9 >= 0: char_anim A9; then play the animation (A0 pushed on the proc stack)
-FF9AF790 proc6_start         # (re)start process 6 at FF94B540 (uses 105D870 / 105D890, the words FF94B110 clears)
-FFA3F050 proc6_stop          # 105D870 = 0, FF94B110, kill process 6
+FF9AF790 camera_follow       # replace the camera (process 6) with camera_follow_proc on A8 (finishers)
+FFA3F050 camera_stop         # 105D870 = 0, camera_speeds_clear, kill the camera process (id 6)
 FFB11E90 blood_drop_spawn    # process 201h blood_drop_proc with A0-A3 as its speeds (+230h..+290h)
 FFB25120 cpu_wait_until_2    # like cpu_wait_until: cpu_stance, then anim_tick + cpu_react each frame
 FFB5A4B0 char_sound_half     # A0 = two sound ids: the high word when B2 = 0, else the low; char_sound
@@ -1283,3 +1283,16 @@ FFB7C530 dip_check_nop       # reads DIP bit 15 except in game_state 0Ch, and do
 FFAC9E70 char_sound_jmp2
 FFB583F0 attack_sound        # random of 4 sound entries, played after the voice of every normal attack
                              # (probably the swing; not heard)
+
+# Session 49: more helpers.
+FF826B30 draw_behind         # z: the opponent 50h, A8 4Fh (A8 drawn behind; draw_in_front's opposite)
+FFACA170 block_begin         # fighter_stop, char_anim 0Ch, action 700h, anim_play 3 (700h is set at the BL
+                             # press in the make specials runs, e.g. 0C_07 frame 2621)
+FFB12FE0 copy_pos_nudge      # A8's x / y = A11's, then obj_nudge by A0
+FFB34F20 cpu_answer_maybe    # pops the answer: cpu_answer_chance, else cpu_react_resume
+FFAD4960 obj_set_image_keep2 # the same as obj_set_image_keep
+FFB20C80 char_sound_jmp3
+FF94B540 camera_follow_proc  # id 6: scrolls until A8's x is within 6 of scroll_x_px + C7h (the view centre)
+FF9AF840 camera_kill         # kill processes 6 (camera) and 103h, 105D890 = 0
+FF9AF6E0 camera_set_2e0      # replace the camera with process FF94B2E0
+FF94B110 camera_speeds_clear # clear the words 105D8B0..105D9B0 (probably scroll steps; not checked)

@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 48, 2026-12-05; session 48 pushed)
-- Decomp: 810 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 49, 2026-12-05; session 49 pushed)
+- Decomp: 820 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1076,8 +1076,8 @@ interpreted steps); 1.6M slices.
 
 ## Session 47 (2026-12-05): more helpers
 - Named: draw_in_front (z 4Fh / 50h), opp_nudge, opp_height,
-  char_anim_play / char_anim_alt_play, proc6_start / proc6_stop (process 6
-  at FF94B540; what it draws not checked), blood_drop_spawn,
+  char_anim_play / char_anim_alt_play, proc6_start / proc6_stop (renamed
+  camera_follow / camera_stop in session 49), blood_drop_spawn,
   cpu_wait_until_2, char_sound_half / sound_call_half (two ids in A0,
   picked by B2), cmos_page_c0, nop_a0 (push/pop only), stubs.
 - Seen, not named: FFB583F0 (random of 4 sound entries; called after the
@@ -1097,3 +1097,16 @@ interpreted steps); 1.6M slices.
 - Named 799 -> 810. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
+
+## Session 49 (2026-12-05): camera follow, block
+- Process 6 is the camera (camera_proc). camera_follow (was proc6_start)
+  replaces it with camera_follow_proc, which scrolls until A8's x is near
+  the view centre (scroll_x_px + C7h); finishers use it. camera_stop (was
+  proc6_stop) kills it; camera_kill also kills process 103h;
+  camera_set_2e0 starts another camera process (FF94B2E0, not read).
+- block_begin: action 700h is block (set at the BL press in the make
+  specials runs, e.g. 0C_07 frame 2621).
+- Also draw_behind, copy_pos_nudge, cpu_answer_maybe, stubs.
+- Named 810 -> 820. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%), after all renames.
