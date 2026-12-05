@@ -404,3 +404,15 @@ interpreted steps); 1.6M slices.
   fires, maybe needs a state), Shang Tsung's morphs, moves after a knockdown or a
   side switch. Some moves hit without attack_check (Sheeva's stomp, Liu Kang's
   F F +HP+LK): another damage path to find.
+
+## Session 22 (2026-12-04): one fight per special move
+- tools/specials.py now writes one script per move (build/specials/NN_KK.*),
+  each a fresh fight: 75 of 102 moves ran (was 62). make specials ~3.5 min.
+  (Old per-fighter NN.* files there are ignored; the tool deletes nothing.)
+- The 18 that never ran share action FFA27F70 = stage_fatality; pre-check
+  stage_fatality_check needs stage (RAM 1062260) 0, 7, 0Ah or 0Ch: game_state
+  11h is the stage fatality (FFADF330 branches on the same stage values).
+- Damage without attack_check: damage_obj (FF9B2B50, A8 victim, A10 damage) and
+  damage_opponent (FF9B2AA0) from move code (Sheeva's stomp); Liu Kang's
+  fireballs reach damage_player via the hit path at FFAFFAD0 without entering
+  attack_check (another entry to find).

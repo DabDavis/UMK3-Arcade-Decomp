@@ -89,13 +89,12 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	wait
 
 # Do every selectable fighter's special moves against an idle P2 and report the
-# attack ids and damage (tools/specials.py; about a minute on 8 cores).
+# attack ids and damage (tools/specials.py; one fight per move, ~5 minutes on 8 cores).
 SPECIALS = build/specials
 specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py build/umk3_l12.moves.txt $(SPECIALS)
-	for m in $(SPECIALS)/*.moves; do \
-		n=$$(wc -l < $$m); acts=$$(awk '{print $$2}' $$m | sort -u | paste -sd,); \
-		echo "$(RUN) $$(( (2620 + 150 * n + 300) * 52000 )) $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --at FFAFF400,FFB000B0,$$acts > $${m%.moves}.log 2>&1"; \
+	for m in $(SPECIALS)/??_??.moves; do \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --at FFAFF400,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 

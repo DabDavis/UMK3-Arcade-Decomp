@@ -2,30 +2,29 @@
 """Input scripts that perform every selectable fighter's special moves.
 
 Usage: specials.py MOVES.txt OUTDIR        write the scripts
-       specials.py report OUTDIR           summarize OUTDIR/NN.log per move
+       specials.py report OUTDIR           summarize OUTDIR/NN_KK.log per move
 
-For each of the 19 fighters the select screen reaches (the cursor skips the
-hidden squares), writes OUTDIR/NN.txt (NN = character id) and OUTDIR/NN.moves.
-The script coins up two players like tools/inputs/two_player_normals.txt
+For each move of the 19 fighters the select screen reaches (the cursor skips
+the hidden squares), writes OUTDIR/NN_KK.txt (NN = character id, KK = move) and
+OUTDIR/NN_KK.moves: one fresh fight per move, so each starts at the opening
+position. The script coins up two players like tools/inputs/two_player_normals.txt
 (P2 joins and stays idle: Scorpion), moves P1's cursor to the fighter and picks
-it. Then, from frame START, every GAP frames P1 does one press-triggered move of
+it. At frame START P1, facing right (B = left), does one press-triggered move of
 kind 0 or 1 (specials, projectiles) from the move lists (build/umk3_l12.moves.txt,
-make moves), assuming P1 still faces right (B = left).
-NN.moves lists "frame action/handler input" per move, for matching the log of
-  umk3 run ... --inputs NN.txt --at attack_check,damage_player,<actions>
+make moves). NN_KK.moves holds "frame action/handler input", for matching the log of
+  umk3 run ... --inputs NN_KK.txt --at attack_check,damage_player,<action>
 (make specials runs them). The report gives, per move, whether its action ran,
 the attack ids attack_check was called with (A0) and the damage dealt
-(damage_player, A10) within GAP frames of the input. Attack ids index the
-character's own list (make attacks). A move that ran with damage but no attack id
-hits some other way; one with neither missed, or is not an attack. Moves are done
-one after another, so a teleport or a knockdown can leave the next one facing the
-wrong way or out of range.
+(damage_player, A10) within WINDOW frames of the input, and for damage without an
+attack id, where damage_player was called from. Attack ids index the character's
+own list (make attacks). A move that ran with damage but no attack id hits some
+other way; one with neither missed, or is not an attack.
 """
 import os
 import re
 import sys
 
-START, GAP = 2620, 150
+START, WINDOW = 2620, 250   # input frame; frames of log read after it
 STEP = 2                     # frames a code is held, then released
 # Select-screen cursor moves (right, then down) from Kitana's square, by character
 # id, as tested (the cursor skips the hidden squares, so "down" is not a grid row).
@@ -108,29 +107,33 @@ CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao
 
 def report(out):
     for cid in sorted(GRID):
-        mpath, lpath = (os.path.join(out, f"{cid:02X}.{e}") for e in ("moves", "log"))
-        if not os.path.exists(lpath):
+        names = sorted(n for n in os.listdir(out)
+                       if re.fullmatch(f"{cid:02X}_\\d\\d\\.moves", n))
+        if not names:
             continue
-        events = []                            # (frame, pc, a0, a10)
-        for line in open(lpath):
-            w = line.split()
-            if w and w[0] == "at":
-                # at PC from PPC frame N a0 X a8 X a10 X a13 X
-                events.append((int(w[5]), int(w[1], 16), int(w[7], 16), int(w[11], 16)))
         print(f"== {cid:02X} {CHARS[cid]}")
-        for line in open(mpath):
-            t0, addr, *inp = line.split()
+        for name in names:
+            t0, addr, *inp = open(os.path.join(out, name)).read().split()
             t0, addr = int(t0), int(addr, 16)
-            ev = [e for e in events if t0 <= e[0] < t0 + GAP]
-            ran = any(e[1] == addr for e in ev)
-            ids = sorted({e[2] for e in ev if e[1] == ATTACK_CHECK})
-            dmg = [e[3] for e in ev if e[1] == DAMAGE_PLAYER]
-            if not ran:                         # the buttons did a normal instead
+            ev = []                             # (frame, pc, ppc, a0, a10)
+            lpath = os.path.join(out, name[:-6] + ".log")
+            for line in open(lpath) if os.path.exists(lpath) else ():
+                w = line.split()
+                if w and w[0] == "at":
+                    # at PC from PPC frame N a0 X a8 X a10 X a13 X
+                    e = (int(w[5]), int(w[1], 16), int(w[3], 16), int(w[7], 16), int(w[11], 16))
+                    if t0 <= e[0] < t0 + WINDOW:
+                        ev.append(e)
+            if not any(e[1] == addr for e in ev):   # the buttons did a normal instead
                 print(f"  {' '.join(inp):22s} act {addr:08X} did not run")
                 continue
+            ids = sorted({e[3] for e in ev if e[1] == ATTACK_CHECK})
+            dmg = [e for e in ev if e[1] == DAMAGE_PLAYER]
+            via = sorted({f"{e[2]:08X}" for e in dmg}) if dmg and not ids else []
             print(f"  {' '.join(inp):22s} act {addr:08X} ran"
                   f"  attack {','.join(f'{i:X}h' for i in ids) or '-':10s}"
-                  f"  damage {','.join(str(d) for d in dmg) or '-'}")
+                  f"  damage {','.join(str(e[4]) for e in dmg) or '-'}"
+                  + (f"  (damage_player called at {', '.join(via)})" if via else ""))
 
 
 def main():
@@ -140,31 +143,28 @@ def main():
     out = sys.argv[2]
     os.makedirs(out, exist_ok=True)
     for cid, (right, down) in GRID.items():
-        lines, t = [HEADER.rstrip("\n")], 1260
+        head, t = [HEADER.rstrip("\n")], 1260
         for code, n in (("F", right), ("D", down)):
             for _ in range(n):
-                lines += [f"{t} {ports([code])}", f"{t + 4} {ports([])}"]
+                head += [f"{t} {ports([code])}", f"{t + 4} {ports([])}"]
                 t += 20
-        lines += [f"{t + 20} {ports(['HP'])}", f"{t + 26} {ports([])}"]
-        moves, t0 = [], START
-        seen = set()
+        head += [f"{t + 20} {ports(['HP'])}", f"{t + 26} {ports([])}"]
+        seen = []
         for addr, seq, trig in chars.get(cid, []):
-            key = (addr, tuple(seq), tuple(trig))
-            if key in seen:
+            if (addr, seq, trig) in seen:
                 continue
-            seen.add(key)
-            t = t0
+            seen.append((addr, seq, trig))
+            lines, t = list(head), START
             for c in seq:
                 lines += [f"{t} {ports([c])}", f"{t + STEP} {ports([])}"]
                 t += 2 * STEP
             lines += [f"{t} {ports(trig)}", f"{t + 6} {ports([])}"]
-            moves.append(f"{t0} {addr} {' '.join(seq)} +{'+'.join(trig)}")
-            t0 += GAP
-        with open(os.path.join(out, f"{cid:02X}.txt"), "w") as f:
-            f.write(f"# specials.py: character {cid:02X}, {len(moves)} moves from frame {START}\n")
-            f.write("\n".join(lines) + "\n")
-        with open(os.path.join(out, f"{cid:02X}.moves"), "w") as f:
-            f.write("\n".join(moves) + "\n")
+            base = os.path.join(out, f"{cid:02X}_{len(seen) - 1:02d}")
+            with open(base + ".txt", "w") as f:
+                f.write(f"# specials.py: character {cid:02X}: {' '.join(seq)} +{'+'.join(trig)}\n")
+                f.write("\n".join(lines) + "\n")
+            with open(base + ".moves", "w") as f:
+                f.write(f"{START} {addr} {' '.join(seq)} +{'+'.join(trig)}\n")
 
 
 if __name__ == "__main__":

@@ -23,13 +23,13 @@
 0106A100 frames_avg         # (avg + 2*this) / 2
 0106A110 proc_pool          # 169 processes of 6F0h bits (proc_init)
 
-# game_state values (seen in runs: 1 2 3 4 5 7 8 0Bh 0Dh 13h 14h; from nearby strings: the rest; ? = guess):
+# game_state values (seen in runs: 1 2 3 4 5 7 8 0Bh 0Dh 13h 14h; 11h from the code; from nearby strings: the rest; ? = guess):
 #  (coin_start loses on: 5 -> 3 -> 0Bh -> 13h -> 1; the test button gives 8, the test menu)
 #  1 attract   2 fight   3 credits/continue ("KREDITS REQUIRED")   4 fighter select
 #  5 round result ("<NAME> WINS")   6 round setup   7 round intro ("ROUND 1", "FIGHT!")
 #  8 test menu / diagnostics   9 versus screen? (2-player, before the fight)
 #  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
-#  0Dh choose your destiny   11h finisher? (stage fatality code sets it)
+#  0Dh choose your destiny   11h stage fatality (the stage fatality code sets it)
 #  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
 # set_game_state skips the change while in attract (1); most sites store directly.
 
@@ -348,3 +348,13 @@ FFA4E4D0 move_dispatch_2     # stubs via FF9D79C0; checks A0 <= 1Dh, but the tab
 FFA4E590 move_table_2        #   29 entries (0-1Ch): 1Dh would jump through code words. No stub passes it.
 FFA9C540 move_dispatch_3     # stubs via FF9D8100; 45 entries
 FFA9C5A0 move_table_3
+
+# Stage fatalities: 21 kind-0 moves (make moves) share the action stage_fatality,
+# with the pre-check stage_fatality_check: the stage must be 0, 7, 0Ah or 0Ch
+# (the stages with one), then fatality_check?. Not reached by make specials.
+01062260 stage               # word; the stage fatality code (FFADF330) branches on it too
+FF9F04E0 stage_fatality_check
+FFA27F70 stage_fatality
+# Damage outside attack_check (make specials: Sheeva's stomp B D B +HK).
+FF9B2B50 damage_obj          # A8 = victim object (side from p1_obj), A10 = damage -> damage_player
+FF9B2AA0 damage_opponent     # A0 = damage, victim = A13.opp_obj
