@@ -1030,8 +1030,11 @@ FF98E940 gradient_backdrop   # 31 bands of colour stepping up, then 32 down (fil
 FF80DD20 health_outcome      # A11 = 0 P1 has more health, 1 P2, 2 equal
 FF80F4F0 round_decide        # after finish_him_start's no-finisher path (FF812800): health_outcome, then
                              # round_outcome (tournament: FF80B6E0)
-FFABBBB0 sheeva_stomp_jump   # sound 7, back at 2.0, yvel -18h, gravity 1A000h (B D B +HK, make specials)
-FFABC930 sheeva_stomp_land   # anim 1Eh, shake, half damage flag, action 62Eh, damage_obj 1Ah
+FFAB64C0 throw_table         # long per char: the close throw (throw, FFAB6160; cpu_close_throw too). 7 Sektor FFABC380, 8 Cyrax FFABBB10
+FFABBBB0 throw_leap          # from 8's throw (FFABBB10): sound 7, back at 2.0, yvel -18h, gravity 1A000h, carrying
+                             # the victim (FFABC290 copies its speed) until landing. (Session 40 called it Sheeva's
+                             # stomp: wrong, her B D B +HK does not run it.)
+FFABC930 throw_leap_land     # the victim lands: anim 1Eh, shake, half damage flag, action 62Eh, damage_obj 1Ah
 # cpu_think's layout (FFB210E0): fighter_low -> cpu_stand_up; FFB25720; opp_hit_react -> cpu_punish;
 # back_to_edge -> cpu_cornered; then by x_distance: < 45h cpu_close, < 78h cpu_near, < F0h cpu_mid, else cpu_far.
 # Each band: cpu_vs_air first, then jump_random_inline lists (some by cpu_skill).
@@ -1060,3 +1063,33 @@ FFB25F00 cpu_walk_in_40      # cpu_walk_to 40h, 40h frames
 FFB22730 cpu_step_in         # cpu_walk_to 4Ah, 30h frames, then FFB25C90 or FFB25DA0
 FFAA6350 subzero_iceball     # move_table_3 0Ch = Sub-Zero's projectile (cpu_projectile_ids): anim 30024h; hit check 13h
 FFAA6CD0 subzero_iceball_hit # process on the hit (spawn_side_proc): the ball's object put on the opponent, flipped
+
+# Session 41: the CPU's close attacks and the player's close moves they share.
+FF9F2650 close_hp            # attack 0Fh, action 10Ah, anim by char (FF9F2A20): HP within 4Ah of a grounded
+                             # opponent (the HP handler's check FF8253F0)
+FF9F22F0 close_kick          # attack 0Eh (make attacks calls it F+LK), action 109h, anim 13h; the same 4Ah check
+                             # (FF825D90) from two kick handlers
+FFAB6160 throw               # char_jump(throw_table)
+FFB25C90 cpu_close_punch     # opponent in the air: cpu_lp; crouching: cpu_close_kick; else close_hp
+FFB25DA0 cpu_close_kick      # opponent in the air: cpu_lp; else close_kick
+FFB25B80 cpu_close_throw     # opponent a boss or in the air: cpu_hp; else throw
+FFB26790 cpu_lp              # cpu_attack anim 0Fh, attack 3
+FFB267F0 cpu_hp              # cpu_attack anim 0Eh, attack 2
+FFB268D0 cpu_attack          # A9 anim, A2 attack id (A0 -> +2A0h, A1 anim rate): move_begin, anim, attack_check
+# cpu_react's handlers by the opponent action they answer (table FFB2BF20 walked with tools-free script
+# build/tmp/react.py: char -> action >> 8 list -> action & FFh; list lengths from the next list's start).
+# Chars 0-12h share one set; Motaro (18h) and Kahn (19h) have their own.
+FFB38620 cpu_vs_hp           # opponent action 101h
+FFB38650 cpu_vs_lp           # 102h
+FFB388B0 cpu_vs_hk           # 103h
+FFB388E0 cpu_vs_lk           # 104h
+FFB38760 cpu_vs_sweep        # 105h
+FFB37C40 cpu_vs_crouch_attack # 106h-108h
+FFB37D20 cpu_vs_close_attack # 109h close_kick, 10Ah close_hp
+FFB2DEA0 cpu_vs_jump_in      # 308h (angled jump)
+FFB2DAA0 cpu_vs_507          # 507h (react_0C's action)
+FFB1E2C0 motaro_vs_normal    # every 1xxh
+FFB1D920 motaro_vs_jump_in   # 308h
+FFB1BA30 kahn_vs_normal      # 1xxh except 11Ch (FFB1BAF0)
+FFB1B650 kahn_vs_2xx         # every 2xxh
+FFB1B760 kahn_vs_0xx         # 0-2Ah except 14h (FFB1B6D0)

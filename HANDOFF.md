@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 40, 2026-12-05; session 40 pushed)
-- Decomp: 635 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 41, 2026-12-05; session 41 pushed)
+- Decomp: 653 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -937,8 +937,8 @@ interpreted steps); 1.6M slices.
 
 ## Session 40 (2026-12-05): bot-run leftovers, cpu_think's layout
 - Leftovers from item 1: gradient_backdrop (FF98E940), health_outcome /
-  round_decide (FF80DD20 / FF80F4F0), sheeva_stomp_jump / _land (her
-  B D B +HK: the damage_obj call make specials saw), subzero_iceball /
+  round_decide (FF80DD20 / FF80F4F0), FFABBBB0 / FFABC930 (named
+  sheeva_stomp_*, wrong: renamed throw_leap / _land in session 41), subzero_iceball /
   _hit (move_table_3 0Ch, Sub-Zero's projectile per cpu_projectile_ids;
   from the code, the hit side not looked at on screen).
 - Correction while doing it: the stubs at FF9D74xx-79xx go to
@@ -958,3 +958,26 @@ interpreted steps); 1.6M slices.
   FF9F22F0, FFAB6160 char_jump), FFB25720 (skill <= 4 with 1062AD0),
   FFB39430 (opponent Kano + an input bit), FFB2E320 (opponent 11h/12h/14h
   ...), cpu_react's handlers (FFB2BBF0).
+
+## Session 41 (2026-12-05): CPU close attacks, cpu_react's table
+- Correction: FFABBBB0 / FFABC930 are not Sheeva's stomp (her B D B +HK run
+  from build/specials never reaches them); they are a throw from
+  throw_table (FFAB64C0, per char; entry 8 = FFABBB10): throw_leap carries
+  the victim up and throw_leap_land slams it (action 62Eh, 1Ah damage).
+- Close attacks: cpu_close_punch / _kick / _throw pick between the player's
+  own close_hp (attack 0Fh, action 10Ah: HP within 4Ah of a grounded
+  opponent), close_kick (attack 0Eh, action 109h; make attacks labels 0Eh
+  "F+LK", which may be this), throw, or cpu_lp / cpu_hp vs an airborne one.
+- cpu_react's table (FFB2BF20): char -> list per action >> 8 -> handler per
+  action & FFh. List lengths are the gap to the next list (walking until a
+  zero over-runs into the next one). Chars 0-12h share one set; Motaro and
+  Kahn have their own. Named the handlers for the normals (cpu_vs_hp, _lp,
+  _hk, _lk, _sweep, _crouch_attack, _close_attack), cpu_vs_jump_in (308h),
+  and the bosses' catch-alls. The script: build/tmp/react.py (not in git;
+  ~30 lines, rewrite if lost).
+- Named 635 -> 653. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: cpu_react's 0xx / 2xx / 6xx handlers (needs the action list: which
+  action is which move; --watch the opponent's +1F0h in make specials runs
+  would give 6xxh per special), then item 3 of "Start here".
