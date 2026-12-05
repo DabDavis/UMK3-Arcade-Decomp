@@ -43,6 +43,8 @@ struct player p1=10609A0 p2=1061550
 .90  char                   # character id (list below)
 .C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
 .F0  wins                   # rounds won this fight (mercy takes one back)
+.A0  xvel_want  long  # 16.16 walking speed (3.8000h forward, -2.4000h back, seen); the
+                           # fighter push pass (FF96F5A0) copies it into obj xvel. set_xvel_want
 .130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
                             # (button << 16 | frame_count). +910h looks the same (unseen yet)
 .3D0 stick_hist             # joystick events, same layout: 6 up 7 down 8 left 9 right (screen directions;
@@ -61,6 +63,7 @@ struct player p1=10609A0 p2=1061550
 # (a convention, not a rule: check before trusting an A8.* comment).
 struct obj reg=A8
 .00  next       long  # display list link
+.20  gravity    long  # 16.16 added to yvel every frame (fighter_clamp_x); 8000h in a jump
 .40  xvel       long  # 16.16, added to xpos by the object pass (FF804000)
 .60  yvel       long  # 16.16
 .80  xpos       long  # 16.16 (fighters ~ 1F0h-235h)
@@ -156,6 +159,11 @@ struct proc reg=A13
 .140 opp_obj    long  # fighter and button-event processes: the opponent's object
 .170 opp_proc   long  # ... and the opponent's process
 .350 attack                 # fighters: id of the attack being done (attack_lists)
+.1D0 anim_rate              # word: ticks per animation frame (anim_set_rate; FFFh = hold)
+.1E0 anim_count             # word: ticks left on this frame (anim_tick)
+.1F0 action                 # word: what the fighter is doing (e.g. 503h, 604h set by reactions); opp_action
+.200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
+.290 air_routine long       # fighter_jump: called every frame in the air (0 = none)
 # Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
 # sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
 # (sets game_state), 6 camera_proc, 8 (44 sites; wait in the loop at FF9BBDF0), 11h attract,
@@ -404,3 +412,98 @@ FFA27F70 stage_fatality
 # Damage outside attack_check (make specials: Sheeva's stomp B D B +HK).
 FF9B2B50 damage_obj          # A8 = victim object (side from p1_obj), A10 = damage -> damage_player
 FF9B2AA0 damage_opponent     # A0 = damage, victim = A13.opp_obj
+
+# Session 27: the most-called helpers (by caller count).
+0105F460 floor_y?            # word: height_above_floor = this - ypos
+0105D8A0 shake_y             # word: view y offset, moved +/- by shake_screen
+01062100 sound_muted         # nonzero: sound_call and sound_send do nothing
+FF805810 fighter_clamp_x     # A2 = fighter: x kept within A0..A1 (view +3Ah..+15Fh) unless flags bit 0Ah,
+                             # xvel cleared when it pushes outward; then yvel += gravity (obj +20h)
+FF9B4120 opp_is_right        # C set when A13's opponent's x (obj +80h) is greater than A8's
+FF822BA0 set_xvel_want       # A0 = 16.16 x speed -> player xvel_want of A8's side (nothing if neither)
+FF822B40 fighter_stop        # obj_stop, gravity 0, xvel_want 0
+FF9B4700 set_xvel_back       # A0 > 0 moves away from the opponent (set_xvel_want)
+FF9B47A0 set_xvel_toward     # A0 > 0 moves toward the opponent
+FF9B41E0 fighter_jump0       # fighter_jump with A6 = 0
+FF9B41F0 fighter_jump        # process-stack call: A0 x speed (set_xvel_back), A1 yvel, A2 gravity, A3 anim
+                             # rate (0Dh = keep each), A9 animation (char_anim index, < 0 none), A6 air_routine;
+                             # sleeps a frame at a time until ypos reaches ground_y, then fighter_stop
+FF9B44F0 fighter_air_wait    # the loop: air_routine, anim_tick, until landed (seen in a jump: yvel -0Ah, gravity 8000h)
+FF9BBB00 anim_set_rate       # A0 = ticks per frame -> proc anim_rate, anim_count 1 (0FFFh: both = 0FFFh)
+FF9BBCB0 anim_tick           # anim_count - 1; at 0 reload it and step A9 (anim_step if flags bit 1, else anim_step_b)
+FF9BC0F0 anim_step_b         # the other script stepper (20000h xy entries set the oflags flip bits); Z at the end
+FF9BBDE0 anim_play_b         # process-stack: anim_step_b each A0 ticks until the end
+FF9BB840 anim_play_n         # process-stack: A0 = ticks << 16 | count: anim_step count times, sleeping ticks
+FFB02AD0 char_anim           # A9 = index -> A9 = A8's character's animation script (table FFB02B90 by obj char)
+FFB02A90 char_anim_alt       # the same from the second table (FFB02ED0); fighter_jump uses it when A9 >> 16 != 0
+FF9BB100 char_anim_play      # A9 = ticks << 16 | index: char_anim, anim_play
+FF9BB1A0 char_anim_alt_play
+FF9B9FC0 anim_skip_segment   # A9 past the next 0 long
+FF9B9F90 char_anim_skip      # char_anim, then anim_skip_segment
+FF9BA0C0 anim_skip_segments  # A14 - 1 times anim_skip_segment
+FF9B9FF0 char_anim_segment   # char_anim, then segment A14 (1 = the first)
+FF9BA060 char_anim_alt_segment
+FF9BA150 anim_last_frame     # A9 to the segment's last entry
+FF9BA120 char_anim_last
+FF9B3FB0 face_opponent       # obj_flip_x if the mirror bit does not match opp_is_right
+FF9BC6F0 obj_flip_x          # oflags bit 4 toggled, frame redrawn (anim_set_frame)
+FF9BC7B0 obj_flip_y          # oflags bit 5
+FF9BC870 obj_flip_x_parts    # bit 4 toggled, blit parts redone (FF807F00) without a new frame
+FF9BCBA0 obj_nudge           # xpos += A0 (negated when mirrored: forward), ypos += A1 (integer words)
+FFAB5390 set_xvel_forward    # obj xvel = A0 along the facing; anim_set_rate(A1)
+FF9B4840 height_above_floor  # A0 = floor_y - ypos
+FF9B48B0 height_above_ground # A0 = ground_y - ypos
+FF9B5290 obj_align_to        # object A0 takes A1's position and mirror bit, shifted by its blit part offsets
+FF9B9050 call_as_opponent    # CALL A0 with A8/A13 = the opponent's object/process
+FF9B9170 opp_set_xvel_back
+FF9AFA50 opp_action          # A1 = opponent process's action (+1F0h), A0 = the process
+FF96AEB0 vram_clear          # fill VRAM 0..1FE000h with 0 (FF96AEC0: with A0)
+FFB5A110 sound_send          # A3 = two command bytes written to SOUND_PORT (high, then low)
+FFB5A5F0 char_sound          # A0 = index in A8's character's sound list (table FFB5A8C0), played like sound_call
+FFAB6070 char_sound_stub
+FFB3A180 x_distance_stub
+FFB3A1B0 char_anim_stub
+FFB3A1E0 anim_step_stub
+FFB56560 sound_group_pick    # A0 = group (FFB56820): picks a random entry, per-character count (FFB57A00)
+FFB53F20 shake_screen        # A10 = count, A11 = amplitude: process 103h (one at a time), shake_proc
+FFB54020 shake_proc          # shake_y +/- A11 every 3 ticks, A10 times
+FF9B6BC0 process_kill_id     # kill every other process with id = A0
+FF9B6C10 process_replace     # process_kill_id(A0), then create it (A7 entry)
+FF9B6C70 process_create_once # C set when created (none with id A0 was running)
+FF9B6D80 process_find_id     # exact id
+FF9B6570 process_kill_transient # kill every other process whose id has bit 15 clear
+FFB3B6C0 spawn_misc_proc     # A0 = index in misc_proc_table: process 100h (13h = health_fill_proc)
+FFB3B760 misc_proc_table
+FF9B3C10 obj_alloc_image     # A5 = image header: object with palette (A7 != 0: header +70h or A6), oflags from +60h
+FF9B2E60 obj_create_image_pal # obj_alloc_image with A7 = 1; blit parts from A5
+FF9B2F50 obj_create_image_nopal
+FF9B30E0 obj_create          # obj_create_image_pal, oflags low nibble 2, bit 15
+FF9B3120 obj_create_nopal
+FF9BD1D0 set_on_ground       # ypos = ground_y
+FF9BD210 obj_top_y           # A0 = the smallest ypos - part y offset (+60h) over the blit parts
+FF9BB240 char_anim_at        # A9 = entry << 16 | index: char_anim, entry, anim_step
+FF9BB2C0 char_anim_alt_at
+FF9B2560 obj_set_xy          # A4 = y << 16 | x (integer words)
+FF9B25F0 obj_center_x        # x = C7h - width / 2 (obj +120h)
+FF9B2610 obj_center_at_x     # x = A0 - width / 2
+# CMOS (01400000; one byte per 16-bit word, A7 += 10h per byte; writes go through the unlock
+# at 1480000 first). The adjustments are 4-byte slots from 1408000 (slot n at +40h*n), B0h
+# bytes checked by the word at 1408B00 (inverted sum); bad checksum -> adj_defaults.
+01480000 cmos_unlock         # byte written before every CMOS write (cmos_poke_byte)
+FFB91A40 cmos_page           # A1 = page: a bare RETS in this build
+FFB910C0 cmos_page_adj       # cmos_page(40h)
+FFB91160 cmos_page_0
+FFB91A50 cmos_peek_byte      # A0 = byte at A7
+FFB91AA0 cmos_poke_byte      # unlock, byte A0 -> A7
+FFB91AF0 cmos_read_byte      # cmos_peek_byte, A7 to the next byte
+FFB91B50 cmos_read_word      # two bytes, high first
+FFB91CD0 cmos_read_long
+FFB91EA0 cmos_write_word
+FFB91FB0 cmos_write_long
+FFB908E0 adj_checksum_ok     # Z set when the B0h adjustment bytes sum to NOT the word at 1408B00
+FFB90AB0 adj_fix_checksum    # recompute it and store
+FFB90E50 adj_addr            # A7 = 1408000 + A0 * 40h
+FFB90B90 adj_get             # A0 = adjustment n -> its value (adj_defaults[n] if the checksum is bad);
+                             # mileena/ermac/classic_subzero_unlocked come from n = 1Fh-21h
+FFB90D20 adj_set             # A0 = n, A1 = value; fixes the checksum
+FFB915B0 adj_defaults        # long per adjustment

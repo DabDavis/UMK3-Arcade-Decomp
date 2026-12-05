@@ -515,3 +515,32 @@ interpreted steps); 1.6M slices.
   reached (if at all) is open.
 - Checked: make recomp, 60M unchanged, abcheck 130M with inputs identical
   (97.5%).
+
+## Session 27 (2026-12-05): the most-called helpers
+- Went down the unnamed functions by caller count (build/umk3_l12.flow.funcs);
+  named 811 -> 891 of 4110. Names and notes at the end of symbols.txt.
+- Seen in runs (--watch, --at; input build/tmp/jump.txt, walk.txt = specials
+  00_00 up to 2600 then U, F, B, U+F, U+B):
+  - obj +20h gravity: 8000h per frame in a jump (yvel starts -0Ah), added at
+    FF805A40 inside fighter_clamp_x (which also keeps x within the view
+    +3Ah..+15Fh and zeroes xvel at the edge unless flags bit 0Ah).
+  - player +A0h xvel_want: 3.8000h walking forward, -2.4000h back; the push
+    pass (FF96F5A0) copies it into obj xvel (adjusted when the fighters touch).
+- Read, not run: proc +1D0h/+1E0h anim rate/count, +1F0h action, +200h
+  ground_y, +290h air_routine; fighter_jump (A0 x, A1 yvel, A2 gravity, A3
+  rate, 0Dh = keep; A9 animation; returns on landing); char_anim/_alt (per
+  character animation tables), anim_tick/set_rate/play_n, segment skips,
+  flips, process_kill_id/replace/create_once, spawn_misc_proc (table includes
+  health_fill_proc), shake_screen, sound_send, char_sound, vram_clear.
+- `--watch` takes only absolute addresses (no [P]+OFF like --poke); P1's
+  object was 1030450 in these fights (10609D0 = 0450 0103 at frame 2456).
+- CMOS adjustments (FFB90B90 etc. were not text): 4-byte slots at
+  1408000 + 40h*n, checksum word 1408B00, defaults table FFB915B0; adj_get /
+  adj_set and the byte/word/long CMOS accessors are named. The unlock flags are
+  adj_get(1Fh..21h) == EDB0h (FF818270).
+- Checked: make recomp, 60M unchanged (--cmos; PC=FF805C80 cycles=171054732
+  blits=84407, recompiled and interpreted), abcheck 130M with
+  tools/inputs/two_player_normals.txt identical (97.8%).
+- Next on the caller list: font drawing FFB9DE20 (glyphs FFB9C530), the
+  reaction helper FFAEB880 (action 503h), flags setters FF9B04F0-FF9B08E0,
+  FFB0DF70 (process 201h from a table of 0Dh), FF9B6FF0, FF9B6460.
