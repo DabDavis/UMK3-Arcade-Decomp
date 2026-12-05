@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 52, 2026-12-05; session 52 pushed)
-- Decomp: 837 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 53, 2026-12-05; session 53 pushed)
+- Decomp: 840 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1152,5 +1152,21 @@ interpreted steps); 1.6M slices.
   Seen in make specials' 0C_06 (D D F +LP, morph to Mileena) with
   230M steps: char 0Ch -> 12h at frame 2650, back to 0Ch at 3162.
 - Named 833 -> 837. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 53 (2026-12-05): frame task, layer scrolling
+- New way to pick targets: build/tmp/allpcs.txt (all build/pcs/*.pcs,
+  sorted -u) grouped by function (build/tmp/group.py) ranks unnamed
+  functions by how much of their code ran. Top unnamed then: FFBBEF00,
+  FFB9EC00, FF94CE50, FFB6C830, FFB6E250 (text), FFA0FAB0, FFA9EDA0.
+- frame_task (FF8049B0, the frame_task_enable routine): frame_hook,
+  fighter_clamp_x on both fighters, then 9 speed longs (105D8B0..105D9B0)
+  are added to 9 positions (105D9D0..105DAD0, the last is scroll_x):
+  layer_xvel / layer_x for the 8 background layers, scroll_xvel; then
+  scroll_yvel to scroll_y (105D870 / 105D890), FF8067B0, world_layers.
+  camera_speeds_clear's note updated (it stops all of them).
+- fighter_shadow (FF801480, flags bit 4), blit_wait (FF803770).
+- Named 837 -> 840 (plus 5 variables). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

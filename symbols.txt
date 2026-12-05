@@ -1296,7 +1296,7 @@ FF94B540 camera_follow_proc  # id 6: scrolls until A8's x is within 6 of scroll_
 FF9AF840 camera_kill         # kill processes 6 (camera) and 103h, 105D890 = 0
 FF9AF6E0 camera_scroll_to     # replace the camera with camera_scroll_proc: scroll until scroll_x_px is within 6 of A9
 FF94B2E0 camera_scroll_proc  # id 6: each frame step scroll_x_px toward A9 (the code camera_follow_proc shares)
-FF94B110 camera_speeds_clear # clear the words 105D8B0..105D9B0 (probably scroll steps; not checked)
+FF94B110 camera_speeds_clear # clear layer_xvel (9 longs) and scroll_xvel: the view and every layer stop scrolling
 
 # Session 50: more helpers.
 FFACC540 jump_up_begin       # sound_group_pick 1, action 30Ah, anim 16h, fighter_jump (yvel -A.0, gravity 8000h)
@@ -1323,3 +1323,15 @@ FF9B55F0 morph_timeout       # a morphed Shang (is_shang, char != 0Ch) 200h+ fra
 FF9B57D0 morph_back          # action 401h, palette and height back to Shang's (char_long FF8E91D0, FFB05190)
 FF99DE80 round_winner_char2  # the round winner's char (by round_end); 0Ch when its proc has bit 9 (a morphed
                              # Shang wins as Shang)
+
+# Session 53: the per-frame task and drawing helpers.
+FF8049B0 frame_task          # every frame while frame_task_enable: frame_hook, fighter_clamp_x on both, then add the
+                             # 9 x speeds (layer_xvel..scroll_xvel) to the 9 x positions (layer_x..scroll_x),
+                             # scroll_yvel to scroll_y, FF8067B0, then walk world_layers
+0105D8B0 layer_xvel          # 8 longs (16.16): the background layers' x speeds, added each frame to layer_x
+0105D9B0 scroll_xvel         # long: the 9th speed, scroll_x's (then a second add to A1 that is never stored)
+0105D9D0 layer_x             # 8 longs: the background layers' x (scroll_x follows them at 105DAD0)
+0105D870 scroll_yvel         # long: added each frame to scroll_y
+0105D890 scroll_y            # long, 16.16: the view's y
+FF801480 fighter_shadow      # flags bit 4: draw A8's shadow at floor_y (blitter, VIDEO_CONTROL flip bit by facing)
+FF803770 blit_wait           # wait until B13 <= 0 and the blitter's busy bit (1A00010 bit 31) is clear
