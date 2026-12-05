@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 50, 2026-12-05; session 50 pushed)
-- Decomp: 831 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 51, 2026-12-05; session 51 pushed)
+- Decomp: 833 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1119,10 +1119,26 @@ interpreted steps); 1.6M slices.
   It checks the inputs each frame for 20h frames: left (P1) + HP + HK +
   BL + RN held and LP / LK not (mask 70074h); then, if 1062150 = 0,
   human_smoke_morph makes the fighter char 16h (sounds 81h / 36h,
-  char_palette_set). Read only: not run in the emulator (would need an
-  input script that picks Smoke). The P2 mask is 707800h / 407800h.
+  char_palette_set). Run in session 51: tools/inputs/human_smoke.txt
+  (picks Smoke, holds the buttons over frames 2200-2700; 170M steps
+  interpreted) - P1's char (player struct +90h, 1060A30) goes 0Eh -> 16h
+  at frame 2505, and the snapshots show human Smoke. The hook table is
+  FF826F30 (char_round_hook), not FF8270B0. The P2 mask is 707800h / 407800h.
 - jump_up_begin (action 30Ah), land_begin (304h), opp_yvel, blood_drops,
   process_create_same, char_palette_set, a stub.
 - Named 820 -> 831. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 51 (2026-12-05): human Smoke run
+- Ran the human Smoke code (see session 50): new input script
+  tools/inputs/human_smoke.txt. Smoke (0Eh) becomes human Smoke (16h) at
+  frame 2505; snapshots at 2460 / 2580 show the change. Note: a specials
+  fight needs ~170M steps to get past frame 2500 (120M stops near 2300).
+- char_round_hook (FF826ED0): the per-char round-start table FF826F30
+  (Shang 0Ch shang_round_start, Smoke / human Smoke smoke_round_start),
+  called from human_fighter_proc (which sets proc +210h bit 0, the bit
+  smoke_round_start checks), cpu_fighter_proc and partner_landed.
+- Named 831 -> 833. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

@@ -1306,9 +1306,13 @@ FFB07A30 char_palette_set    # palette_temp with the char's palette (FFB07AB0); 
 FFB11E30 blood_drops         # A10 times: set up (FFB11F10) and blood_drop_spawn
 FFB82090 process_create_same # process_create with this process's id
 FFB3A060 fighter_stop_jmp2
-FF8272F0 smoke_round_start   # per-char hook (table FF8270B0 via FF9B3F00): spawn_misc_proc 1Fh; for Smoke (Eh) with
-                             # proc +210h bit 0 also process 2Ah human_smoke_hold
-FF827460 human_smoke_hold    # (read, not run) process: if this side holds left (P1) / its P2 bit + HP + HK + BL + RN (not LP / LK,
+FF826ED0 char_round_hook     # char_jump_nz on table FF826F30 (long per char; 0 = none): Shang (0Ch) FF827270,
+                             # Smoke (0Eh) and human Smoke (16h) smoke_round_start. From human_fighter_proc,
+                             # cpu_fighter_proc and partner_landed
+FF8272F0 smoke_round_start   # spawn_misc_proc 1Fh; for Smoke (Eh) with proc +210h bit 0 (human_fighter_proc sets it)
+                             # also process 2Ah human_smoke_hold
+FF827460 human_smoke_hold    # (run: tools/inputs/human_smoke.txt, P1 becomes char 16h at frame 2505) process: if this side holds left (P1) / its P2 bit + HP + HK + BL + RN (not LP / LK,
                              # input mask 70074h) for 20h frames and 1062150 = 0, its fighter becomes human Smoke
 FF827870 human_smoke_morph   # spawn_misc_proc 1Eh, sounds 81h and 36h, char = 16h (fighter and p1/p2_char),
                              # char_palette_set
+FF827270 shang_round_start   # proc +210h |= 200h (bit 9; meaning not checked)
