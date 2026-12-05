@@ -168,7 +168,11 @@ struct proc reg=A13
 .350 attack                 # fighters: id of the attack being done (attack_lists)
 .1D0 anim_rate              # word: ticks per animation frame (anim_set_rate; FFFh = hold)
 .1E0 anim_count             # word: ticks left on this frame (anim_tick)
-.1F0 action                 # word: what the fighter is doing (e.g. 503h, 604h set by reactions); opp_action
+.1F0 action                 # word: what the fighter is doing; opp_action. Seen on P1 with input scripts
+                            # (build/tmp/acts.txt): 0 walking, 303h stance, 302h/301h crouch down/up,
+                            # 700h block, 701h crouch block, 30Ah jump up, 308h angled jump, 304h land,
+                            # 101h HP 102h LP 103h HK 104h LK 105h sweep, 60Bh kick recovery; 503h hit
+                            # (hit_react_begin), other 5xxh reactions; 6xxh specials and the like
 .200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
 .370 hit_damage             # word: damage taken in this run of hits (seen: 1Ah added at FF9AF3A0,
                             # cleared by combo_end when the victim recovers)

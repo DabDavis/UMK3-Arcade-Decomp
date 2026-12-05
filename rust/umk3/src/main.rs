@@ -23,6 +23,7 @@
 #[cfg(feature = "window")]
 mod audio;
 mod blitter;
+mod bot;
 mod dcs;
 mod hle;
 mod input;
@@ -91,6 +92,8 @@ struct Opts<'a> {
     nvram: Option<&'a str>,
     /// --recomp: run the recompiled code where there is some.
     recomp: bool,
+    /// --bot: `run` plays P1 (bot.rs) and always wins; overrides --inputs.
+    bot: bool,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -352,12 +355,13 @@ struct Machine {
     frame: Frame,
     script: Option<input::Script>,
     wav: Option<Wav>,
+    bot: Option<bot::Bot>,
 }
 
 impl Machine {
     fn new(prog: &str, o: &Opts) -> Self {
         let (cpu, bus) = load(prog, o);
-        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create) }
+        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create), bot: o.bot.then(bot::Bot::new) }
     }
 
     /// The driver's work before an instruction: timers, frames, inputs,
@@ -371,6 +375,9 @@ impl Machine {
             }
         }
         apply_inputs(&mut self.script, &mut self.bus, done);
+        if let (Some(b), Some(k)) = (self.bot.as_mut(), done) {
+            b.frame(&mut self.bus, k);
+        }
         self.cpu.check_interrupt(&mut self.bus);
     }
 
@@ -939,6 +946,7 @@ fn main() -> ExitCode {
         nvram: opt("--nvram"),
         pic: opt("--pic"),
         recomp: args.iter().any(|a| a == "--recomp"),
+        bot: args.iter().any(|a| a == "--bot"),
         watch: opt("--watch"),
         procs: opt("--procs"),
         at: opt("--at"),
@@ -958,7 +966,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
+                 \x20      (--snd F: sound ROM image; run also takes --bot, --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
             );
             ExitCode::FAILURE
         }

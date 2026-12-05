@@ -609,3 +609,30 @@ interpreted steps); 1.6M slices.
 - Next: the CPU code (cpu_think's branches, FFB26F00 per-character answers,
   FFB29000), with a 1P-vs-CPU input script to trace it (coin_start loses fast;
   a script that survives longer would cover more).
+
+## Session 31 (2026-12-05): run --bot (plays P1 through towers)
+- `umk3 run ... --bot` (rust/umk3/src/bot.rs, works with --recomp): plays P1
+  from RAM every frame. Fights: P1's health back to A6h each frame, then a
+  counter-planner on the CPU's action word (proc +1F0h): sustained block vs
+  1xxh/6xxh, low block vs sweeps, uppercut vs jumps (30Ah/308h/2xxh), throw
+  up close (the CPU throws at dx ~0Ah otherwise) and vs blocks, HP strings
+  while it reels (5xxh), walk in otherwise. Menus: coin+start in states 1/3/0Bh,
+  HP every 30 frames elsewhere. UMK3_BOTLOG=1 logs CPU actions, the hits P1
+  takes (action, attack, dx), plans, round_end/wins/health changes.
+- Fallback ("forced" in the output): a time-out with both bars full loses for
+  the 1P side (seen: p1 state 0, game over), so if the CPU is untouched with
+  3 s left its health is set to A5h. 5 of 49 rounds in the 7G run.
+- Result (7000M instructions, --recomp, 3m16s): three complete towers, each
+  through Motaro (18h) 2-0 and Shao Kahn (19h) 2-0; beating Kahn gives
+  round_end 1, wins 2-0, then game_state 0Bh (the ending path, then 14h mode
+  select; the bot starts again).
+- Action codes mapped with an input script on P1 (symbols.txt .1F0); the
+  CPU's 116h (attack 0, from ~40h) is a walk-in string the bot can't block
+  once the first hit lands; at cpu_skill 9 most rounds go to time.
+- Also seen on screen (time-out snapshot): "6 HITS 30% DAMAGE", the combo_end
+  display.
+- Next for the bot: pre-emptive block when the CPU walks in at skill 9,
+  projectile answers (jump over at range), and choosing the tower/fighter
+  (it takes the defaults: Kitana, the first tower).
+- Checked: 60M unchanged (recompiled and interpreted), abcheck 130M with
+  two_player_normals identical (97.8%); --bot is off unless asked.
