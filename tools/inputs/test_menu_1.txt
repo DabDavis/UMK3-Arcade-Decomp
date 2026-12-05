@@ -1,0 +1,10 @@
+# Test menu: press TEST in attract, move the P1 stick down 1 times, press HP to open
+# "coin bookkeeping", then HP again 300 frames later. For make pcs (coverage).
+600 FFFF FFFF FFEF
+606 FFFF FFFF FFFF
+800 FFFD FFFF FFFF
+804 FFFF FFFF FFFF
+820 FFEF FFFF FFFF
+826 FFFF FFFF FFFF
+1120 FFEF FFFF FFFF
+1126 FFFF FFFF FFFF

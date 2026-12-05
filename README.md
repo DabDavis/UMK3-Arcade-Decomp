@@ -114,7 +114,8 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
   `--at ADDR[,..]` logs each time execution reaches an address (with the previous PC,
   the frame, A0, A8, A10, A13). `--pcs FILE` writes every executed address and
   `--jumps FILE` the targets of register jumps (JUMP/CALL Rn, EXGPC); `make pcs`
-  records both for attract mode, a cold boot and the `tools/inputs` sessions into
+  records both for attract mode, a cold boot and the `tools/inputs` sessions (a game
+  played to game over, two players, each test-menu item: `test_menu_N.txt`) into
   `build/pcs/`. flow.py takes the addresses as trusted entries like the MAME traces,
   and shows the jump targets as `; -> target` comments (JUMP/CALL also as xrefs).
 - ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
@@ -296,7 +297,7 @@ first N syncs with the registers that differed.
    are listed in `symbols.txt`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.
-3. Indirect jumps: 87 of 173 have targets observed in `make pcs` runs; the other 86
+3. Indirect jumps: 96 of 173 have targets observed in `make pcs` runs; the other 77
    need sessions that reach them (or reading the code that computes them).
 4. Record more sessions (`make pcs`, more input scripts) until traces stop finding
    missed code. Our traces confirmed ~4.9K instructions flow.py had only from data

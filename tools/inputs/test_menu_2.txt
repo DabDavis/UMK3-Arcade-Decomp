@@ -1,0 +1,12 @@
+# Test menu: press TEST in attract, move the P1 stick down 2 times, press HP to open
+# "game audits", then HP again 300 frames later. For make pcs (coverage).
+600 FFFF FFFF FFEF
+606 FFFF FFFF FFFF
+800 FFFD FFFF FFFF
+804 FFFF FFFF FFFF
+820 FFFD FFFF FFFF
+824 FFFF FFFF FFFF
+840 FFEF FFFF FFFF
+846 FFFF FFFF FFFF
+1140 FFEF FFFF FFFF
+1146 FFFF FFFF FFFF

@@ -1,0 +1,8 @@
+# Test menu: press TEST in attract, move the P1 stick down 0 times, press HP to open
+# "diagnostic tests (switch test)", then HP again 300 frames later. For make pcs (coverage).
+600 FFFF FFFF FFEF
+606 FFFF FFFF FFFF
+800 FFEF FFFF FFFF
+806 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF

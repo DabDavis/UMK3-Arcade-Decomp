@@ -354,3 +354,13 @@ interpreted steps); 1.6M slices.
   adds xrefs/labels for JUMP/CALL. 87 of the 173 indirect transfers resolved.
   New labels change recomp block starts: re-checked (see below).
   Checked: make recomp, 60M state unchanged, abcheck 130M identical (97.5%).
+
+## Session 18 (2026-12-04): more trace sessions
+- tools/inputs/test_menu_0..7.txt: TEST in attract (IN2 bit 4 -> state 8),
+  stick down N, HP opens each menu item (switch test, bookkeeping, audits,
+  adjustments, utilities, hardware info, volume, hiddens); in make pcs.
+- coin_start in make pcs now runs 420M: lose -> credits (3) -> game over (0Bh)
+  -> kombat kode (13h) -> attract (1); those states confirmed in symbols.txt.
+- Strong instructions 25933 -> 28605, trace entries 952; indirect transfers
+  with observed targets 87 -> 96 (77 unknown).
+  Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).
