@@ -42,6 +42,7 @@ struct player p1=10609A0 p2=1061550
                             # process, cleared by FF9AF220): hits taken by the other side.
 .90  char                   # character id (list below)
 .C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
+.F0  wins                   # rounds won this fight (mercy takes one back)
 .130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
                             # (button << 16 | frame_count). +910h looks the same (unseen yet)
 .3D0 stick_hist             # joystick events, same layout: 6 up 7 down 8 left 9 right (screen directions;
@@ -109,8 +110,10 @@ FF9F86D0 move_fatality_b
 FF9F0D00 fatality_check?      # pre-check of most fatalities: distance 20h-50h, then round_end = 3
 FF9F1900 finisher_check?      # pre-check of every friendship/babality: fails if this side pressed BL
                               # (bl_press_frame set), then round_end = 3
-FF9F1180 mercy_check          # pre-check of the shared "D D ^RN" (kind 3)
-FF9F2190 mercy                # kind 3 action: round_end = 3 again, mercy_given = 1
+FF9F1180 mercy_check          # pre-check of the shared "D D ^RN" (kind 3): finish-him phase, both
+                              # sides have a win (round 3), no mercy yet, distance A0h+, RN held 30h+
+FF9F2190 mercy                # kind 3 action: the winner's wins - 1, round intro again (state 7),
+                              # mercy_given = 1 (seen: make finishers)
 FF9F2060 check_pass           # SETC; RETS: the pre-checks' success exit (FF9F2080: CLRC, fail)
 # Finish-him conditions (make finishers: 112 of the 113 finishers run; see HANDOFF).
 0105F330 timer_tens           # round timer digits; the ones count down every 33 frames
@@ -377,6 +380,15 @@ FFA4E590 move_table_2        #   29 entries (0-1Ch): 1Dh would jump through code
 FFA9C540 move_dispatch_3     # stubs via FF9D8100; 45 entries
 FFA9C5A0 move_table_3
 
+# Shang Tsung's morphs (make moves labels each "morph <name>"; 13 seen in runs, obj +1F0h
+# changes for 200h frames): actions are MOVK n,A9 (CLR A9 for Kano) + JR shang_morph.
+# Mileena, Ermac and classic Sub-Zero need their unlock flags. No morph to Smoke.
+FF9D8DD0 shang_morph          # A9 = character id
+FF9D15C0 shang_sonya_check    # LP/BL/D press handlers first: LP+BL+RN held exactly and down held
+                              # -> morph to Sonya (FF9D8B30), else the move list
+010621E0 mileena_unlocked     # loaded at boot from CMOS slot 1Fh (= EDB0h) or set by a kombat kode
+010621F0 ermac_unlocked       # CMOS slot 20h; also lets the select screen show Ermac (FF8105E0)
+01062200 classic_subzero_unlocked   # CMOS slot 21h
 # Stage fatalities: 21 kind-0 moves (make moves) share the action stage_fatality,
 # with the pre-check stage_fatality_check: the stage must be 0, 7, 0Ah or 0Ch
 # (the stages with one), then fatality_check?. Run by make finishers (stage 0Ch):

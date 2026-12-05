@@ -33,6 +33,7 @@ import sys
 ROM_BASE = 0xFF800000
 PRESS, RELEASE = 0xFF9CD620, 0xFF9D2210
 MATCH_INPUT_SEQ = 0xFF9CD0B0
+MORPH = 0xFF9D8DD0              # Shang Tsung's morph, A9 = character id
 CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
          "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile Ermac "
          "Classic-Sub-Zero Human-Smoke Noob-Saibot").split()
@@ -74,6 +75,20 @@ def main():
             return None
         return w(handler + 16) | w(handler + 32) << 16
 
+    def morph(act):
+        # Shang Tsung's morphs: MOVK n,A9 (0001 10nn nnn0 1001) or CLR A9 (5729h,
+        # Kano: MOVK cannot load 0); JR to MORPH.
+        op = w(act)
+        if op & 0xFC1F != 0x1809 and op != 0x5729:
+            return ""
+        j = w(act + 16)
+        if j & 0xFF00 != 0xC000 or not j & 0xFF:
+            return ""
+        if (act + 32 + struct.unpack("b", bytes([j & 0xFF]))[0] * 16) & 0xFFFFFFFF != MORPH:
+            return ""
+        n = 0 if op == 0x5729 else (op >> 5) & 31 or 32
+        return f"  morph {CHARS[n] if n < len(CHARS) else hex(n)}"
+
     seen = {}
     entries = set()
     for c, name in enumerate(CHARS):
@@ -85,6 +100,13 @@ def main():
                     continue
                 entries.add(h)
                 lst = movi_target(h)
+                pre_note = ""
+                if lst is None:
+                    # CALLR check; JRC elsewhere; MOVI list,A14; JR special_move_scan
+                    # (Shang Tsung's LP/BL/D: a held-button morph first).
+                    if w(h) == 0x0D3F and w(h + 48) == 0x09EE:
+                        lst = movi_target(h + 48)
+                        pre_note = f" (after the check {callr_target(h):08X})"
                 if lst is None:
                     regs, a = {}, h
                     while w(a) & 0xFFE0 in (0x09C0, 0x09E0):   # MOVI IW/IL to an A register
@@ -103,10 +125,10 @@ def main():
                         print(f"  {bname} {kind:7s} handler {h:08X}: custom code")
                     continue
                 if lst in seen:
-                    print(f"  {bname} {kind:7s} list {lst:08X} = {seen[lst]}")
+                    print(f"  {bname} {kind:7s} list {lst:08X} = {seen[lst]}{pre_note}")
                     continue
                 seen[lst] = f"{name} {bname} {kind}"
-                print(f"  {bname} {kind:7s} list {lst:08X}")
+                print(f"  {bname} {kind:7s} list {lst:08X}{pre_note}")
                 a = lst
                 while l(a):
                     pre = l(a + 0x50)
@@ -117,7 +139,7 @@ def main():
                     print(f"    {a:08X} kind {w(a + 0x40):X} win {w(a + 0x90):3d}  "
                           f"{seq(a + 0xA0) + ' ' + ('+' if kind == 'press' else '^') + bname + combo:28s}"
                           f" act {l(a + 0x70):08X}" + (f" pre {pre:08X}" if pre else "")
-                          )
+                          + morph(l(a + 0x70)))
                     if p2_bits(mask) != l(a + 0x20):
                         print(f"      (P2 buttons {l(a + 0x20):08X}, not {p2_bits(mask):08X}: P2 may not hold the button P1 may)")
                     if seq(a + 0x100).translate(str.maketrans("BF", "FB")) != seq(a + 0xA0):

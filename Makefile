@@ -90,23 +90,24 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 
 # Do every selectable fighter's special moves against an idle P2 and report the
 # attack ids and damage (tools/specials.py; one fight per move, ~5 minutes on 8 cores).
+# The hidden fighters' unlock flags are set after the pick (Shang Tsung's morphs into them).
 SPECIALS = build/specials
 specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py build/umk3_l12.moves.txt $(SPECIALS)
 	for m in $(SPECIALS)/??_??.moves; do \
-		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --poke 10621E0=1@2500,10621F0=1@2500,1062200=1@2500 --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 
 # Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
-# one run each that wins two rounds by poking P2's health, then does the move in
-# the finish-him phase at the pre-check's distance (tools/specials.py finishers).
+# one run each that wins two rounds by poking P2's health (animalities: three, with a
+# mercy in between), then does the move in the finish-him phase at the pre-check's distance (tools/specials.py finishers).
 FINISHERS = build/finishers
 finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py finishers build/umk3_l12.moves.txt build/umk3_l12.flow.asm $(FINISHERS)
 	for m in $(FINISHERS)/??_??.moves; do \
 		b=$${m%.moves}; \
-		echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060 > $$b.log 2>&1"; \
+		echo "$(RUN) $$(awk '{print ($$1 > 4000 ? 250000000 : 200000000)}' $$m) $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060,FF9F2190 > $$b.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py freport $(FINISHERS) > build/umk3_l12.finishers.txt
 

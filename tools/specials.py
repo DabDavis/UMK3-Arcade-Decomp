@@ -73,7 +73,7 @@ def parse(path):
             cid = int(m.group(1), 16)
             chars[cid] = []
             continue
-        m = re.match(r"  (\w+) press\s+list (\w{8})(?: = .*)?$", line)
+        m = re.match(r"  (\w+) press\s+list (\w{8})(?: = [^(]*)?(?: \(after .*\))?$", line)
         if m:
             cur = m.group(2)
             if "=" in line:
@@ -143,13 +143,15 @@ def report(out):
 # friendships, babalities. Each script wins the first two rounds at once (P2's
 # health poked to 1, P1 put next to P2 and HP), then in the "finish him" phase
 # (10622A0 = 3) puts the fighters at the distance the pre-check wants and does
-# the move. Positions are the integer word of obj xpos (+90h) through the
+# the move. Animalities first play rounds 2 and 3 (P2 wins one) and a mercy. Positions are the integer word of obj xpos (+90h) through the
 # player blocks' obj pointers (p1 10609D0, p2 1061580).
 FIN_KINDS = {"2": "fatality", "4": "animality", "5": "animality", "6": "friendship", "7": "babality"}
 STAGE_FATALITY = "FFA27F70"
 P1_OBJ, P2_OBJ, P2_HEALTH = "[10609D0]+90", "[1061580]+90", "1061610"
-MERCY_GIVEN = "1062B10"            # set by the mercy action; animalities need it
+P1_HEALTH, P2_HP = "1060A60", "EFFF"   # P2's HP: IN0 bit 12
+MERCY_ACT = 0xFF9F2190
 ROUND1, ROUND2, FINISH = 2700, 3200, 3300   # fights start at frame 2552
+ROUND3, MERCY, ROUND4, FINISH4 = 3800, 3900, 4150, 4250   # animalities (fight resumes ~4047)
 P2_X = 0x2A0                       # P2's position for the finisher (round start: 1F0h / 2BFh)
 DIST_CHECKS = {0xFF9F10D0, 0xFF9F1020}   # compare the distance with A5..A6
 FAR = 0x120                        # distance for pre-checks without a range
@@ -165,7 +167,7 @@ def parse_finishers(path):
             cid = int(m.group(1), 16)
             chars[cid] = []
             continue
-        m = re.match(r"  (\w+) (?:press|release)\s+list (\w{8})(?: = .*)?$", line)
+        m = re.match(r"  (\w+) (?:press|release)\s+list (\w{8})(?: = [^(]*)?(?: \(after .*\))?$", line)
         if m:
             code, cur = m.group(1), m.group(2)
             if "=" in line:
@@ -286,10 +288,26 @@ def finishers(moves, flow, out):
             # (pressed later, they would attack); HP wins the rounds otherwise.
             held = [code] if release else []
             hit = [c for c in held if c in ("HP", "LP", "HK", "LK")][:1] or ["HP"]
+            # Animalities go through a real mercy: P2 wins round 2 (P1's health poked,
+            # P2 hits), P1 round 3, mercy (D D ^RN, RN held 30h+ frames, 0A0h+ apart),
+            # then P1 wins the fight again.
+            mercy = kind in "45"
+            last, fin = (ROUND4, FINISH4) if mercy else (ROUND2, FINISH)
             lines = list(head)
             lines += [f"{ROUND1 + 2} {ports(['HP'])}", f"{ROUND1 + 8} {ports([])}"]
+            pokes = [f"{P2_HEALTH}=1@{ROUND1}", f"{P1_OBJ}={P2_X - 0x30:X}@{ROUND1}", f"{P2_OBJ}={P2_X:X}@{ROUND1}"]
+            if mercy:
+                lines += [f"{ROUND2 + 2} {P2_HP} FFFF FFFF", f"{ROUND2 + 8} {ports([])}"]
+                lines += [f"{ROUND3 + 2} {ports(['HP'])}", f"{ROUND3 + 8} {ports([])}"]
+                lines += [f"{MERCY - 60} {ports(['RN'])}", f"{MERCY} {ports(['RN', 'D'])}",
+                          f"{MERCY + 2} {ports(['RN'])}", f"{MERCY + 8} {ports(['RN', 'D'])}",
+                          f"{MERCY + 10} {ports(['RN'])}", f"{MERCY + 16} {ports([])}"]
+                pokes += [f"{P1_HEALTH}=1@{ROUND2}", f"{P1_OBJ}={P2_X - 0x30:X}@{ROUND2}", f"{P2_OBJ}={P2_X:X}@{ROUND2}"]
+                pokes += [f"{P2_HEALTH}=1@{ROUND3}", f"{P1_OBJ}={P2_X - 0x30:X}@{ROUND3}", f"{P2_OBJ}={P2_X:X}@{ROUND3}"]
+                pokes += [f"{P2_OBJ}={P2_X:X}@{MERCY - 10}", f"{P1_OBJ}={P2_X - 0xB0:X}@{MERCY - 10}"]
             rheld = [c for c in held if c != "BL"]          # BL would block the hit
-            lines += [f"{ROUND2 + 2} {ports(hit + rheld)}", f"{ROUND2 + 8} {ports(rheld)}"]
+            lines += [f"{last + 2} {ports(hit + rheld)}", f"{last + 8} {ports(rheld)}"]
+            pokes += [f"{P2_HEALTH}=1@{last}", f"{P1_OBJ}={P2_X - 0x30:X}@{last}", f"{P2_OBJ}={P2_X:X}@{last}"]
             # BL held through a code with U keeps P1 from jumping; it is let go
             # before the end (the move may not allow it). The other trigger codes
             # (buttons the move lets be held) go down first, then the list's own code.
@@ -312,7 +330,7 @@ def finishers(moves, flow, out):
             else:
                 held = held + [c for c in mods if c not in held]
             gap = max(2 * STEP, (win - 8) // max(1, len(seq)))
-            t = FINISH
+            t = fin
             lines.append(f"{t - 4} {ports(guard + held)}")
             # A last D stays down too: some pre-checks read the stick (Sonya's friendship
             # B F B D +RN wants down held, sub_FF826E50).
@@ -328,19 +346,14 @@ def finishers(moves, flow, out):
             else:
                 lines += [f"{t} {ports(held + mods + last)}", f"{t + 2} {ports(held + mods + last + [code])}"]
             lines.append(f"{t + 10} {ports([])}")
-            pokes = []
-            for r in (ROUND1, ROUND2):
-                pokes += [f"{P2_HEALTH}=1@{r}", f"{P1_OBJ}={P2_X - 0x30:X}@{r}", f"{P2_OBJ}={P2_X:X}@{r}"]
-            pokes += [f"{P2_OBJ}={P2_X:X}@{FINISH - 10}", f"{P1_OBJ}={P2_X - d:X}@{FINISH - 10}"]
-            if kind in "45":
-                pokes.append(f"{MERCY_GIVEN}=1@{FINISH - 10}")
+            pokes += [f"{P2_OBJ}={P2_X:X}@{fin - 10}", f"{P1_OBJ}={P2_X - d:X}@{fin - 10}"]
             base = os.path.join(out, f"{cid:02X}_{len(seen) - 1:02d}")
             what = "stage fatality" if act == STAGE_FATALITY else FIN_KINDS[kind]
             with open(base + ".txt", "w") as f:
                 f.write(f"# specials.py finishers: character {cid:02X}: {what} {inp}\n")
                 f.write("\n".join(lines) + "\n")
             with open(base + ".moves", "w") as f:
-                f.write(f"{FINISH} {act} {pre or '-'} {d:X} {what.replace(' ', '_')} {inp}\n")
+                f.write(f"{fin} {act} {pre or '-'} {d:X} {what.replace(' ', '_')} {inp}\n")
             with open(base + ".pokes", "w") as f:
                 f.write(",".join(pokes) + "\n")
 
@@ -356,10 +369,12 @@ def freport(out):
             t0, act, pre, d, what, *inp = open(os.path.join(out, name)).read().split()
             t0, act = int(t0), int(act, 16)
             pre = None if pre == "-" else int(pre, 16)
-            ev, states = [], []
+            ev, states, allev = [], [], []
             lpath = os.path.join(out, name[:-6] + ".log")
             for line in open(lpath) if os.path.exists(lpath) else ():
                 w = line.split()
+                if w and w[0] == "at":
+                    allev.append((int(w[1], 16), int(w[3], 16)))
                 if w and w[0] == "at" and int(w[5]) >= t0:
                     ev.append((int(w[1], 16), int(w[3], 16)))
                 elif w and w[0] == "watch" and w[1] == "01060960" and int(w[4]) >= t0:
@@ -369,6 +384,8 @@ def freport(out):
             passed = any(e[0] == 0xFF9F2060 for e in ev[called[0]:]) if called else False
             res = ("ran" if ran else "not matched" if not called and pre
                    else "pre-check passed, kind checks failed" if passed or not pre else "pre-check failed")
+            if what == "animality":
+                res += ", after mercy" if any(e[0] == MERCY_ACT for e in allev) else ", mercy did not run"
             print(f"  {what.replace('_', ' '):15s} {' '.join(inp):24s} act {act:08X} dist {d:>3s}h  {res}"
                   + (f"  states {','.join(states)}" if ran and states else ""))
 
@@ -403,9 +420,13 @@ def main():
             if (addr, seq, trig) in seen:
                 continue
             seen.append((addr, seq, trig))
+            # The trigger (trig[0], the list's code) is the last element of a code that
+            # ends with it; BL held through U keeps P1 on the ground where allowed.
+            press = seq[:-1] if seq and seq[-1] == trig[0] else seq
+            guard = ["BL"] if "U" in press and "BL" in trig else []
             lines, t = list(head), START
-            for c in seq:
-                lines += [f"{t} {ports([c])}", f"{t + STEP} {ports([])}"]
+            for c in press:
+                lines += [f"{t} {ports(guard + [c])}", f"{t + STEP} {ports(guard)}"]
                 t += 2 * STEP
             lines += [f"{t} {ports(trig)}", f"{t + 6} {ports([])}"]
             base = os.path.join(out, f"{cid:02X}_{len(seen) - 1:02d}")

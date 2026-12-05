@@ -467,3 +467,33 @@ interpreted steps); 1.6M slices.
   rerun (names only, no new block starts).
 - Next: run mercy itself (round 3), Shang Tsung's morphs, the 42 unknown
   indirect jumps.
+
+## Session 25 (2026-12-04): mercy
+- Animalities in `make finishers` now go through a real mercy instead of
+  poking mercy_given: P2 wins round 2 (P1's health poked, P2 hits with HP,
+  IN0 bit 12), P1 wins round 3, mercy D D ^RN (RN held 60 frames, 0B0h apart),
+  the fight resumes (~4047) and P1 wins again (~4150), animality at 4250.
+  All 18 animalities run after the mercy; still 112 of 113 (Jade).
+- mercy_check: process 5 waiting at FF812CD0 (finish him), both players'
+  wins (player +F0h) nonzero, no mercy yet, distance A0h+, RN held 30h+.
+  mercy takes one win back from the winner and replays the round intro.
+
+## Session 25b (2026-12-04): Shang Tsung's morphs
+- Morph actions are stubs `MOVK n,A9` (Kano: `CLR A9`) + `JR shang_morph`
+  (FF9D8DD0); make moves labels each entry "morph <name>". The character
+  shows in obj +1F0h for 200h frames (p1_char does not change).
+- His LP, BL and D press handlers run shang_sonya_check first (LP+BL+RN held
+  exactly and down held -> Sonya), then an ordinary list that moves.py did not
+  print before (now "list X (after the check Y)"): morphs to Jax, Scorpion,
+  Cyrax, Kano, Jade, Liu Kang, plus a stage fatality and a friendship.
+- Morphs to Mileena, Ermac and classic Sub-Zero need mileena_unlocked /
+  ermac_unlocked / classic_subzero_unlocked (10621E0/F0, 1062200; from CMOS
+  slots 1Fh-21h = EDB0h at boot, or the kombat kode). make specials now pokes
+  them at frame 2500 (after the pick: set earlier, the select grid changes).
+- 20 morph targets: every fighter but Smoke (and Shang). All run in make
+  specials (also: codes ending in their trigger are not pressed twice, BL
+  held through U codes that allow it; U U +RN+BL FF9D7390 now runs too).
+  Specials not run: 23 (stage fatalities in make finishers, and others).
+- make finishers: 114 of 115 (Shang's two new ones run; Jade as before).
+- Checked: make recomp, 60M unchanged, abcheck 130M with inputs identical
+  (97.5%).
