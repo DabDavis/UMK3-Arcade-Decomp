@@ -331,3 +331,12 @@ interpreted steps); 1.6M slices.
   and stays idle, so P1's attacks are not interrupted): 0 HK 1 LK 2 HP 3 LP
   4 sweep 5/6/7 crouch LP/HK/LK 8 uppercut 9/A jump-up P/K B/C angled jump K/P
   D roundhouse E F+LK. do_attack (FFAFEFE0); fighter process +350h = attack id.
+
+## Session 15 (2026-12-04): game states
+- All game_state values mapped (list in symbols.txt above the player block):
+  from screenshots (1 2 4 5 7 0Dh 14h, 5 = "<NAME> WINS") and strings near
+  each setter (3 credits, 8 diagnostics, 0Ah initials, 0Bh game over, 0Ch
+  lock-up screen, 12h hidden realm, 13h kombat kode); 9 and 11h are guesses.
+  Routines named per state (round_setup, round_result, credits_screen, ...).
+- Unreached code-like words at FF80CCF0-FF80D070 (decode as MOVE @p1_char
+  etc.): a coverage lead.

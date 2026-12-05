@@ -15,13 +15,22 @@
 0105DAD0 scroll_x           # long, 16.16: world x of the view's left edge (190h at round start);
 0105DAE0 scroll_x_px        # its integer word; camera_proc keeps the fighters' midpoint near scroll_x_px + C7h
 0105D800 frame_count        # +1 per display interrupt
-01060960 game_state         # 1 attract, 14h mode select, 4 fighter select, 0Dh choose your destiny, 7 round intro, 2 fight (6 briefly between); 15h states (switch at FF808540)
+01060960 game_state         # see the state list below
 0106A0A0 proc_active        # head (dummy node) of the active process list
 0106A0C0 proc_free          # free process list
 0106A0E0 frames_pending     # display interrupt +1; the main loop waits for it, then clears it
 0106A0F0 frames_this_pass
 0106A100 frames_avg         # (avg + 2*this) / 2
 0106A110 proc_pool          # 169 processes of 6F0h bits (proc_init)
+
+# game_state values (seen on screen: 1 2 4 5 7 0Dh 14h; from nearby strings: the rest; ? = guess):
+#  1 attract   2 fight   3 credits/continue ("KREDITS REQUIRED")   4 fighter select
+#  5 round result ("<NAME> WINS")   6 round setup   7 round intro ("ROUND 1", "FIGHT!")
+#  8 diagnostics (RAM tests)   9 versus screen? (2-player, before the fight)
+#  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
+#  0Dh choose your destiny   11h finisher? (stage fatality code sets it)
+#  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
+# set_game_state skips the change while in attract (1); most sites store directly.
 
 # Player block: one per side, 0BB0h bits apart (the code addresses each field absolutely).
 struct player p1=10609A0 p2=1061550
@@ -166,6 +175,14 @@ FFAFF400 attack_check        # A0 = attack id (attack_desc), descriptor 7 words:
                              # block reaction), A7 (damage << 8 | low byte, used when blocked), one more;
                              # tests the box against the opponent (skipped if its flags bit 8 is set);
                              # on a hit: damage_player, the opponent resumes at hit_reactions[...]
+FF9AF290 set_game_state      # A0 = state, unless game_state is 1
+FF80D0A0 round_setup         # state 6, then 7 (FF80D460) and 2 (FF80D840)
+FF99CC00 round_result        # state 5
+FF9AA6F0 credits_screen      # state 3
+FFA614D0 mode_select         # state 14h
+FFB65C30 enter_initials      # state 0Ah
+FF98BA40 kombat_kode_entry   # state 13h
+FFACCDA0 hidden_realm        # state 12h
 FF948800 camera_proc         # id 6: scrolls to keep the fighters' midpoint near the view centre
 FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one

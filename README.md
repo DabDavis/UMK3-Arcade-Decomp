@@ -288,7 +288,8 @@ first N syncs with the registers that differed.
    Cyrax, Shang Tsung, Smoke...), the special-move attack ids (0-0Eh, the
    normals, are named; `tools/inputs/two_player_normals.txt` gives an idle opponent
    for such tests) and the 123 reactions, the other `+160h` object flags, the rest of the game-state handlers
-   (switch at `FF808540`) and the remaining process ids (see the list in `symbols.txt`).
+   (switch at `FF808540`: what each state's start button does; the states themselves
+   are listed in `symbols.txt`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
