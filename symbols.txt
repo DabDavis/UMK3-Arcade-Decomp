@@ -75,7 +75,7 @@ struct obj reg=A8
                             # Liu Kang); each bit has a set/clear routine ending in FF9B08E0.
                             # bit 1 anim_tick uses anim_step (else anim_step_b); bit 3 the throw
                             # check (FF825520) skips the opponent?; bit 4 draw a shadow at floor_y
-                            # (FF801480); bit 5 keeps bit 4 off; bit 7 the camera uses ground_y,
+                            # (FF801480); bit 5 keeps bit 4 off; bit 6 second palette (fighter_palette); bit 7 the camera uses ground_y,
                             # not ypos (FF9490E0); bit 8 attack_check skips it; bit 0Ah no edge
                             # clamp, no push, ignored by the camera
 .140 palette                # word: palette number (palette_get; low byte = slot)
@@ -170,7 +170,10 @@ struct proc reg=A13
 .1E0 anim_count             # word: ticks left on this frame (anim_tick)
 .1F0 action                 # word: what the fighter is doing (e.g. 503h, 604h set by reactions); opp_action
 .200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
-.390 react_count            # byte: +1 per reaction (react_common)
+.370 hit_damage             # word: damage taken in this run of hits (seen: 1Ah added at FF9AF3A0,
+                            # cleared by combo_end when the victim recovers)
+.390 hit_count              # byte: +1 per reaction (react_common); combo_end shows it when 2+
+.160 last_opp_action        # word: cpu_react's last opponent action
 .190 attached_obj long      # an object the fighter owns (e.g. a projectile; delete_attached_obj)
 .230 shake_obj  long       # obj_shake's object
 .290 air_routine long       # fighter_jump: called every frame in the air (0 = none)
@@ -554,7 +557,7 @@ FF9B3F50 char_word           # A0 = table of words by character: A0 = table[A8.c
 FFAEB880 hit_react_begin     # the victim, the frame after damage_player (seen from hit_reactions
                              # FFAE9130/FFAE86F0, normals run): action 503h, react_common, then the
                              # per-character table at A0 (char_jump_nz), air or ground branch
-FFAEE630 react_common        # react_count + 1, gravity 0, flags bits 2 5 7 8 off and shadow on,
+FFAEE630 react_common        # hit_count + 1, gravity 0, flags bits 2 5 7 8 off and shadow on,
                              # attack 0, face_opponent, fighter_stop
 FF9AF680 random_range        # A0 = n, A1 = base: A0 = base + 0..n-1
 FFA1B040 sound_group_9       # sound_group_pick(9)
@@ -606,3 +609,44 @@ FFB57EF0 pick_random_inline2b
 FF9BC550 anim_play_c         # process-stack: FF9BC5F0 (anim_step + more) each A0 ticks until the end
 FF9B7690 obj_set_palette     # A0 = ROM palette: release A8's, palette_get (lock 7 when full)
 FFAB6040 char_anim_alt_stub2
+FFB045E0 main_palette_ok     # C clear when A8's fighter takes the second palette: P2 in a mirror match,
+                             # or Shang Tsung (0Ch) showing the opponent's character
+FFB04340 fighter_palette     # when proc +210h bit 5: main (FFB048E0) or second (FFB04C20) palette by
+                             # character (char_long), flags bit 6 = second; clears bit 5
+# Fighters and the computer opponent. Each round, fighters_create starts process 1 (P1) and 2 (P2):
+# human_fighter_proc when that player's state is 1 (playing), else cpu_fighter_proc. The CPU code
+# lives in FFB20CB0..FFB3Axxx (seen in the attract demo fights: cpu_react every frame for both).
+FFB00BA0 fighters_create     # (round setup) both fighter objects/processes; which side first is random
+FFB01AF0 p1_fighter_create   # process 1 -> p1_proc; ground_y = its ypos
+FFB01E30 p2_fighter_create
+FF81F160 human_fighter_proc
+FFB20CB0 cpu_fighter_proc
+FFB210E0 cpu_think           # the CPU fighter's main step (reached from many places through jump_inline_table)
+FFB2BBF0 cpu_react           # A1 = the opponent's action (opp_action): when it changed (proc +160h), jump to
+                             # the per-character handler (table FFB2BF20: char -> action >> 8 -> action & FFh);
+                             # not while round_end
+FFB3A0F0 opp_action_stub
+# CPU skill (read by cpu_think, e.g. "< 6" picks a different random list at long range).
+01062270 cpu_skill           # 0-9; 0 at game over, 9 in the attract demo fights (FF9BE0A0)
+01062280 human_streak        # rounds the human side won in a row (- when the CPU wins)
+01062FB0 cpu_level           # 0-3 (4+ = 1): sets the skill floor (FF8162B0) and step (FF8162F0);
+                             # stored at FFA822F0 with the streak reset (the tower pick?)
+FF815D40 cpu_skill_update    # at the end of a 1P match (coin_start: streak -> FFFFh after the 2-0 loss): human won -> streak + 1, 3+ wins -> skill 9,
+                             # else skill + step; CPU won -> streak - 1 ... ; then the floor
+FF816230 cpu_level_get       # A1 = cpu_level (4+ -> 1)
+FF816330 cpu_skill_add       # A1 = step
+FF816370 cpu_skill_set       # A0 clamped to 0..9
+FF9B2200 proc_stack_reset    # A12 = A13 + 6F0h (empty process stack)
+FF826620 round_end_jump      # round_end 0: return; 1-4: jump through FF826710 (else lockup 2)
+FFB03210 fighter_stance      # action 303h, char_anim 0 (the stance), rate from FFB03470 by character
+FFB28BC0 cpu_reset           # FF9AECE0, last_opp_action = 0
+FF9AFAA0 obj_height          # A1 = floor_y - obj_top_y
+FF9B1910 fighter_low         # C set when obj_height <= 67h (crouching, down ...)
+FF9B19B0 opp_low
+FF9AECE0 combo_end           # hit_count 2+: misc process 0Dh (FFB46C70) gets the count (+60h) and
+                             # hit_damage * 100 / A6h (percent of a full bar, +80h); then both 0
+FFAEEC70 hit_count_inc
+FFB294C0 opp_hit_react       # C when the opponent's action is 503h (hit_react_begin)
+FFB29730 opp_approaching     # C when the opponent's xvel points toward A8
+FFB225F0 cpu_vs_air          # opponent in the air: per-character answer (FFB22690 via FFB26F00), else CLRC
+FFB21C90 cpu_maybe_wait?     # timer tens > 3 and 30%: jumps to FFB22D80 with A10 = C0h, A11 = D0h

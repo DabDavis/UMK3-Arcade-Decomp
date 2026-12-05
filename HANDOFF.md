@@ -555,7 +555,7 @@ interpreted steps); 1.6M slices.
   obj +140h palette; obj_remove / obj_delete (+ list1 variants).
 - hit_react_begin (FFAEB880): seen with --at in the two_player_normals run, the
   victim calls it the frame after damage_player (from FFAE9130, FFAE86F0);
-  react_common (FFAEE630), proc +390h react_count, +190h attached_obj.
+  react_common (FFAEE630), proc +390h hit_count (was react_count), +190h attached_obj.
 - diag_text (FFB9DE20): the boot diagnostics' RAM-free text drawer ("REVISION
   1.2", "SOUND SYSTEM VERSION"); char_long/char_word/char_jump (per-character
   tables; the finisher actions jump through char_jump).
@@ -583,3 +583,29 @@ interpreted steps); 1.6M slices.
   abcheck 130M with two_player_normals identical (97.8%).
 - Next: FFB397A0, FFB04340 (proc +210h bit 5), FFB2BBF0, FF9B3440 (process
   109h + object), FFB71630, FFAA8220.
+
+## Session 30 (2026-12-05): palettes by side, the CPU opponent, combos
+- fighter_palette / main_palette_ok: P2 in a mirror match (and Shang Tsung
+  showing the opponent's character) takes the second palette, flags bit 6.
+- The computer opponent: fighters_create (FFB00BA0) starts process 1/2 at
+  human_fighter_proc (FF81F160) when that player's state is 1, else at
+  cpu_fighter_proc (FFB20CB0). The CPU code is FFB20CB0..FFB3Axxx (337
+  functions). --at in the attract run (1500M, --recomp): cpu_react
+  (FFB2BBF0) every frame for both demo fighters. Our specials/finishers runs
+  are 2-player (P2 idle human), so they never reach it; coin_start (1P vs
+  CPU) and attract do.
+  cpu_think (FFB210E0): distance bands 45h / 78h / F0h, random lists,
+  cpu_skill < 6 picks another list at long range.
+- cpu_skill (1062270, 0-9; 9 in attract, FF9BE0A0), human_streak (1062280:
+  FFFFh after coin_start's 2-0 loss), cpu_level (1062FB0, 0-3: skill floor and
+  step), cpu_skill_update (FF815D40) at the end of a 1P match.
+- Combos: proc +390h hit_count, +370h hit_damage, watched on P2 in the normals
+  run (1Ah added at FF9AF3A0, count 1, both cleared by combo_end FF9AECE0 when
+  the victim recovers); combo_end shows count and percent (damage * 100 / A6h)
+  through misc process 0Dh when 2+ hits.
+- Named 959 -> 984 of 4110.
+- Checked: make recomp, 60M unchanged (--cmos, recompiled and interpreted),
+  abcheck 130M with two_player_normals identical (97.8%).
+- Next: the CPU code (cpu_think's branches, FFB26F00 per-character answers,
+  FFB29000), with a 1P-vs-CPU input script to trace it (coin_start loses fast;
+  a script that survives longer would cover more).
