@@ -565,6 +565,53 @@ def main():
     # 4. Output.
     code_words = len(an.owner)
     total_words = (ROM_END - ROM_BASE) // 16
+    # Static reading of unobserved register jumps (report and comments only;
+    # exploration already stopped at them).
+    def straight_before(a, n=40):
+        """Instructions before a in straight-line order, nearest first."""
+        out, pc = [], a
+        while len(out) < n:
+            prev = next((pc - 16 * k for k in range(1, 4)
+                         if pc - 16 * k in an.code and pc - 16 * k + an.code[pc - 16 * k].length == pc), None)
+            if prev is None or an.code[prev].mnem in ("RETS", "RETI", "RETM", "JUMP", "EXGPC", "JA", "JR", "JRUC", "JAUC"):
+                break                           # does not fall through into pc
+            out.append(prev)
+            pc = prev
+        return out
+
+    def writes(insn, reg):
+        ops = operands(insn)
+        if insn.mnem in ("MMFM",):
+            return reg in ops[1:] or any("-" in o and o[0] == reg[0] and
+                                         int(o.split("-")[0][1:]) <= int(reg[1:]) <= int(o.split("-")[1][1:])
+                                         for o in ops[1:])
+        return len(ops) >= 2 and ops[-1] == reg or (len(ops) >= 2 and ops[1] == reg and not ops[1].startswith("*"))
+
+    link_returns, table_jumps = set(), {}
+    for site in set(an.indirect) - set(jump_targets):
+        insn = an.code[site]
+        reg = operands(insn)[0]
+        before = straight_before(site)
+        for b in before:
+            i = an.code[b]
+            if writes(i, reg):
+                ops = operands(i)
+                if (i.mnem == "MMFM" and ops[0] in ("SP", "A12")) or (i.mnem == "MOVE" and ops[0] in ("*SP+", "*A12+")):
+                    link_returns.add(site)      # its return address, popped earlier
+                elif i.mnem == "MOVE" and ops[:2] == [f"*{reg}", reg] and len(before) > before.index(b) + 1:
+                    j = an.code[before[before.index(b) + 1]]
+                    jo = operands(j)
+                    t = target_of_operand(jo[0]) if j.mnem == "ADDI" and jo[1:] == [reg] else None
+                    if t is not None:           # ADDI table,Rn ; MOVE *Rn,Rn,1 ; JUMP Rn
+                        k, got = 0, []
+                        while k < 64 and rom_word(t + 32 * k) in an.code:
+                            got.append(rom_word(t + 32 * k))
+                            k += 1
+                        if got:
+                            table_jumps[site] = (t, got)
+                break
+    for site, (t, got) in table_jumps.items():
+        jump_targets[site] = set(got)
     for site, targets in jump_targets.items():
         insn = an.code.get(site)
         if insn and insn.text.split()[0] in ("JUMP", "CALL"):
@@ -585,7 +632,8 @@ def main():
         if not t:
             return ""
         shown = ", ".join(names.get(x) or f"{x:08X}" for x in t[:4])
-        return f"    ; -> {shown}" + (f" (+{len(t) - 4})" if len(t) > 4 else "")
+        tab = f"table {table_jumps[a][0]:08X}: " if a in table_jumps else ""
+        return f"    ; -> {tab}{shown}" + (f" (+{len(t) - 4})" if len(t) > 4 else "")
 
     with open(out + ".asm", "w") as f:
         f.write("; UMK3 arcade rev L1.2 - code-following disassembly (tools/flow.py)\n")
@@ -634,10 +682,25 @@ def main():
     print(f"labels:            {kinds['vec']} vec, {kinds['sub']} sub, {kinds['tbl']} tbl, {kinds['ptr']} ptr, {kinds['dptr']} dptr, {kinds['loc']} loc")
     print(f"inline-data calls: {len(an.inline_sites)} call sites to {len(an.inline_callees)} routines: " + ", ".join(f"{a:08X}" for a in sorted(an.inline_callees)))
     print(f"inline-arg skips:  " + ", ".join(f"{a:08X} (+{n} bits)" for a, n in sorted(an.inline_skip.items())))
-    ind = set(an.indirect)
+    ind = set(an.indirect) - link_returns
     seen = ind & set(jump_targets)
-    print(f"indirect transfers {len(ind)} (JUMP/CALL/EXGPC via register), {len(seen)} with targets "
-          f"observed in --jumps runs, {len(ind) - len(seen)} unknown")
+    with open(out + ".indirect", "w") as f:
+        f.write("# register jumps with no observed target (umk3 run --jumps); 6 instructions before each\n")
+        for a in sorted(ind - seen):
+            ctx, pc = [], a
+            for back in range(2, 0x200, 1):
+                b = a - 16 * back
+                if b in an.code and b + an.code[b].length <= a and b not in ctx:
+                    if not ctx or b + an.code[b].length == ctx[0]:
+                        ctx.insert(0, b)
+                    if len(ctx) == 6:
+                        break
+            f.write(f"== {a:08X}\n")
+            for b in ctx + [a]:
+                f.write(f"  {b:08X}: {sym_text(an.code[b].text)}\n")
+    print(f"indirect transfers {len(ind) + len(link_returns)} (JUMP/CALL/EXGPC via register): "
+          f"{len(link_returns)} return through a popped return address, {len(seen)} with targets "
+          f"observed in --jumps runs ({len(table_jumps)} read from a ROM table), {len(ind) - len(seen)} unknown")
     print(f"problems:          {len(an.problems)} (see {out}.problems)")
     with open(out + ".problems", "w") as f:
         for a, msg in sorted(an.problems):

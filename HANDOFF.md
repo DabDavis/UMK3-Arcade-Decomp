@@ -364,3 +364,16 @@ interpreted steps); 1.6M slices.
 - Strong instructions 25933 -> 28605, trace entries 952; indirect transfers
   with observed targets 87 -> 96 (77 unknown).
   Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).
+
+## Session 19 (2026-12-04): reading the indirect jumps
+- flow.py writes the unresolved register jumps, with context, to
+  build/umk3_l12.flow.indirect.
+- Report-time pass (exploration unchanged): a JUMP/CALL Rn whose Rn was last
+  set (straight-line, walking back) by MMFM SP/A12 or MOVE *SP+/*A12+ is a
+  return (28: routines that pop their CALLA return address, sleep, JUMP A11);
+  ADDI T,Rn; MOVE *Rn,Rn,1; JUMP/CALL Rn reads table T while entries are code
+  (7, incl. the reaction dispatch FFAD5BF0 via reaction_table, move_kind_table,
+  a random pick FF9713E0 with 11 entries; the reader takes 12).
+- 173 = 28 returns + 103 resolved + 42 unknown (diagnostics B-register links,
+  pointers from object/process fields, caller-passed A10/A11 continuations).
+- Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).

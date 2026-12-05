@@ -297,8 +297,13 @@ first N syncs with the registers that differed.
    are listed in `symbols.txt`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.
-3. Indirect jumps: 96 of 173 have targets observed in `make pcs` runs; the other 77
-   need sessions that reach them (or reading the code that computes them).
+3. Indirect jumps: of 173, flow.py reads 28 as returns through a return address the
+   routine popped (`MMFM SP,A11 ... JUMP A11`), 96 have targets observed in `make pcs`
+   runs and 7 more are table jumps read from the ROM (`; -> table T: ...`; the table
+   is read until an entry is not code, so its last entry can be spurious). The 42
+   left are in `build/umk3_l12.flow.indirect`: diagnostics code returning through B
+   registers, routine pointers read from object/process fields, and continuations
+   the caller passes in A10/A11.
 4. Record more sessions (`make pcs`, more input scripts) until traces stop finding
    missed code. Our traces confirmed ~4.9K instructions flow.py had only from data
    pointers and found 32 new ones; the code-looking regions nothing refers to are
