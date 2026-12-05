@@ -2,7 +2,7 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 36, 2026-12-05; sessions 35-36 not committed)
+## Start here (state after session 36, 2026-12-05; sessions 35-36 pushed df9a5a8)
 - Decomp: 464 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
