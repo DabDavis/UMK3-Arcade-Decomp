@@ -2,7 +2,7 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 32, 2026-12-05, session 32 committed)
+## Start here (state after session 33, 2026-12-05)
 - Decomp: 410 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
@@ -10,11 +10,11 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
   the totals are not. Count with:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  42204 of 53353 listed instructions reached from vectors + run traces
-  (build/pcs, `make pcs`, now including the bot tower run); 21 unknown
-  register jumps.
+  43196 of 53356 listed instructions reached from vectors + run traces
+  (build/pcs, `make pcs`, now including the bot tower, 2 on 2 and tournament
+  runs); 19 unknown register jumps.
 - Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
-  input scripts (tools/inputs, build/specials, build/finishers), `make specials`,
+  input scripts (tools/inputs, incl. two_on_two and tournament; build/specials, build/finishers), `make specials`,
   `make finishers`, and `run --bot` (bot.rs: plays P1 through whole towers;
   UMK3_BOTLOG=1). Session notes below say what each run showed.
 - Checks after any change that adds labels or touches the emulator:
@@ -717,3 +717,28 @@ interpreted steps); 1.6M slices.
 - Checked: make recomp, 60M unchanged (--cmos; PC=FF805C80 cycles=171054732
   blits=84407, recompiled and interpreted), abcheck 130M with
   two_player_normals identical (97.8%).
+
+## Session 33 (2026-12-05): 2 on 2 and the 8 player tournament
+- Mode select ("Select mode of play", game_state 14h) is up as soon as credits
+  are in; the stick moves the cursor and START picks the lit box (HP doesn't).
+  2 on 2 costs 8 credits, the 8 player tournament 16.
+- tools/inputs/two_on_two.txt: "Select your teams" (timer picks: Kitana + Sonya
+  vs Nightwolf + Scorpion), partner bars beside the health bars, the next member
+  comes in when one falls (and may start on the other side, so P1 walks right
+  then left in turns); "Team 1 wins", then the winner plays on 1P vs CPU and
+  loses (game over ~23000 frames).
+- tools/inputs/tournament.txt: "Tournament Kombat" select, the bracket screen
+  ("Ultimate MK3 tournament", 8 slots, timer picks), single-round matches with
+  P1's controls on every left-hand fighter, Kitana wins the final; then "the
+  lost treasures of Shao Kahn" (cursor parked on the empty last box ignores HP;
+  left x3 + HP picks one): Kitana's ending, cast of characters, credits, game
+  over (~22000 frames). Holding right works here (one fighter a side); the
+  2 on 2 left/right pattern made the final time out.
+- Both added to make pcs (1000M each, ~70 s interpreted together). New
+  addresses no other trace had: tournament 976, two_on_two 99. flow.py: reached
+  42204 -> 43196, listing 53353 -> 53356, unknown register jumps 21 -> 19.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%), abcheck 300M tournament.txt
+  identical (97.5%).
+- Next: name the tournament code (bracket screen, treasure select, the
+  per-character endings, cast/credits) from build/pcs/tournament.pcs.
