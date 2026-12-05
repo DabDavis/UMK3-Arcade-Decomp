@@ -1191,3 +1191,21 @@ FFB59430 sound_send_clear    # sound_send with A3 = 0, then sound_slots_clear
 FF807AF0 obj_set_image       # A1 = image header: oflags from its +60h, new blit parts ... (A4 = oflags kept bits)
 FF807AD0 obj_set_image_keep  # obj_set_image with A4 = the object's current oflags
 FFB20B90 x_distance_jmp
+
+# Session 44: hit history and how the CPU picks its answer.
+01062330 hit_history_p1      # 6 words, newest first: the actions that hit P1 (react_common shifts in proc +360h)
+01062390 hit_history_p2      # the same for P2
+FFAEF350 hit_history         # A0 = the hit history of A8's side
+FFB39CD0 hit_repeats         # A3 = how many of the 6 entries equal A1 (Z when none)
+FFB39E20 hit_repeats_one     # one entry: A3 += 1 when *A0+ == A1
+FFB39E70 skill_word          # A0 = word table: A0 = its entry for cpu_skill
+FFB397A0 cpu_answer_pick     # opp_action, then cpu_answer_pick_a1
+FFB397C0 cpu_answer_pick_a1  # after the CALLR: two longs (normal answer, stronger answer). The stronger one when the
+                             # opponent's move A1 has hit this fighter at least FFB39C30[cpu_skill] times of the
+                             # last 6 (3 at low skill down to 1), or by chance (FFB39B90 permille, then
+                             # cpu_chance FFB39AF0); otherwise no answer (cpu_react_resume)
+FFB39A00 cpu_answer_chance   # cpu_chance with table FFB39AF0
+FFB39F60 cpu_move_2          # move_dispatch_2 returning to loc_FF9CD3D0
+FFB39FD0 round_end_jump_jmp
+FFB390F0 cpu_react_resume    # no answer: restore A10 / A11 / the return saved by cpu_react (proc +120h / +2D0h /
+                             # +100h) and go back to what the CPU was doing

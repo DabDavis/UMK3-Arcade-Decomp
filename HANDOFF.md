@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 43, 2026-12-05; session 43 pushed)
-- Decomp: 738 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 44, 2026-12-05; session 44 pushed)
+- Decomp: 747 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1028,5 +1028,19 @@ interpreted steps); 1.6M slices.
   FF9B2370, FFA4E420, FFA27460 (1062140 = 500h), FF947900 (process 7 per
   index from FF9501F0).
 - Named 715 -> 738. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 44 (2026-12-05): hit history, the CPU's answer pick
+- hit_history_p1 / _p2 (1062330 / 1062390): per side, the last 6 actions
+  that hit it, newest first; react_common shifts in proc +360h. Seen with
+  a --bot run watching 1062330.. (two_player_normals never writes it).
+- cpu_answer_pick (FFB397A0, 35 calls from the cpu_vs_* handlers): the
+  CALLR is followed by two longs, a normal and a stronger answer. The
+  stronger one when the opponent's move has hit this fighter at least
+  FFB39C30[cpu_skill] times of the last 6 (3 at low skill down to 1), or
+  by chance; else maybe the normal one, else cpu_react_resume (go back to
+  what the CPU was doing). So the CPU gets harder on a move you repeat.
+- Named 738 -> 747. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
