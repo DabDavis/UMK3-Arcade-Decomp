@@ -610,6 +610,28 @@ def main():
                         if got:
                             table_jumps[site] = (t, got)
                 break
+    # The diagnostics call without a stack: MOVI routine,Bn; EXGPC Bn leaves the return
+    # address in Bn, and the routine returns with EXGPC Bn. An EXGPC Bn whose register
+    # its straight-line code never wrote is such a return, and so is one whose Bn was
+    # last set by MOVE Rx,Bn after the routine saved it (MOVE Bn,Rx, up to 100 words
+    # before) to make calls of its own.
+    def saved_before(a, reg, src):
+        return any(an.code.get(a - 16 * k) is not None and an.code[a - 16 * k].mnem == "MOVE"
+                   and operands(an.code[a - 16 * k])[:2] == [reg, src] for k in range(1, 100))
+
+    b_returns = set()
+    for site in set(an.indirect) - set(jump_targets) - link_returns:
+        insn = an.code[site]
+        reg = operands(insn)[0]
+        if insn.mnem != "EXGPC" or reg[0] != "B":
+            continue
+        w = next((b for b in straight_before(site) if writes(an.code[b], reg)), None)
+        if w is None:
+            b_returns.add(site)
+        elif an.code[w].mnem == "MOVE" and len(operands(an.code[w])) == 2 and \
+                saved_before(w, reg, operands(an.code[w])[0]):
+            b_returns.add(site)
+    link_returns |= b_returns
     for site, (t, got) in table_jumps.items():
         jump_targets[site] = set(got)
     for site, targets in jump_targets.items():
@@ -699,7 +721,7 @@ def main():
             for b in ctx + [a]:
                 f.write(f"  {b:08X}: {sym_text(an.code[b].text)}\n")
     print(f"indirect transfers {len(ind) + len(link_returns)} (JUMP/CALL/EXGPC via register): "
-          f"{len(link_returns)} return through a popped return address, {len(seen)} with targets "
+          f"{len(link_returns)} return through a popped return address ({len(b_returns)} a B-register link), {len(seen)} with targets "
           f"observed in --jumps runs ({len(table_jumps)} read from a ROM table), {len(ind) - len(seen)} unknown")
     print(f"problems:          {len(an.problems)} (see {out}.problems)")
     with open(out + ".problems", "w") as f:

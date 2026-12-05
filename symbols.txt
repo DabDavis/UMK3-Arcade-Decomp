@@ -361,6 +361,11 @@ FF9D6D20 cyrax_lk
 # Code nothing refers to (no pointer, call or branch found; coverage.py's code-looking
 # regions, checked by hand). Marked as code so the listing disassembles them.
 FF80CCF0 unref_fight_list code   # fights pairs of character ids from A11 (round_setup, ...) until < 0
+FFB8E2A0 unref_sabotage code  # no reference found (not even disguised): random 1..5 (FF96A630) picks from
+                             # FFB8E350: both fighters' health 0, P1's, P2's, sleep forever, or P1 char =
+                             # P2's; the health ones then restart the fight (round_setup state 2 FF80D840).
+                             # Its addresses are disguised: MOVI 14BA35Fh / SUBI 4598FFh = p1 health,
+                             # MOVI FF2B71E0h / ADDI 556660h = FF80D840 (the only such sums in the ROM)
 FF9B7A90 unref_FF9B7A90 code
 FFB949D0 unref_FFB949D0 code
 FFAE1FC0 unref_FFAE1FC0 code

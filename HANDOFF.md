@@ -497,3 +497,21 @@ interpreted steps); 1.6M slices.
 - make finishers: 114 of 115 (Shang's two new ones run; Jade as before).
 - Checked: make recomp, 60M unchanged, abcheck 130M with inputs identical
   (97.5%).
+
+## Session 26 (2026-12-05): traces from the move runs, register jumps
+- make specials / make finishers now record --pcs and --jumps per run and merge
+  them into build/pcs/specials.{pcs,jumps} and finishers.{pcs,jumps}
+  (merge_traces in the Makefile); flow.py reads them like make pcs's.
+  Instructions reached from vectors or traces: 28605 -> 40443 (trace entries
+  952 -> 2021).
+- Register jumps: 176 = 24 returns (14 of them B-register links: the
+  diagnostics' MOVI routine,Bn; EXGPC Bn calls, returning with EXGPC Bn, also
+  after MOVE Bn,Rx ... MOVE Rx,Bn) + 128 observed/table + 24 unknown (was 42).
+  The rest take caller-passed or process/object-field targets.
+- unref_sabotage (FFB8E2A0, symbols.txt): unreferenced, picks one of five at
+  random (both/P1/P2 health 0 then restart the fight, hang, or P1 char = P2's).
+  The only disguised constants in the ROM (MOVI/SUBI or ADDI sums for the
+  health addresses and FF80D840). Nothing computes its entry; how it is
+  reached (if at all) is open.
+- Checked: make recomp, 60M unchanged, abcheck 130M with inputs identical
+  (97.5%).

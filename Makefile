@@ -74,6 +74,7 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # flow.py like the MAME traces (and register-jump targets for the listing): attract mode, a cold boot without CMOS, and the
 # scripted sessions in tools/inputs (coin_start runs on to game over and the
 # kombat kode screen; test_menu_N opens each test-menu item). Needs the CMOS that cpucompare saves.
+# make specials and make finishers add build/pcs/specials.* and finishers.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
 pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
@@ -89,15 +90,25 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	wait
 
 # Do every selectable fighter's special moves against an idle P2 and report the
+# Merge the per-run --pcs/--jumps of directory $(1) into build/pcs/$(2).{pcs,jumps}
+# (flow.py reads build/pcs like make pcs's traces; jump counts are summed).
+define merge_traces
+	mkdir -p build/pcs
+	sort -u $(1)/??_??.pcs > build/pcs/$(2).pcs
+	cat $(1)/??_??.jumps | awk '{c[$$1" "$$2] += $$3} END {for (k in c) print k, c[k]}' | sort > build/pcs/$(2).jumps
+	rm -f $(1)/??_??.pcs $(1)/??_??.jumps
+endef
+
 # attack ids and damage (tools/specials.py; one fight per move, ~5 minutes on 8 cores).
 # The hidden fighters' unlock flags are set after the pick (Shang Tsung's morphs into them).
 SPECIALS = build/specials
 specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py build/umk3_l12.moves.txt $(SPECIALS)
 	for m in $(SPECIALS)/??_??.moves; do \
-		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --poke 10621E0=1@2500,10621F0=1@2500,1062200=1@2500 --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --poke 10621E0=1@2500,10621F0=1@2500,1062200=1@2500 --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) --pcs $${m%.moves}.pcs --jumps $${m%.moves}.jumps > $${m%.moves}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
+	$(call merge_traces,$(SPECIALS),specials)
 
 # Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
 # one run each that wins two rounds by poking P2's health (animalities: three, with a
@@ -107,9 +118,10 @@ finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cm
 	python3 -I tools/specials.py finishers build/umk3_l12.moves.txt build/umk3_l12.flow.asm $(FINISHERS)
 	for m in $(FINISHERS)/??_??.moves; do \
 		b=$${m%.moves}; \
-		echo "$(RUN) $$(awk '{print ($$1 > 4000 ? 250000000 : 200000000)}' $$m) $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060,FF9F2190 > $$b.log 2>&1"; \
+		echo "$(RUN) $$(awk '{print ($$1 > 4000 ? 250000000 : 200000000)}' $$m) $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060,FF9F2190 --pcs $$b.pcs --jumps $$b.jumps > $$b.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py freport $(FINISHERS) > build/umk3_l12.finishers.txt
+	$(call merge_traces,$(FINISHERS),finishers)
 
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
