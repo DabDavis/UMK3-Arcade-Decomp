@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 42, 2026-12-05; session 42 pushed)
-- Decomp: 715 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 43, 2026-12-05; session 43 pushed)
+- Decomp: 738 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1010,5 +1010,23 @@ interpreted steps); 1.6M slices.
   (cpu_vs_hp's distance table walk), FFB291E0 (C if the opponent is a
   boss), FF9B2370 (small image object at FF9B24D0), FFA4E420.
 - Named 686 -> 715. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 43 (2026-12-05): text blocks, more top helpers
+- FFB71630 (38 calls) is text_block_load: A8 points at a ROM block of
+  longs loaded into A11 (font, e.g. FFB641F0), A10, A9 (position), A5
+  (colour), A1 (draw routine) and A0; the string follows (FF992A60:
+  "SHAO KAHN IS NO MORE"). text_block_print = load + text_print;
+  text_block_next steps to the next block after a string. The draw
+  routines text_draw_0 / _1 / _2 differ only in A14 = 0 / 1 / 2 (probably
+  the layout, not checked). text_style_a-d print the string at A8 in a
+  fixed style block; text_width sums a string's character widths.
+- Also: opp_is_boss, opp_hit_count, opp_set_idle, obj_set_image(_keep),
+  sound_send_clear, sound_3A, shake_6_6.
+- Still unnamed near the top: FFB397A0 (cpu_vs_hp's distance table walk),
+  FF9B2370, FFA4E420, FFA27460 (1062140 = 500h), FF947900 (process 7 per
+  index from FF9501F0).
+- Named 715 -> 738. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

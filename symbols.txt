@@ -1165,3 +1165,29 @@ FFB90640 cmos_stat_add       # A0 counter (bookkeeping audits), A1 added to it (
 FFB90750 cmos_stat_inc       # cmos_stat_add 1
 FFA61490 char_sound_jmp
 FFA613A0 char_anim_alt_jmp
+
+# Session 43: text blocks. A block in ROM: font (A11, e.g. FFB641F0 / FFB64D90), A10 / A9 (A9 = position),
+# A5 (colour), A1 = draw routine, A0, then the zero-ended string (e.g. FF992A60 "SHAO KAHN IS NO MORE").
+FFB71630 text_block_load     # A8 -> block: load A11, A10, A9, A5, A1, A0 from it; A8 is left on the string
+FFB71690 text_block_print    # text_block_load, then text_print
+FFB71510 text_block_next     # A8 past a string: align to 16 bits, load the next block and run its draw routine
+FFB6C200 text_print          # text_reset, then call the block's draw routine (A1) with A1 / A3 saved
+FFB6E210 text_reset          # 10BA390 = 0
+FFB6C2E0 text_draw_0         # draw routines: object flags 8008h, A14 = 0 / 1 / 2 (layout mode, not checked)
+FFB6C330 text_draw_1
+FFB6C380 text_draw_2
+FFB6C670 text_draw_38001     # object flags 8002h, A14 = 38001h
+FFB62D70 text_style_a        # print the string at A8 with the style block FFB63170 (text_block_load, text_print)
+FFB62E40 text_style_b        # the same with block FFB63240
+FFB62FE0 text_style_c        # block FFB633E0
+FFB63040 text_style_d        # block FFB634B0
+FFB9E110 text_width          # zero-ended string at A0: A1 = its width (per-char widths from font table FFB9C530)
+FFB291E0 opp_is_boss         # C when the opponent is Motaro (18h) or Kahn (19h)
+FF9EFF10 opp_hit_count       # A0 = the opponent's proc +390h (hit_count, used for combo special checks)
+FFA27E50 opp_set_idle        # opp_set_entry process_idle: the opponent stops (finishers)
+FFA3ED20 sound_3A            # sound_send 3Ah
+FFAF1F50 shake_6_6           # shake_screen 60006h
+FFB59430 sound_send_clear    # sound_send with A3 = 0, then sound_slots_clear
+FF807AF0 obj_set_image       # A1 = image header: oflags from its +60h, new blit parts ... (A4 = oflags kept bits)
+FF807AD0 obj_set_image_keep  # obj_set_image with A4 = the object's current oflags
+FFB20B90 x_distance_jmp
