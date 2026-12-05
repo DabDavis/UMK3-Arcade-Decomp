@@ -74,7 +74,8 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # flow.py like the MAME traces (and register-jump targets for the listing): attract mode, a cold boot without CMOS, and the
 # scripted sessions in tools/inputs (coin_start runs on to game over and the
 # kombat kode screen; test_menu_N opens each test-menu item; bot_tower is run --bot through two
-# whole towers, Motaro, Shao Kahn and the ending, ~6 min; two_on_two plays a 2 on 2 match
+# whole towers, Motaro, Shao Kahn and the ending, ~6 min (the Novice tower; bot_tower1-3 are
+# --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
 # Kitana's ending and the credits). Needs the CMOS that cpucompare saves.
 # make specials and make finishers add build/pcs/specials.* and finishers.* (merged per-run traces).
@@ -87,6 +88,9 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_start.txt --pcs build/pcs/coin_start.pcs --jumps build/pcs/coin_start.jumps > /dev/null & \
 	$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_player_normals.txt --pcs build/pcs/two_player.pcs --jumps build/pcs/two_player.jumps > /dev/null & \
 	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --pcs build/pcs/bot_tower.pcs --jumps build/pcs/bot_tower.jumps > /dev/null & \
+	$(RUN) 3500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 1 --pcs build/pcs/bot_tower1.pcs --jumps build/pcs/bot_tower1.jumps > /dev/null & \
+	$(RUN) 4000000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 2 --pcs build/pcs/bot_tower2.pcs --jumps build/pcs/bot_tower2.jumps > /dev/null & \
+	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 3 --pcs build/pcs/bot_tower3.pcs --jumps build/pcs/bot_tower3.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --pcs build/pcs/two_on_two.pcs --jumps build/pcs/two_on_two.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
 	for k in 0 1 2 3 4 5 6 7; do \

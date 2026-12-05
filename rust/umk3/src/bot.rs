@@ -9,6 +9,8 @@
 //! with both bars full loses for the 1-player side) gets its health -1 at
 //! the end ("forced" in the output). Between fights the bot inserts coins and presses start / HP
 //! to get through the attract, credits, select, tower and result screens.
+//! On "choose your destiny" it moves right `tower` times first (--tower N,
+//! 0 = the leftmost, Novice) and then picks.
 //! Addresses are from symbols.txt. UMK3_BOTLOG=1 logs the CPU's actions and
 //! the hits P1 takes.
 
@@ -92,6 +94,10 @@ pub struct Bot {
     defending: bool,
     last_keys: [u16; 6],
     plan_kind: &'static [Step],
+    /// Towers to move right on "choose your destiny" (game_state 0Dh).
+    tower: u64,
+    /// Frame game_state 0Dh started.
+    destiny_start: u64,
 }
 
 fn word(bus: &Wolf, a: u32) -> u16 {
@@ -108,7 +114,7 @@ fn ram_ptr(bus: &Wolf, a: u32) -> bool {
 }
 
 impl Bot {
-    pub fn new() -> Self {
+    pub fn new(tower: u64) -> Self {
         Bot {
             plan: VecDeque::new(),
             menu_press: 0,
@@ -120,6 +126,8 @@ impl Bot {
             defending: false,
             last_keys: [0; 6],
             plan_kind: WALK,
+            tower,
+            destiny_start: 0,
         }
     }
 
@@ -142,6 +150,7 @@ impl Bot {
             }
             self.last_state = state;
             self.plan.clear();
+            self.destiny_start = frame;
         }
         if self.log {
             let k = [word(bus, ROUND_END), word(bus, P1 + WINS), word(bus, P2 + WINS), word(bus, P1 + HEALTH), word(bus, P2 + HEALTH), word(bus, P1 + STATE)];
@@ -158,6 +167,13 @@ impl Bot {
                 60..66 => Pad(Pad::START),
                 _ => Pad(0),
             },
+            // Choose your destiny: from 40 frames in, right (6 frames) every 20
+            // frames `tower` times, then HP as below (tower 0: HP at once, as before).
+            0xD if self.tower > 0 && frame < self.destiny_start + 40 + 20 * self.tower => {
+                let t = frame.saturating_sub(self.destiny_start + 40);
+                self.menu_press = frame;
+                Pad(if frame >= self.destiny_start + 40 && t % 20 < 6 { Pad::RIGHT } else { 0 })
+            }
             // Everything else (select, tower, versus, results, initials,
             // kode entry...): press HP now and then.
             _ => {

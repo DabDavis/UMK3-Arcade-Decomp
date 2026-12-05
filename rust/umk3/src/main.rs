@@ -94,6 +94,8 @@ struct Opts<'a> {
     recomp: bool,
     /// --bot: `run` plays P1 (bot.rs) and always wins; overrides --inputs.
     bot: bool,
+    /// --tower N: the bot's tower on "choose your destiny" (0 Novice .. 3).
+    tower: u64,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -361,7 +363,7 @@ struct Machine {
 impl Machine {
     fn new(prog: &str, o: &Opts) -> Self {
         let (cpu, bus) = load(prog, o);
-        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create), bot: o.bot.then(bot::Bot::new) }
+        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create), bot: o.bot.then(|| bot::Bot::new(o.tower)) }
     }
 
     /// The driver's work before an instruction: timers, frames, inputs,
@@ -947,6 +949,7 @@ fn main() -> ExitCode {
         pic: opt("--pic"),
         recomp: args.iter().any(|a| a == "--recomp"),
         bot: args.iter().any(|a| a == "--bot"),
+        tower: opt("--tower").map_or(0, |v| v.parse().expect("--tower N")),
         watch: opt("--watch"),
         procs: opt("--procs"),
         at: opt("--at"),
@@ -966,7 +969,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --bot, --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
+                 \x20      (--snd F: sound ROM image; run also takes --bot [--tower N], --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
             );
             ExitCode::FAILURE
         }

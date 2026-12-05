@@ -2,7 +2,7 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 33, 2026-12-05)
+## Start here (state after session 34, 2026-12-05)
 - Decomp: 410 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
@@ -10,12 +10,12 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
   the totals are not. Count with:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  43196 of 53356 listed instructions reached from vectors + run traces
-  (build/pcs, `make pcs`, now including the bot tower, 2 on 2 and tournament
-  runs); 19 unknown register jumps.
+  43647 of 53360 listed instructions reached from vectors + run traces
+  (build/pcs, `make pcs`, now including all four bot towers, 2 on 2 and the
+  tournament); 18 unknown register jumps.
 - Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
   input scripts (tools/inputs, incl. two_on_two and tournament; build/specials, build/finishers), `make specials`,
-  `make finishers`, and `run --bot` (bot.rs: plays P1 through whole towers;
+  `make finishers`, and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
   UMK3_BOTLOG=1). Session notes below say what each run showed.
 - Checks after any change that adds labels or touches the emulator:
   `make recomp`, then 60M with `--cmos build/mame/cmos.bin --gfx --snd --pic`
@@ -742,3 +742,21 @@ interpreted steps); 1.6M slices.
   identical (97.5%).
 - Next: name the tournament code (bracket screen, treasure select, the
   per-character endings, cast/credits) from build/pcs/tournament.pcs.
+
+## Session 34 (2026-12-05): run --bot --tower N, all four towers traced
+- Every earlier bot run took the leftmost tower (Novice: 6 fights + Motaro +
+  Kahn). `--tower N` (bot.rs): on choose your destiny (game_state 0Dh) the bot
+  waits 40 frames, presses right N times (6 frames every 20), then HP as
+  before; N = 0 keeps the old behaviour exactly. cpu_level follows the cursor
+  (watched: 0 -> N at frame 2558 + 20(N-1), FFA822F0), snapshots show the
+  four towers (taller ones with endurance "E" slots, "MASTER" labels).
+- Runs (same frames recompiled and interpreted): Warrior (1) 9 fights, ending
+  game_state 0Bh at frame 66696; Master (2) 10 fights, 77646; Grand Master (3)
+  11 fights, 85326 (~39K instructions a frame). "forced" time-outs 1/3/2.
+  Endurance rounds were not looked at separately (the log names the char at
+  the round result only).
+- make pcs: bot_tower1-3 (3500M/4000M/4500M interpreted, ~6 min together, each
+  goes on into the next game). New addresses: 51 / 82 / 191. flow.py: reached
+  43196 -> 43647, listing 53356 -> 53360, unknown register jumps 19 -> 18.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
