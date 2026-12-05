@@ -76,6 +76,10 @@ struct Opts<'a> {
     /// --at A[,B..]: `run` logs each time execution reaches these addresses
     /// (forces the interpreter).
     at: Option<&'a str>,
+    /// --poke A=V@F[,..]: `run` writes RAM word A (bit address, hex) = V (hex)
+    /// once frame F (decimal) is reached (forces the interpreter). A may be
+    /// [P]+OFF: OFF bits past the long stored at P, read at that frame.
+    poke: Option<&'a str>,
     /// --pcs FILE: `run` writes every executed program-ROM address, one hex
     /// per line (flow.py --entries input; forces the interpreter).
     pcs: Option<&'a str>,
@@ -435,7 +439,23 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     // One bit per program-ROM word executed (--pcs).
     let mut pcs: Option<Vec<u64>> = o.pcs.map(|_| vec![0u64; 0x10_0000 / 64]);
     let mut jumps: Option<std::collections::BTreeMap<(u32, u32), u64>> = o.jumps.map(|_| Default::default());
-    let rc = if watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
+    // (frame, pointer or 0, address or offset, value), latest frame first.
+    let mut pokes: Vec<(u64, u32, u32, u16)> = o.poke.map_or(vec![], |v| {
+        v.split(',')
+            .map(|p| {
+                let (av, f) = p.split_once('@').expect("--poke A=V@F");
+                let (a, val) = av.split_once('=').expect("--poke A=V@F");
+                let hex = |x: &str| u32::from_str_radix(x.trim_start_matches("0x"), 16).expect("--poke HEX=HEX@DEC");
+                let (ptr, a) = match a.strip_prefix('[').and_then(|r| r.split_once("]+")) {
+                    Some((ptr, off)) => (hex(ptr) & !15, hex(off)),
+                    None => (0, hex(a)),
+                };
+                (f.parse().expect("--poke A=V@F"), ptr, a, hex(val) as u16)
+            })
+            .collect()
+    });
+    pokes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    let rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
     let widx: Vec<usize> = watch.iter().map(|&a| ((a - 0x0100_0000) >> 4) as usize).collect();
     let mut wold: Vec<u16> = widx.iter().map(|&i| m.bus.ram[i]).collect();
     let mut proc_frames: Vec<u64> = o.procs.map_or(vec![], |v| v.split(',').map(|f| f.parse().expect("--procs F[,F..]")).collect());
@@ -467,6 +487,17 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
                     if site >= 0xFF80_0000 && matches!(op, 0x0120 | 0x0160 | 0x0920) {
                         *j.entry((site, m.cpu.pc)).or_default() += 1;
                     }
+                }
+                while pokes.last().is_some_and(|p| m.frame.count >= p.0) {
+                    let (f, ptr, a, v) = pokes.pop().unwrap();
+                    let a = if ptr == 0 {
+                        a
+                    } else {
+                        let i = ((ptr - 0x0100_0000) >> 4) as usize;
+                        (m.bus.ram[i] as u32 | (m.bus.ram[i + 1] as u32) << 16).wrapping_add(a)
+                    } & !15;
+                    m.bus.ram[((a - 0x0100_0000) >> 4) as usize] = v;
+                    println!("poke {a:08X}={v:04X} frame {f}");
                 }
                 if proc_frames.last().is_some_and(|&f| m.frame.count >= f) {
                     proc_frames.pop();
@@ -911,6 +942,7 @@ fn main() -> ExitCode {
         watch: opt("--watch"),
         procs: opt("--procs"),
         at: opt("--at"),
+        poke: opt("--poke"),
         pcs: opt("--pcs"),
         jumps: opt("--jumps"),
     };
@@ -926,7 +958,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --pcs OUT, --jumps OUT)"
+                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
             );
             ExitCode::FAILURE
         }

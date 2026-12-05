@@ -139,12 +139,243 @@ def report(out):
                   + (f"  (damage_player called at {', '.join(via)})" if via else ""))
 
 
-def main():
-    if sys.argv[1] == "report":
-        return report(sys.argv[2])
-    chars = parse(sys.argv[1])
-    out = sys.argv[2]
+# Finishers (specials.py finishers ...): fatalities, stage fatalities, animalities,
+# friendships, babalities. Each script wins the first two rounds at once (P2's
+# health poked to 1, P1 put next to P2 and HP), then in the "finish him" phase
+# (10622A0 = 3) puts the fighters at the distance the pre-check wants and does
+# the move. Positions are the integer word of obj xpos (+90h) through the
+# player blocks' obj pointers (p1 10609D0, p2 1061580).
+FIN_KINDS = {"2": "fatality", "4": "animality", "5": "animality", "6": "friendship", "7": "babality"}
+STAGE_FATALITY = "FFA27F70"
+P1_OBJ, P2_OBJ, P2_HEALTH = "[10609D0]+90", "[1061580]+90", "1061610"
+MERCY_GIVEN = "1062B10"            # set by the mercy action; animalities need it
+ROUND1, ROUND2, FINISH = 2700, 3200, 3300   # fights start at frame 2552
+P2_X = 0x2A0                       # P2's position for the finisher (round start: 1F0h / 2BFh)
+DIST_CHECKS = {0xFF9F10D0, 0xFF9F1020}   # compare the distance with A5..A6
+FAR = 0x120                        # distance for pre-checks without a range
+
+
+def parse_finishers(path):
+    """{char id: [(kind, action, pre, input tokens, trigger codes, on release, list's
+    code (the event that triggers the scan), frame window)]}."""
+    lists, chars, cur, cid = {}, {}, None, None
+    for line in open(path):
+        m = re.match(r"== (\w\w) ", line)
+        if m:
+            cid = int(m.group(1), 16)
+            chars[cid] = []
+            continue
+        m = re.match(r"  (\w+) (?:press|release)\s+list (\w{8})(?: = .*)?$", line)
+        if m:
+            code, cur = m.group(1), m.group(2)
+            if "=" in line:
+                chars[cid] += lists.get(cur, [])
+                cur = None
+            else:
+                lists[cur] = []
+            continue
+        if re.match(r"  \w+ (press|release)", line):
+            cur = None
+            continue
+        m = re.match(r"    \w{8} kind (\d) win\s+(\d+)\s+(.*?)\s+act (\w{8})(?: pre (\w{8}))?", line)
+        if m and cur is not None:
+            kind, win, act, pre = m.group(1), int(m.group(2)), m.group(4), m.group(5)
+            if kind not in FIN_KINDS and act != STAGE_FATALITY:
+                continue
+            seq = m.group(3).split()
+            mv = (kind, act, pre, seq[:-1], re.split(r"[+^]", seq[-1])[1:], seq[-1][0] == "^", code, win)
+            lists[cur].append(mv)
+            chars[cid].append(mv)
+    return chars
+
+
+def distance(asm, pre):
+    """The distance range (lo, hi) the pre-check at `pre` wants (either may be None),
+    or None: follows its straight-line code (and unconditional JRs) through the
+    single-bound tests (distance_to_opp, CMPI X,A3, JRC = at least X / JRHI = at
+    most X) to the shared compare with A5..A6."""
+    lo = hi = None          # from MOVI ..,A5 / A6
+    lo1 = hi1 = None        # single bounds
+    cmp = None
+    a = int(pre, 16)
+    for _ in range(60):
+        if a not in asm:
+            break
+        if a in DIST_CHECKS and lo is not None and hi is not None:   # fell through into it
+            lo1, hi1 = lo if lo1 is None else max(lo, lo1), hi if hi1 is None else min(hi, hi1)
+            break
+        ins = asm[a]
+        m = re.match(r"MOVI\s+(\w+)h,A([56])$", ins)
+        if m:
+            if m.group(2) == "5":
+                lo = int(m.group(1), 16)
+            else:
+                hi = int(m.group(1), 16)
+        m = re.match(r"CMPI\s+(\w+)h,A3$", ins)
+        cmp = int(m.group(1), 16) if m else cmp if re.match(r"JR(C|LO|HI|LS)\b", ins) else None
+        if cmp is not None and re.match(r"JR(C|LO)\b", ins):
+            lo1 = cmp
+        if cmp is not None and re.match(r"JRHI\b", ins):
+            hi1 = cmp
+        m = re.match(r"JR\s+(\S+)$", ins)
+        if m:
+            t = asm.get(m.group(1))
+            if t in DIST_CHECKS:
+                lo1, hi1 = lo if lo1 is None else max(lo, lo1), hi if hi1 is None else min(hi, hi1)
+                break
+            if t is None:
+                break
+            a = t
+            continue
+        if re.match(r"(JA|JUMP|RETS|RETI)\b", ins):
+            break
+        a = asm["next", a]
+    return None if lo1 is None and hi1 is None else (lo1, hi1)
+
+
+def load_asm(path):
+    """{address: instruction text, label: address, ("next", address): next address}."""
+    asm, prev = {}, None
+    for line in open(path):
+        m = re.match(r"([0-9A-F]{8}):\s+(.*?)\s*(?:;.*)?$", line)
+        if m:
+            a = int(m.group(1), 16)
+            asm[a] = m.group(2)
+            if prev is not None:
+                asm["next", prev] = a
+            prev = a
+            continue
+        m = re.match(r"(\S+):", line)
+        if m and prev is not None:
+            pass
+    # labels: "name:" lines precede their first instruction
+    lab = None
+    for line in open(path):
+        m = re.match(r"([^\s:;]+):(?:\s|$)", line)
+        if m and not re.fullmatch(r"[0-9A-F]{8}", m.group(1)):
+            lab = m.group(1)
+            continue
+        m = re.match(r"([0-9A-F]{8}):", line)
+        if m and lab:
+            asm[lab] = int(m.group(1), 16)
+            lab = None
+    return asm
+
+
+def finishers(moves, flow, out):
+    chars, asm = parse_finishers(moves), load_asm(flow)
     os.makedirs(out, exist_ok=True)
+    for cid, head in select_scripts().items():
+        seen = []
+        for mv in chars.get(cid, []):
+            if mv in seen:
+                continue
+            seen.append(mv)
+            kind, act, pre, seq, trig, release, code, win = mv
+            rng = distance(asm, pre) if pre else None
+            # No range: far, so the code's attack buttons miss (a hit ends the round);
+            # kind 5 wants 50h or less.
+            d = 0x40 if kind == "5" else FAR
+            if rng and None not in rng:
+                d = (rng[0] + rng[1]) // 2
+            elif rng and rng[0] is not None:
+                d = rng[0] + 0x20
+            elif rng:
+                d = max(0x20, rng[1] - 0x20)
+            # A release-triggered code holds its buttons from round 2's winning hit on
+            # (pressed later, they would attack); HP wins the rounds otherwise.
+            held = [code] if release else []
+            hit = [c for c in held if c in ("HP", "LP", "HK", "LK")][:1] or ["HP"]
+            lines = list(head)
+            lines += [f"{ROUND1 + 2} {ports(['HP'])}", f"{ROUND1 + 8} {ports([])}"]
+            rheld = [c for c in held if c != "BL"]          # BL would block the hit
+            lines += [f"{ROUND2 + 2} {ports(hit + rheld)}", f"{ROUND2 + 8} {ports(rheld)}"]
+            # BL held through a code with U keeps P1 from jumping; it is let go
+            # before the end (the move may not allow it). The other trigger codes
+            # (buttons the move lets be held) go down first, then the list's own code.
+            # Steps are spread over the frame window, so attacks in the code end first.
+            # Friendships and babalities fail once BL was pressed (finisher_check? reads
+            # the frame of the last BL press, 1062490/10624A0): no guard, no BL.
+            # A code of buttons ends with the trigger press itself (press_hist holds
+            # it when the scan runs), so that last element is not pressed twice.
+            inp = " ".join(seq) + (" ^" if release else " +") + "+".join(trig)
+            if seq and seq[-1] == code:
+                seq = seq[:-1]
+            guard = ["BL"] if "U" in seq and kind not in "67" else []
+            mods = [c for c in trig if c != code and not (c == "BL" and kind in "67")]
+            # A code read from press_hist (its newest code a button) must not get extra
+            # presses: its last button stays down if the move lets it be held, the other
+            # trigger buttons are not pressed. A stick code holds them all along (some
+            # pre-checks want them held: sub_FF9D6EC0, "hold BL+RN, D D F U").
+            if seq and seq[-1] not in ("U", "D", "B", "F"):
+                mods = [seq[-1]] if seq[-1] in mods else []
+            else:
+                held = held + [c for c in mods if c not in held]
+            gap = max(2 * STEP, (win - 8) // max(1, len(seq)))
+            t = FINISH
+            lines.append(f"{t - 4} {ports(guard + held)}")
+            # A last D stays down too: some pre-checks read the stick (Sonya's friendship
+            # B F B D +RN wants down held, sub_FF826E50).
+            last = seq[-1:] if seq[-1:] == ["D"] != [code] or seq[-1:] and seq[-1] in mods else []
+            for i, c in enumerate(seq):
+                lines.append(f"{t} {ports(guard + held + [c])}")
+                if not (i == len(seq) - 1 and last):
+                    lines.append(f"{t + STEP} {ports(guard + held)}")
+                t += gap
+            # The guard lets go first (the trigger may be BL itself).
+            if release:
+                lines += [f"{t} {ports(mods + last)}"]
+            else:
+                lines += [f"{t} {ports(held + mods + last)}", f"{t + 2} {ports(held + mods + last + [code])}"]
+            lines.append(f"{t + 10} {ports([])}")
+            pokes = []
+            for r in (ROUND1, ROUND2):
+                pokes += [f"{P2_HEALTH}=1@{r}", f"{P1_OBJ}={P2_X - 0x30:X}@{r}", f"{P2_OBJ}={P2_X:X}@{r}"]
+            pokes += [f"{P2_OBJ}={P2_X:X}@{FINISH - 10}", f"{P1_OBJ}={P2_X - d:X}@{FINISH - 10}"]
+            if kind in "45":
+                pokes.append(f"{MERCY_GIVEN}=1@{FINISH - 10}")
+            base = os.path.join(out, f"{cid:02X}_{len(seen) - 1:02d}")
+            what = "stage fatality" if act == STAGE_FATALITY else FIN_KINDS[kind]
+            with open(base + ".txt", "w") as f:
+                f.write(f"# specials.py finishers: character {cid:02X}: {what} {inp}\n")
+                f.write("\n".join(lines) + "\n")
+            with open(base + ".moves", "w") as f:
+                f.write(f"{FINISH} {act} {pre or '-'} {d:X} {what.replace(' ', '_')} {inp}\n")
+            with open(base + ".pokes", "w") as f:
+                f.write(",".join(pokes) + "\n")
+
+
+def freport(out):
+    """Per finisher: did the pre-check pass (C set at FF9F2060) and did the action run."""
+    for cid in sorted(GRID):
+        names = sorted(n for n in os.listdir(out) if re.fullmatch(f"{cid:02X}_\\d\\d\\.moves", n))
+        if not names:
+            continue
+        print(f"== {cid:02X} {CHARS[cid]}")
+        for name in names:
+            t0, act, pre, d, what, *inp = open(os.path.join(out, name)).read().split()
+            t0, act = int(t0), int(act, 16)
+            pre = None if pre == "-" else int(pre, 16)
+            ev, states = [], []
+            lpath = os.path.join(out, name[:-6] + ".log")
+            for line in open(lpath) if os.path.exists(lpath) else ():
+                w = line.split()
+                if w and w[0] == "at" and int(w[5]) >= t0:
+                    ev.append((int(w[1], 16), int(w[3], 16)))
+                elif w and w[0] == "watch" and w[1] == "01060960" and int(w[4]) >= t0:
+                    states.append(w[2].split("->")[1].lstrip("0") or "0")
+            ran = any(e[0] == act for e in ev)
+            called = [i for i, e in enumerate(ev) if e[0] == pre]
+            passed = any(e[0] == 0xFF9F2060 for e in ev[called[0]:]) if called else False
+            res = ("ran" if ran else "not matched" if not called and pre
+                   else "pre-check passed, kind checks failed" if passed or not pre else "pre-check failed")
+            print(f"  {what.replace('_', ' '):15s} {' '.join(inp):24s} act {act:08X} dist {d:>3s}h  {res}"
+                  + (f"  states {','.join(states)}" if ran and states else ""))
+
+
+def select_scripts():
+    """{char id: input lines that coin up, join P2 and pick the character}."""
+    heads = {}
     for cid, (right, down) in GRID.items():
         head, t = [HEADER.rstrip("\n")], 1260
         for code, n in (("F", right), ("D", down)):
@@ -152,6 +383,21 @@ def main():
                 head += [f"{t} {ports([code])}", f"{t + 4} {ports([])}"]
                 t += 20
         head += [f"{t + 20} {ports(['HP'])}", f"{t + 26} {ports([])}"]
+        heads[cid] = head
+    return heads
+
+
+def main():
+    if sys.argv[1] == "report":
+        return report(sys.argv[2])
+    if sys.argv[1] == "finishers":
+        return finishers(*sys.argv[2:5])
+    if sys.argv[1] == "freport":
+        return freport(sys.argv[2])
+    chars = parse(sys.argv[1])
+    out = sys.argv[2]
+    os.makedirs(out, exist_ok=True)
+    for cid, head in select_scripts().items():
         seen = []
         for addr, seq, trig in chars.get(cid, []):
             if (addr, seq, trig) in seen:

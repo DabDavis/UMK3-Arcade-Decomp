@@ -23,13 +23,13 @@
 0106A100 frames_avg         # (avg + 2*this) / 2
 0106A110 proc_pool          # 169 processes of 6F0h bits (proc_init)
 
-# game_state values (seen in runs: 1 2 3 4 5 7 8 0Bh 0Dh 13h 14h; 11h from the code; from nearby strings: the rest; ? = guess):
+# game_state values (seen in runs: 1 2 3 4 5 7 8 0Bh 0Dh 11h 13h 14h; from nearby strings: the rest; ? = guess):
 #  (coin_start loses on: 5 -> 3 -> 0Bh -> 13h -> 1; the test button gives 8, the test menu)
 #  1 attract   2 fight   3 credits/continue ("KREDITS REQUIRED")   4 fighter select
 #  5 round result ("<NAME> WINS")   6 round setup   7 round intro ("ROUND 1", "FIGHT!")
 #  8 test menu / diagnostics   9 versus screen? (2-player, before the fight)
 #  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
-#  0Dh choose your destiny   11h stage fatality (the stage fatality code sets it)
+#  0Dh choose your destiny   11h stage fatality (seen: make finishers, set by FFADF350)
 #  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
 # set_game_state skips the change while in attract (1); most sites store directly.
 
@@ -106,8 +106,32 @@ FF9D71F0 move_babality        # action of every kind 7 move
 FFA3F5B0 move_friendship      # action of the kind 6 moves
 FF9F8640 move_fatality_a      # actions of most kind 2 moves
 FF9F86D0 move_fatality_b
-FF9F0D00 fatality_check?      # pre-check of most fatalities
-FF9F1900 finisher_check?      # pre-check of every friendship/babality
+FF9F0D00 fatality_check?      # pre-check of most fatalities: distance 20h-50h, then round_end = 3
+FF9F1900 finisher_check?      # pre-check of every friendship/babality: fails if this side pressed BL
+                              # (bl_press_frame set), then round_end = 3
+FF9F1180 mercy_check          # pre-check of the shared "D D ^RN" (kind 3)
+FF9F2190 mercy                # kind 3 action: round_end = 3 again, mercy_given = 1
+FF9F2060 check_pass           # SETC; RETS: the pre-checks' success exit (FF9F2080: CLRC, fail)
+# Finish-him conditions (make finishers: 112 of the 113 finishers run; see HANDOFF).
+0105F330 timer_tens           # round timer digits; the ones count down every 33 frames
+0105F340 timer_ones
+010622A0 round_end            # 0 fighting, 1 P1 won the round, 2 P2 won (FF80C130), 3 finish him
+                              # (finish_him_start, mercy); the finisher kinds (2/3/6/7) want 3
+01062B10 mercy_given          # set by mercy; animalities (kinds 4/5) want it
+FF812810 finish_him_start     # match won: if finish_him_allowed, round_end = 3 and the finish-him phase
+FF810230 finish_him_allowed   # C set unless a fighter is 17h-19h or the timer reached 0
+FF81C330 button_frame_ptrs    # per button (HP LP BL HK LK RN, 64 bits each): two pointers to words
+                              # (P1, P2 at +10h) that the button events set to frame_count
+01062450 hp_press_frame       # P1 (P2 at +10h); the second copies start at 1062590
+01062490 bl_press_frame
+FF9B83A0 frames_since_press   # A0 = one of these words (side from A8.1C0): A1 = frames since
+FF9D6EC0 buttons_held_exactly # A0/A1 = P1/P2 mask: C set when this side holds exactly those
+                              # (e.g. 40020h: "hold BL+RN" fatalities)
+FF825EC0 x_distance           # A3 = |A8 x - A13.opp_obj x| (integer parts, obj +90h)
+FF825F30 y_distance
+FF9B1510 fighter_grounded     # A8: C clear when yvel is 0 and ypos (+B0h) equals the process's +200h
+FF9B1400 opp_grounded         # the same for A13's opponent
+FF8230A0 stick_held           # A0 = this side's stick bits held (bit 1 down, read by Sonya's friendship)
 FF96B150 obj_stop            # A8: xvel = yvel = 0
 FF9BA1A0 anim_set_frame      # A8, A0 = frame: sets +1D0h, fills the blit parts (mirrored by oflags bit 4)
 FF8071B0 obj_insert          # A0 = object -> obj_list0, sorted
@@ -355,7 +379,8 @@ FFA9C5A0 move_table_3
 
 # Stage fatalities: 21 kind-0 moves (make moves) share the action stage_fatality,
 # with the pre-check stage_fatality_check: the stage must be 0, 7, 0Ah or 0Ch
-# (the stages with one), then fatality_check?. Not reached by make specials.
+# (the stages with one), then fatality_check?. Run by make finishers (stage 0Ch):
+# game_state becomes 11h about 20 frames later.
 01062260 stage               # word; the stage fatality code (FFADF330) branches on it too
 FF9F04E0 stage_fatality_check
 FFA27F70 stage_fatality

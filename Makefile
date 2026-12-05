@@ -98,6 +98,18 @@ specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 
+# Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
+# one run each that wins two rounds by poking P2's health, then does the move in
+# the finish-him phase at the pre-check's distance (tools/specials.py finishers).
+FINISHERS = build/finishers
+finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	python3 -I tools/specials.py finishers build/umk3_l12.moves.txt build/umk3_l12.flow.asm $(FINISHERS)
+	for m in $(FINISHERS)/??_??.moves; do \
+		b=$${m%.moves}; \
+		echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060 > $$b.log 2>&1"; \
+	done | xargs -P8 -I{} sh -c '{}'
+	python3 -I tools/specials.py freport $(FINISHERS) > build/umk3_l12.finishers.txt
+
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
 # factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
@@ -129,4 +141,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers

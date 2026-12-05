@@ -122,6 +122,11 @@ def main():
                         print(f"      (P2 buttons {l(a + 0x20):08X}, not {p2_bits(mask):08X}: P2 may not hold the button P1 may)")
                     if seq(a + 0x100).translate(str.maketrans("BF", "FB")) != seq(a + 0xA0):
                         print(f"      (facing left: {seq(a + 0x100)})")
+                    if w(a + 0xA0 + 16 * 5):
+                        # match_input_seq reads codes until a 0: a full facing-right field
+                        # runs on into the facing-left copy.
+                        print(f"      (no 0 after 6 codes: facing right, the matcher reads"
+                              f" {seq(a + 0x100)} {seq(a + 0xA0)})")
                     a += 0x160
     if "--entries" in sys.argv:
         with open(sys.argv[sys.argv.index("--entries") + 1], "w") as f:

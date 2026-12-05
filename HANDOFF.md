@@ -425,3 +425,45 @@ interpreted steps); 1.6M slices.
 - make specials logs the _box/_desc entries too: Liu Kang's F F +HP+LK and
   F F +LP+LK are attack 11h. The only damage without an attack id left is
   Sheeva's stomp (damage_obj).
+
+## Session 24 (2026-12-04): finishers
+- `umk3 run ... --poke A=V@F[,..]`: writes RAM word A = V at frame F (interpreter);
+  A may be `[P]+OFF` (OFF bits past the long at P, read then), e.g.
+  `[10609D0]+90` = P1's obj xpos integer.
+- `make finishers` (tools/specials.py finishers/freport, ~4 min on 8 cores):
+  one run per fatality, stage fatality, animality, friendship and babality
+  (113). Each wins rounds 1 and 2 by poking P2's health to 1 and putting P1
+  next to P2 for an HP (fights start at frame 2552 for every character), then
+  in the finish-him phase (round_end = 3, ~3208-3510) puts the fighters at the
+  distance the pre-check wants (read statically from its MOVI A5/A6 or
+  CMPI X,A3 + JRC/JRHI) and does the code. Report:
+  build/umk3_l12.finishers.txt. **112 of 113 run**; stage fatalities set
+  game_state 11h (now seen).
+- What the scripts had to learn (all ROM behaviour):
+  - a code of buttons ends with the trigger press (press_hist already holds
+    it), so LK RN RN HK +HK is four presses, not five; same for a stick code
+    ending in its list's direction;
+  - attack buttons in a code need the window's spacing (the fighter must be
+    grounded and not attacking: fighter_grounded, process +210h bits 1Ch);
+  - U in a code jumps unless BL is held; but friendships/babalities fail
+    after any BL press (finisher_check? reads bl_press_frame);
+  - "hold" codes: buttons_held_exactly (e.g. BL+RN held through Smoke's
+    D D F U, Liu Kang's U D U U); release codes (^HP) hold the button from
+    round 2's winning hit (Shang Tsung's animality also wants HP held 40h+
+    frames: frames_since_press); Sonya's friendship wants down still held.
+  - animalities need mercy_given (poked here; mercy itself is not run).
+- Jade's B F B F B F +LP fatality (FF9DDE20) fills the 6-code field with no 0,
+  so match_input_seq reads on into the facing-left copy: 12 codes
+  (F B F B F B B F B F B F) within 48 frames, and her B F +LP (window 16,
+  checked first) must not match, so the last B must be 17+ frames old. Done by
+  hand with 1-frame taps (build/tmp/jt1.txt; the fatality ran); a repeated
+  direction needs 2+ neutral frames to be logged twice. moves.py now notes it.
+- Named: round_end, mercy_given, timer digits, finish_him_start/allowed,
+  button_frame_ptrs, bl/hp_press_frame, frames_since_press,
+  buttons_held_exactly, x/y_distance, fighter/opp_grounded, stick_held, mercy,
+  mercy_check, check_pass.
+- Checked: make recomp, 60M unchanged (PC=FF805C80 cycles=171054732
+  blits=84407, recompiled); old specials scripts byte-identical. abcheck not
+  rerun (names only, no new block starts).
+- Next: run mercy itself (round 3), Shang Tsung's morphs, the 42 unknown
+  indirect jumps.
