@@ -72,9 +72,16 @@ struct obj reg=A8
 .F0  oflags                 # bit 4: mirror the image
 .160 flags                  # fighters: bit 11 halves, bit 12 quarters damage taken (set by some
                             # reactions, e.g. reaction_table FFADE750: quarter when the attacker is
-                            # Liu Kang); each bit has a set/clear routine ending in FF9B08E0
+                            # Liu Kang); each bit has a set/clear routine ending in FF9B08E0.
+                            # bit 1 anim_tick uses anim_step (else anim_step_b); bit 3 the throw
+                            # check (FF825520) skips the opponent?; bit 4 draw a shadow at floor_y
+                            # (FF801480); bit 5 keeps bit 4 off; bit 7 the camera uses ground_y,
+                            # not ypos (FF9490E0); bit 8 attack_check skips it; bit 0Ah no edge
+                            # clamp, no push, ignored by the camera
+.140 palette                # word: palette number (palette_get; low byte = slot)
 .180 scale                  # 1000100h at alloc (y.x, 8.8?)
 .1A0 blit_parts long  # buffer anim_set_frame fills, one entry per image part
+.1C0 side                   # word: 1 P1, 2 P2 (frames_since_press, side_word)
 .1D0 frame      long  # current animation frame (list of image headers)
 .1F0 char                   # word: character id (fighters)
 010608C0 obj_free
@@ -163,6 +170,8 @@ struct proc reg=A13
 .1E0 anim_count             # word: ticks left on this frame (anim_tick)
 .1F0 action                 # word: what the fighter is doing (e.g. 503h, 604h set by reactions); opp_action
 .200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
+.390 react_count            # byte: +1 per reaction (react_common)
+.190 attached_obj long      # an object the fighter owns (e.g. a projectile; delete_attached_obj)
 .290 air_routine long       # fighter_jump: called every frame in the air (0 = none)
 # Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
 # sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
@@ -414,7 +423,7 @@ FF9B2B50 damage_obj          # A8 = victim object (side from p1_obj), A10 = dama
 FF9B2AA0 damage_opponent     # A0 = damage, victim = A13.opp_obj
 
 # Session 27: the most-called helpers (by caller count).
-0105F460 floor_y?            # word: height_above_floor = this - ypos
+0105F460 floor_y             # word: height_above_floor = this - ypos; shadows are drawn here
 0105D8A0 shake_y             # word: view y offset, moved +/- by shake_screen
 01062100 sound_muted         # nonzero: sound_call and sound_send do nothing
 FF805810 fighter_clamp_x     # A2 = fighter: x kept within A0..A1 (view +3Ah..+15Fh) unless flags bit 0Ah,
@@ -507,3 +516,60 @@ FFB90B90 adj_get             # A0 = adjustment n -> its value (adj_defaults[n] i
                              # mileena/ermac/classic_subzero_unlocked come from n = 1Fh-21h
 FFB90D20 adj_set             # A0 = n, A1 = value; fixes the checksum
 FFB915B0 adj_defaults        # long per adjustment
+FF9AFFF0 flags_set_free_x    # bit 0Ah (FF9B0060 clears it, FF9B00D0 bit 9)
+FF9B0060 flags_clr_free_x
+FF9B0130 flags_set_200
+FF9B0190 flags_set_4
+FF9B01F0 flags_set_shadow    # bit 4
+FF9B0250 flags_clr_shadow
+FF9B02B0 flags_set_no_throw? # bit 3
+FF9B0310 flags_clr_no_throw?
+FF9B04F0 flags_set_1
+FF9B0910 flags_set_1_list    # flags_set_1 on each object of the list at A0 (linked through +0)
+FF9B0550 flags_no_shadow     # bit 4 off, bit 5 on
+FF9B05D0 flags_clr_20
+FF9B0710 flags_clr_unhittable  # bit 8
+FF9B0770 flags_set_unhittable
+FF9B07D0 flags_set_cam_ground  # bit 7
+# Palettes: 5Ah slots of 40h bits at 105BB30 (+0 ROM palette pointer, +20h use count).
+0105BB30 palette_slots
+FF968A30 palette_get         # A0 = ROM palette: its slot's number (use count + 1), loading it into a
+                             # free slot if none holds it (A0 = n << 8 | n)
+FF969050 palette_release     # A0 = palette number: use count - 1 (lockup 1 bad number, 2 below 0)
+FF968570 obj_palette_release # A0 = object (+140h)
+FF807440 obj_remove          # A0 out of obj_list0 into obj_free (lockup 0Ah when not in the list)
+FF8073B0 obj_remove_list1
+FF807410 obj_remove_list_a4  # A4 = list
+FF9B6FF0 obj_delete          # obj_palette_release + obj_remove
+FF9B7050 obj_delete_list1
+FFB594D0 sound_slots_clear   # zero 10B90B0..10B91F0 (the table sound_call searches)
+FFB9DE20 diag_text           # B6 link (no RAM): A0 = string, A1 = position, A3 = colour; glyphs from
+                             # FFB9C530 (char - 20h), drawn straight into VRAM
+FFB9EE00 diag_boot_screen    # (from FF818140) "REVISION 1.2", "SOUND SYSTEM VERSION" ... via diag_text
+FF9B3E60 char_long           # A0 = table of longs by character: A0 = table[A8.char]
+FF9B3ED0 char_jump_nz        # JUMP to char_long(A0) unless 0 (then return)
+FF9B3F20 char_jump           # JUMP to char_long(A0) (fatality/animality/friendship actions: per-character code)
+FF9B3F50 char_word           # A0 = table of words by character: A0 = table[A8.char]
+FFAEB880 hit_react_begin     # the victim, the frame after damage_player (seen from hit_reactions
+                             # FFAE9130/FFAE86F0, normals run): action 503h, react_common, then the
+                             # per-character table at A0 (char_jump_nz), air or ground branch
+FFAEE630 react_common        # react_count + 1, gravity 0, flags bits 2 5 7 8 off and shadow on,
+                             # attack 0, face_opponent, fighter_stop
+FF9AF680 random_range        # A0 = n, A1 = base: A0 = base + 0..n-1
+FFA1B040 sound_group_9       # sound_group_pick(9)
+FFA1B080 opp_no_shadow       # flags_no_shadow on the opponent
+FFB58140 pick_random_inline2 # pick_random_inline with 2 inline longs
+FFB581B0 pick_random_inline5
+FFA27E80 opp_set_entry_stub
+FFA27F10 char_sound_stub2
+FFA27F40 char_anim_alt_stub
+FFAB56C0 set_action_500      # A13 action = 500h
+FF9B5FB0 delete_attached_obj # A13 attached_obj: obj_delete (and process_kill of its +20h process when
+                             # its flags bit 1 is set), then 0
+FF9B1650 facing_opponent     # C set when A8's mirror bit matches the opponent's side (bit 4 = facing left)
+FF9B9860 z_set_51            # obj z = 51h
+FF9B9890 z_set_4E            # obj z = 4Eh
+FF9B9F50 char_anim_alt_skip
+FF9B30A0 obj_create_flag1    # obj_create, flags_set_1
+FF9B8320 side_word           # A0 = P2 << 16 | P1: A0 = the word for A8's side
+FFBAA5C0 read_dips?          # reads 187FFA0 (byte-swapped, inverted) bit by bit

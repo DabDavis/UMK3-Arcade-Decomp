@@ -544,3 +544,24 @@ interpreted steps); 1.6M slices.
 - Next on the caller list: font drawing FFB9DE20 (glyphs FFB9C530), the
   reaction helper FFAEB880 (action 503h), flags setters FF9B04F0-FF9B08E0,
   FFB0DF70 (process 201h from a table of 0Dh), FF9B6FF0, FF9B6460.
+
+## Session 28 (2026-12-05): flags bits, palettes, reactions
+- obj flags (+160h) bits read from their tests: 1 anim_tick's stepper, 3 the
+  throw check (FF825520, range 40h) skips the opponent (guess: no_throw?), 4
+  draw a shadow at floor_y (FF801480: parts squashed to 1/4 height), 5 keeps
+  the shadow off, 7 the camera uses ground_y, 8 attack_check skips it, 0Ah no
+  edge clamp / push / camera. Set/clear routines named (flags_set_*).
+- Palettes: palette_get / palette_release (5Ah slots at 105BB30, use counts),
+  obj +140h palette; obj_remove / obj_delete (+ list1 variants).
+- hit_react_begin (FFAEB880): seen with --at in the two_player_normals run, the
+  victim calls it the frame after damage_player (from FFAE9130, FFAE86F0);
+  react_common (FFAEE630), proc +390h react_count, +190h attached_obj.
+- diag_text (FFB9DE20): the boot diagnostics' RAM-free text drawer ("REVISION
+  1.2", "SOUND SYSTEM VERSION"); char_long/char_word/char_jump (per-character
+  tables; the finisher actions jump through char_jump).
+- obj +1C0h side (1 P1, 2 P2), side_word; read_dips? (187FFA0).
+- Named 891 -> 938 of 4110.
+- Checked: make recomp, 60M unchanged (--cmos, recompiled and interpreted),
+  abcheck 130M with two_player_normals identical (97.8%).
+- Next: FFA27C90/FFA274C0 (finisher sound/flow), FFB0DF70 (process 201h
+  table), FF9B6460 (screen reset?), FFAB5540, FF9B87F0 (move an object along).
