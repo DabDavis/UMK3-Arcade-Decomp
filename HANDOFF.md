@@ -1,7 +1,51 @@
-# Handoff: static recompiler (started 2026-12-04)
+# Handoff: UMK3 decomp + Wolf-unit emulator
 
-Last pushed commit: see git log (session 3: ADSP spin-loop skip). Commit and push
-only when asked.
+Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
+
+## Start here (state after session 32, 2026-12-05, session 32 committed)
+- Decomp: 410 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+  flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
+  totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
+  dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
+  the totals are not. Count with:
+  awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
+  (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
+  42204 of 53353 listed instructions reached from vectors + run traces
+  (build/pcs, `make pcs`, now including the bot tower run); 21 unknown
+  register jumps.
+- Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
+  input scripts (tools/inputs, build/specials, build/finishers), `make specials`,
+  `make finishers`, and `run --bot` (bot.rs: plays P1 through whole towers;
+  UMK3_BOTLOG=1). Session notes below say what each run showed.
+- Checks after any change that adds labels or touches the emulator:
+  `make recomp`, then 60M with `--cmos build/mame/cmos.bin --gfx --snd --pic`
+  recompiled and interpreted must give `PC=FF805C80 cycles=171054732
+  blits=84407` (without --cmos the numbers differ), and `umk3 abcheck ...
+  130000000 ... --inputs tools/inputs/two_player_normals.txt` must say
+  identical (97.8% recompiled).
+- Next, in order of value:
+  1. Finish the boss code (session 32 named the structure): Motaro's moves
+     (FFB14620, FFB18080, FFB19580 seen in his fights), the boss reaction
+     overrides (table entries 0-9), FFB15E30 (both bosses), FFB18300 (a walk-in
+     shared with FFB27140); the still-unnamed bot-run code: FF98E940 (palette
+     ramp at game_state 1), FF80F4F0 (end of round, FF812800), FFAA6CD0 (a
+     projectile hit), FFABBBB0/FFABC930 (throw: hop back / 62Eh landing for 1Ah).
+  2. The CPU opponent (FFB20CB0-FFB3Axxx, 337 functions): cpu_think's
+     branches, the per-character answers (FFB26F00, FFB22690), FFB29000.
+  3. Keep going down the most-called unnamed functions (session 27 method:
+     sort flow.funcs by callers): FFB397A0, FFB2BBF0's handlers, FF9B3440,
+     FFB71630, FFAA8220.
+  4. Optional bot work (only if tower testing needs it): pre-emptive block vs
+     the CPU's 116h walk-in strings, projectile answers, choosing the
+     fighter/tower.
+- Gotchas: --watch takes absolute addresses only (P1's object was 1030450,
+  P1 proc 10739B0, P2 proc 10740A0 in the scripted fights); bot runs play
+  differently under --recomp and the interpreter; /tmp is small, use
+  build/tmp.
+
+# History
+
+## Static recompiler (started 2026-12-04)
 
 ## Goal (agreed with the user)
 A **cycle-exact** recompiler for the main TMS34010 code: the same cycles,
@@ -646,3 +690,30 @@ interpreted steps); 1.6M slices.
   between --recomp and the interpreter (it acts at frame ends, which fall on
   different instruction boundaries), so the traced run is interpreted.
   Checked after: make recomp, 60M unchanged, abcheck 130M identical (97.8%).
+
+## Session 32 (2026-12-05): the bosses, blood drops, the tower screen
+- Method: build/pcs/bot_tower.pcs minus every other trace (2146 addresses),
+  grouped by containing function; then `run --bot --at ...` (interpreted,
+  4500M, UMK3_BOTLOG=1, log build/tmp/botat.log) to see which fight each
+  routine runs in, and `--snap` for the tower screen.
+- Bosses: char_case_inline (inline word = entry) sends Motaro (18h) to
+  motaro_table FFB13E30 and Shao Kahn (19h) to kahn_table FFB13BD0. Entries
+  0-9 are reaction overrides (hit_react_begin's A6 via FFAEBBD0; Kahn turns
+  some off with kahn_no_override), 10h think (motaro_think FFB14090,
+  kahn_think FFB15400), 11h boss_finish, 12h FFB5FB90's (anim 3001Eh).
+  Kahn's moves named from their code and the run (kahn_charge, kahn_leap,
+  kahn_attack_0/1/2, kahn_projectile = move_table_3 1Dh); Motaro's projectile is
+  1Fh; boss_wait.
+- move_slide (FFA54820): move_table_2 10h/15h, LP+BL+LK for Sub-Zero, Reptile,
+  classic Sub-Zero (faster); the CPU used it in the tower.
+- Blood drops: blood_drop_create(2) / _proc(_flip), palettes by character
+  (cyborgs and 0Bh/13h/19h differ); 3+ per uppercut-type hit.
+- tower_screen / tower_climb (FFA826A0): snapshots at frames 6960-7040 show the
+  portrait moving up the stone tower; cpu_level indexes the tower table
+  FFA82F70, so cpu_level is the tower pick.
+- Reactions seen on P1 in the boss fights: react_0C (507h), react_63/65/67
+  (reaction_table indexes); process_idle (FF9B8550).
+- Named 389 -> 410 of 4201. Listing unchanged (53353, 21 unknown jumps).
+- Checked: make recomp, 60M unchanged (--cmos; PC=FF805C80 cycles=171054732
+  blits=84407, recompiled and interpreted), abcheck 130M with
+  two_player_normals identical (97.8%).

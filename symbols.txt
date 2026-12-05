@@ -634,7 +634,7 @@ FFB3A0F0 opp_action_stub
 01062270 cpu_skill           # 0-9; 0 at game over, 9 in the attract demo fights (FF9BE0A0)
 01062280 human_streak        # rounds the human side won in a row (- when the CPU wins)
 01062FB0 cpu_level           # 0-3 (4+ = 1): sets the skill floor (FF8162B0) and step (FF8162F0);
-                             # stored at FFA822F0 with the streak reset (the tower pick?)
+                             # stored at FFA822F0 with the streak reset (the tower pick: tower_climb indexes the tower table with it)
 FF815D40 cpu_skill_update    # at the end of a 1P match (coin_start: streak -> FFFFh after the 2-0 loss): human won -> streak + 1, 3+ wins -> skill 9,
                              # else skill + step; CPU won -> streak - 1 ... ; then the floor
 FF816230 cpu_level_get       # A1 = cpu_level (4+ -> 1)
@@ -654,3 +654,41 @@ FFB294C0 opp_hit_react       # C when the opponent's action is 503h (hit_react_b
 FFB29730 opp_approaching     # C when the opponent's xvel points toward A8
 FFB225F0 cpu_vs_air          # opponent in the air: per-character answer (FFB22690 via FFB26F00), else CLRC
 FFB21C90 cpu_maybe_wait?     # timer tens > 3 and 30%: jumps to FFB22D80 with A10 = C0h, A11 = D0h
+
+# Session 32: code the bot tower run reached (Motaro, Shao Kahn, the tower screen).
+# Bosses: char_case_inline sends Motaro (18h) and Shao Kahn (19h) through a table of
+# code pointers indexed by the inline word: 0-9 the reaction overrides (hit_react_begin's
+# A6, via FFAEBBD0), 10h think (from cpu_think), 11h finish him (FFB29CC0), 12h FFB5FB90's.
+FFB13BD0 kahn_table
+FFB13E30 motaro_table
+FFB14090 motaro_think        # --at: every decision in the Motaro fights (also Kahn's unused 0Ah-0Fh)
+FFB15400 kahn_think          # distance bands 60h / 90h / E0h, random lists of kahn_* moves
+FFB14C50 boss_finish         # both bosses' entry 11h: one of three random moves
+FFADBB00 kahn_no_override    # A6 = 0 for Shao Kahn (no boss reaction override); from the hit reactions
+FFB15FC0 boss_wait           # stance for A10 = C0h ticks (or 30h-5Fh), turn to face, back to think
+FFB16860 kahn_charge         # walks in at 8.0 (anim 19h), attack 3 each frame until it hits (seen, Kahn fight)
+FFB16F70 kahn_leap           # unhittable hop at the opponent (yvel -4, xvel A.0, anim 14h), attack 5 (seen)
+FFB162F0 kahn_attack_2       # do_attack anim 1Ah, attack id 2
+FFB164C0 kahn_attack_1       # do_attack anim 11h, attack id 1
+FFB16690 kahn_attack_0       # do_attack anim 0Eh, attack id 0
+FFAA45D0 kahn_projectile     # move_table_3 1Dh (kahn_think via FFB16200): anim 17h, a side proc flies at A.0
+FFAA4120 motaro_projectile   # move_table_3 1Fh (motaro_think via FFB14CF0): anim 6, side proc at A.0
+FFA54820 move_slide          # action 210h, xvel 8.0 at the opponent (B.0 for classic Sub-Zero): move_table_2
+                             # 10h (Sub-Zero) and 15h (Reptile, classic Sub-Zero), LP+BL+LK; seen from the CPU
+# Blood drops (blood_effect's pieces): an object per drop with a random up speed, falling until
+# floor_y - 1Dh. Seen in batches of 3+ on every uppercut-type hit in the bot run.
+FFB126B0 blood_drop_create   # obj_create image FFD699A0, palette by the bleeder's char (blood_drop_palettes)
+FFB126F0 blood_drop_create2  # same with image FFD6CBE0
+FFB129A0 blood_drop_palettes # long by char: FFDB4240 red; 7/8/0Eh (cyborgs) FFB139D0; 0Bh/13h/19h FFB13AD0
+FFB120F0 blood_drop_proc     # random speeds from the process (+230h..+2B0h), falls with A10 = 4000h gravity
+FFB12160 blood_drop_proc_flip
+# The tower screen between fights (--snap, bot run frame 6935-7040: the player's portrait moves
+# up a level of the stone tower, next to the next opponent).
+FFA81D90 tower_screen
+FFA826A0 tower_climb         # cpu_level picks the tower: table FFA82F70, 40h bits per tower
+FF9B8550 process_idle        # sleep 40h, forever (processes parked here; opp_proc +E0h tested against it)
+# Reactions seen on P1 in the boss fights (reaction_table index; hit_reactions = index - 2).
+FFAE9090 react_0C            # action 507h, half damage, boss override 8; Kahn skips it (kahn_no_override)
+FFAE7EB0 react_63            # blood x2, big shake; Motaro's 30h-damage hit (dx ~40h)
+FFAE7720 react_65            # boss override 1, air: react_63
+FFAE7A80 react_67            # blood x2, knocked back 6.0 up -6
