@@ -78,7 +78,7 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
 # Kitana's ending and the credits; ejb_menu_N opens item N of the secret EJB menu). Needs the CMOS that cpucompare saves.
-# make specials, make finishers and make treasures add build/pcs/specials.*, finishers.* and treasures.* (merged per-run traces).
+# make specials, make finishers, make treasures and make kodes add build/pcs/specials.*, finishers.*, treasures.* and kodes.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
 pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
@@ -154,6 +154,19 @@ treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin 
 	done | xargs -P8 -I{} sh -c '{}'
 	$(call merge_traces,$(TREASURES),treasures)
 
+# The VS-screen kombat kodes (tools/kodes.py reads the 48 from the ROM): one run each of
+# tools/inputs/two_player_normals.txt with the kode's six digits poked while the VS screen
+# is up, and P2's health poked to 1 at 2700 so that P1 wins round 1 (the "winner battles"
+# kodes need a winner), 400M instructions. ~10 minutes on 8 cores.
+KODES = build/kodes
+kodes: interp build/umk3_l12_prog.bin build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	mkdir -p $(KODES)
+	python3 -I tools/kodes.py build/umk3_l12_prog.bin > $(KODES)/kodes.txt
+	while read i code handler pokes; do \
+		echo "$(RUN) 400000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_player_normals.txt --poke $$pokes,1061610=1@2700 --watch 1060960,1062AF0 --pcs $(KODES)/kd_$$i.pcs --jumps $(KODES)/kd_$$i.jumps > $(KODES)/kd_$$i.log 2>&1"; \
+	done < $(KODES)/kodes.txt | xargs -P8 -I{} sh -c '{}'
+	$(call merge_traces,$(KODES),kodes)
+
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
 # factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
@@ -185,4 +198,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures kodes

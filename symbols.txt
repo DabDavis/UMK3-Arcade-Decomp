@@ -239,7 +239,124 @@ FF9AA6F0 credits_screen      # state 3
 FFA614D0 mode_select         # state 14h
 FFB65C30 enter_initials      # state 0Ah
 FF98BA40 kombat_kode_entry   # state 13h
-FFACCDA0 hidden_realm        # state 12h
+FFACCDA0 hidden_realm        # state 12h: "Beware the realm of Rellim Ohcanep", then the Penacho/Miller
+                             # shooter (two ships, rows of 44 enemies). Ends after 708h x 3 frames, when
+                             # either ship has no lives left, or 0C0h frames after the last enemy dies.
+                             # Reached from treasure_ohcanep, ejb_penacho_miller and two more callers.
+# The shooter's RAM (used nowhere else).
+010B8E90 realm_lives1        # P1 ship lives (3)
+010B8EA0 realm_ship1         # P1 ship object (0 while dead)
+010B8EC0 realm_shots1        # 4 longs: P1 shot objects
+010B8F40 realm_fire_prev1    # P1 fire held last frame (a shot per press)
+010B8F50 realm_lives2
+010B8F60 realm_ship2
+010B8F80 realm_shots2
+010B9000 realm_fire_prev2
+010B9010 realm_formation_x   # the enemy rows' x offset (enemies sit at char/+200h plus these)
+010B9020 realm_formation_y
+010B9070 realm_enemies_left  # 2Ch at the start; realm_win when it reaches 0
+010B90A0 realm_over          # set by realm_set_over: the main loop ends
+FFACDA20 realm_win           # last enemy killed: sound 6Dh, sound off, realm_over after 0C0h frames
+FFACDB90 realm_lose          # a ship out of lives (or the time up): sound 82h, the same
+FFACDDC0 realm_set_over
+FFACDE10 realm_ship_anim     # every third frame: flips each ship between its two images
+FFACE080 realm_ships_create  # 3 lives each, both ships
+FFACE110 realm_ship2_create
+FFACE230 realm_ship1_create
+FFACE350 realm_ships_move    # sticks -> x speeds (2 per step), held inside x 5..182h
+FFACE480 realm_ship_clamp
+FFACE590 realm_shots_update  # each shot slot: drop the shot once it leaves the top
+FFACF350 realm_shoot1        # sound 80h, a shot above P1's ship, y speed -5
+FFACF490 realm_shoot2
+FFACF5D0 realm_shot_place
+FFACF6F0 realm_stick1        # A0 = -1 left / +1 right (IN0 bits 2/3)
+FFACF7A0 realm_stick2        # IN0 bits 10/11
+FFACF850 realm_fire1         # A0 = 1 while HP (bit 4) is held
+FFACF8D0 realm_fire2         # bit 12
+FFACEF60 realm_bomb_drop     # an enemy's bomb (trc FFACF1C0 falls until y 104h or a ship hit)
+FFACF950 realm_ships_hit     # A8 = object: bit 0 it touches ship 1, bit 1 ship 2
+FFACFA80 realm_ship_killed   # A0 = realm_ships_hit bits: explosion, lives -1, respawn 64h frames later,
+                             # then the lives check (realm_lose)
+FFAD03E0 realm_shots_hit     # A8 = enemy: C set if any shot hits it (shot and enemy removed, burst)
+FFAD05C0 realm_shot_hits     # A10 = shot slot
+FFAD08D0 realm_overlap       # A8, A9 objects: C set if their boxes overlap
+FFAD0B10 realm_enemies_create # realm_formation (table FFAD19E0), then the formation sway process
+FFAD1660 realm_formation
+FFAD2500 realm_enemy_proc    # in the formation; leaves it to dive at the ships (path tables, realm_path)
+FFAD0F70 realm_path          # A10 = path: velocity steps until EAC0EACh
+FFAD37B0 realm_steer         # x speed toward A0, at most A2
+FFAD4050 realm_explosion     # at A4 (ship hit)
+FFAD45B0 realm_burst         # at A4 (enemy shot)
+FFAD4E70 realm_stars         # the starfield (64h stars, FFAD51D0 each)
+FFAD1520 unref_realm_spawner code # no reference found: every 320h frames create FFAD3A40 (an object at a
+                             # random x that follows paths FFAD3DE0/E60/EE0)
+FFAD49B0 unref_realm_burst code # no reference found: 10 waves of sparks at A4 (like realm_burst)
+# VS-screen kombat kodes: six icon digits (vs_kode_digits) packed as hex into a long, looked up in
+# the long table FF8172C0 (48 kodes, 0 ends it; tools/kodes.py lists them, make kodes runs each).
+010622E0 match_count         # 1 at a new game (FF813FA0), +1 per match (FF8156C0)
+01062E10 vs_kode_digits      # 6 words (P1's three icons, then P2's)
+01062AF0 vs_kode_index       # the kode found (FFFFh none)
+01062AE0 kode_no_throws      # 100100 "throwing disabled" (also 022220)
+01062B00 kode_no_blocking    # 020020 "blocking disabled" (also psycho kombat)
+01062BE0 kode_fast_uppercut  # 788322 "fast uppercut recovery enabled"
+01062BF0 kode_unlimited_run  # 466466 "unlimited run"
+01062D10 kode_flags          # bits: 1 silent kombat, 2 throwing encouraged, 4 explosive kombat (2 on 2)
+01062230 kode_battle_on      # set when a kode's boss battle starts
+FF8108B0 vs_kode_check       # at the VS screen's end, first round only: digits -> vs_kode_index -> vs_kode_dispatch
+FF9A3800 vs_kode_dispatch    # switch_inline on vs_kode_index (64h entries, table FF9A38B0)
+FF9A6090 vs_kode_message     # A8 = the kode's text, shown over the VS screen
+FF9ADEF0 kode_flag_set       # kode_flags |= A0
+FF9ADF70 kode_flag_test      # Z clear if kode_flags & A0
+FF8122A0 humans_playing      # A0 = sides with p1_state/p2_state 1
+FF811E60 match_100_check     # two humans, match_count 64h, first round: hidden_realm (the 100th VS match)
+FF9A6020 kode_no_throws_set  # 100100
+FF9A5F10 kode_no_blocking_set # 020020
+FF9A5F90 kode_throws_encouraged # 010010 (flag 2)
+FF9A5A10 kode_p1_half        # 033000: P1's health 53h (kode_health_set)
+FF9A5AD0 kode_p2_half        # 000033
+FF9A56C0 kode_p1_quarter     # 707000: 29h
+FF9A5790 kode_p2_quarter     # 000707
+FF9A5860 kode_sans_power     # 044440 "Unikoriv referri: sans power": both health 1, wins 1
+FF9A5D60 kode_health_set     # process: A11 = player block offset (80h P1, 60h P2), A10 = health
+FF9A55F0 kode_dark           # 688422 "Dark kombat": dark_kombat_proc
+FF9A9000 dark_kombat_proc     # from the fight's start: the display hook 105D850 becomes FF9A9660 (dark),
+                             # back to the normal one (FF9A95C0) at times
+FF9A5520 kode_randper        # 460460 and 444444 "Randper kombat": randper_proc
+FF9A8A40 randper_proc        # while both are alive (and no kode battle): a grounded, idle fighter morphs
+                             # (randper_morph) every 40h..13Fh frames
+FF81F420 randper_morph       # process entry: the fighter becomes a random other char 0-14h
+FF9A4A20 kode_psycho         # 985125 "Psycho kombat": fast uppercut, unlimited run, no blocking,
+                             # randper_proc and psycho_proc
+FF9A4C90 psycho_proc         # powerbars off and on at random times (20h..3Fh frames)
+FF9A4ED0 kode_fast_uppercut_set # 788322
+FF9A4F60 kode_unlimited_run_set # 466466
+FF9A5400 kode_no_powerbars   # 987123
+FF9A4750 kode_silent         # 300300 "Silent kombat" (flag 1)
+FF9A3FF0 kode_explosive      # 227227, 2 on 2 only (flag 4)
+FF9A3EB0 kode_explosive_no_throws # 022220, 2 on 2 only
+FF9A5330 kode_realm          # 642468 "You are entering the land of Rellim": kode_realm_proc
+FF9A99E0 kode_realm_proc     # 80h frames, then hidden_realm
+FF9A5140 kode_battle_motaro  # 969141 "Winner of this round battles Motaro"
+FF9A50D0 kode_battle_kahn    # 033564
+FF9A5060 kode_battle_noob    # 769342
+FF9A4FF0 kode_battle_smoke   # 205205
+FF9A51A0 kode_battle_setup   # A14 = battle proc: only when called from the VS flow (return trc_FF809CA0),
+                             # which it replaces, so the battle runs when the round ends
+FF9A9C30 kode_battle         # A0 = char (16h smoke, 17h noob, 18h motaro, 19h kahn): the round's outcome,
+                             # then kode_battle_on, round_result, the winner against A0
+FF80F120 round_outcome       # A11 = outcome: jump table FF80F190 (0 P1 won, 1 P2 won, 2 back to the
+                             # caller, 3 a kode battle)
+FF9A4700 kode_stage_set      # A11 -> stage: the 16 "Kombat zone: ..." kodes (880088 subway ... 050050
+                             # Noob Saibot dorfen, stage 18h)
+FF9A49D0 kode_revision       # 999999 "Revision 1.2"
+FF9A5480 kode_msg_no_fear    # 282282 "No fear = EB button, skydive, max countdown"
+FF9A54D0 kode_msg_flippers   # 987666 "Hold flippers during casino run"
+FF9A47F0 kode_msg_knowledge  # 123926 "There is no knowledge that is not power"
+FF9A4980 kode_msg_tour       # 550550 "See the Mortal Kombat live tour !!"
+FF9A4930 kode_msg_rain       # 717313 "Rain can be found in the graveyard"
+FF9A4890 kode_msg_mxv        # 448844 "Don't jump at me - MXV"
+FF9A48E0 kode_msg_ef         # 122221 "Skunky !! - E.F."
+FF9A4840 kode_msg_eb         # 004400 "Whatcha gun do ? - E.B."
 FF948800 camera_proc         # id 6: scrolls to keep the fighters' midpoint near the view centre
 FFB47C90 health_fill_proc    # round start: both bars 0 -> A6h, 2 per frame
 FFB27050 jump_random_inline    # inline: count.16, then count x code pointer; jumps to a random one

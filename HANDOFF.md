@@ -2,21 +2,21 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 36, 2026-12-05; sessions 35-36 pushed df9a5a8)
-- Decomp: 464 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 37, 2026-12-05; session 37 pushed)
+- Decomp: 538 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
   the totals are not. Count with:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  45746 of 53360 listed instructions reached from vectors + run traces
+  46322 of 53377 listed instructions reached from vectors + run traces
   (build/pcs, `make pcs`, now including all four bot towers, 2 on 2, the
-  tournament and the EJB menu items; `make treasures` adds the treasures);
-  15 unknown register jumps.
+  tournament and the EJB menu items; `make treasures` and `make kodes` add
+  the treasures and the 48 VS kodes); 15 unknown register jumps.
 - Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
   input scripts (tools/inputs, incl. two_on_two, tournament, ejb_menu_N; build/specials, build/finishers), `make specials`,
-  `make finishers`, `make treasures`, and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
+  `make finishers`, `make treasures`, `make kodes` (tools/kodes.py), and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
   UMK3_BOTLOG=1). Session notes below say what each run showed.
 - Checks after any change that adds labels or touches the emulator:
   `make recomp`, then 60M with `--cmos build/mame/cmos.bin --gfx --snd --pic`
@@ -815,3 +815,37 @@ interpreted steps); 1.6M slices.
   130M two_player_normals identical (97.8%).
 - Next: hidden_realm (the shooter, state 12h: play it with a script), the
   2 on 2 code, mode_select's handlers, then the boss/CPU list above.
+
+## Session 37 (2026-12-05): the hidden realm shooter, the VS kombat kodes
+- hidden_realm (state 12h) is the Penacho/Miller shooter: two ships (P1 IN0
+  bits 2/3 move, 4 fires; P2 bits 10/11/12), 3 lives each, 44 enemies
+  (realm_enemies_left). Ends after 708h x 3 frames, when either ship is out
+  of lives (realm_lose), or after the last kill (realm_win). Its RAM and ~40
+  functions named realm_*. tools/inputs/ejb_menu_6.txt now plays it (both
+  ships sweep and fire): 688 -> 816 of 895 instructions. The win path was
+  checked with --poke 10B9070=1 (not in a script; 11 addresses).
+- Two unreferenced pieces in the shooter: unref_realm_spawner (FFAD1520) and
+  unref_realm_burst (FFAD49B0), added as `code` entries (listing 53360 -> 53377).
+- Other ways in: match_100_check (FF811E60: two humans, match_count 64h, the
+  first round = the 100th VS match) and the VS kode 642468.
+- VS kombat kodes: vs_kode_check packs the six icon digits (vs_kode_digits
+  1062E10) into a hex long, finds it in the 48-long table FF8172C0 ->
+  vs_kode_index -> vs_kode_dispatch -> kode_* handler (each sets a flag or
+  starts a process and shows its text with vs_kode_message). tools/kodes.py
+  lists them from the ROM; `make kodes` (~6 min) runs two_player_normals with
+  each kode poked at frame 2400 (VS screen 2222-2455) and P2's health poked to
+  1 at 2700 (the "winner battles" kodes need a round winner: without it
+  round_outcome takes case 3 and no battle starts) -> build/pcs/kodes.*
+  (+541 addresses). All 48 handlers run; the two explosive kodes only act in
+  2 on 2 (1062FF0 = 1).
+- Kode battles: kode_battle_setup replaces the VS flow's return
+  (trc_FF809CA0) so kode_battle (A0 = 16h Smoke, 17h Noob, 18h Motaro, 19h
+  Kahn) runs at the round's end; seen: Kitana vs Motaro.
+- randper_proc: a grounded idle fighter morphs (randper_morph) every
+  40h..13Fh frames; psycho_proc flashes the powerbars; kode_flags 1062D10.
+- flow.py: reached 45746 -> 46322; named 464 -> 538.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the 2 on 2 code (two_on_two.pcs) with the explosive kodes, the
+  kombat_kode_entry screen (state 13h), dark_kombat_proc's display hook,
+  then the boss/CPU list above.
