@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 49, 2026-12-05; session 49 pushed)
-- Decomp: 820 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 50, 2026-12-05; session 50 pushed)
+- Decomp: 831 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1103,10 +1103,26 @@ interpreted steps); 1.6M slices.
   replaces it with camera_follow_proc, which scrolls until A8's x is near
   the view centre (scroll_x_px + C7h); finishers use it. camera_stop (was
   proc6_stop) kills it; camera_kill also kills process 103h;
-  camera_set_2e0 starts another camera process (FF94B2E0, not read).
+  camera_scroll_to (named camera_set_2e0 at first) scrolls to the x in A9.
 - block_begin: action 700h is block (set at the BL press in the make
   specials runs, e.g. 0C_07 frame 2621).
 - Also draw_behind, copy_pos_nudge, cpu_answer_maybe, stubs.
 - Named 810 -> 820. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%), after all renames.
+
+## Session 50 (2026-12-05): human Smoke code, camera scroll, jump / land
+- camera_scroll_to (was camera_set_2e0) / camera_scroll_proc: the camera
+  steps scroll_x_px toward the x in A9.
+- Human Smoke: smoke_round_start (per-char hook, table FF8270B0) starts
+  process 2Ah human_smoke_hold for Smoke (Eh) when proc +210h bit 0 is set.
+  It checks the inputs each frame for 20h frames: left (P1) + HP + HK +
+  BL + RN held and LP / LK not (mask 70074h); then, if 1062150 = 0,
+  human_smoke_morph makes the fighter char 16h (sounds 81h / 36h,
+  char_palette_set). Read only: not run in the emulator (would need an
+  input script that picks Smoke). The P2 mask is 707800h / 407800h.
+- jump_up_begin (action 30Ah), land_begin (304h), opp_yvel, blood_drops,
+  process_create_same, char_palette_set, a stub.
+- Named 820 -> 831. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).

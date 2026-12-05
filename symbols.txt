@@ -1294,5 +1294,21 @@ FFAD4960 obj_set_image_keep2 # the same as obj_set_image_keep
 FFB20C80 char_sound_jmp3
 FF94B540 camera_follow_proc  # id 6: scrolls until A8's x is within 6 of scroll_x_px + C7h (the view centre)
 FF9AF840 camera_kill         # kill processes 6 (camera) and 103h, 105D890 = 0
-FF9AF6E0 camera_set_2e0      # replace the camera with process FF94B2E0
+FF9AF6E0 camera_scroll_to     # replace the camera with camera_scroll_proc: scroll until scroll_x_px is within 6 of A9
+FF94B2E0 camera_scroll_proc  # id 6: each frame step scroll_x_px toward A9 (the code camera_follow_proc shares)
 FF94B110 camera_speeds_clear # clear the words 105D8B0..105D9B0 (probably scroll steps; not checked)
+
+# Session 50: more helpers.
+FFACC540 jump_up_begin       # sound_group_pick 1, action 30Ah, anim 16h, fighter_jump (yvel -A.0, gravity 8000h)
+FFACC720 land_begin          # action 304h, sound 18h, anim 16h (from its landing frames)
+FFB29080 opp_yvel            # A0 = the opponent's yvel
+FFB07A30 char_palette_set    # palette_temp with the char's palette (FFB07AB0); used after a fighter's char changes
+FFB11E30 blood_drops         # A10 times: set up (FFB11F10) and blood_drop_spawn
+FFB82090 process_create_same # process_create with this process's id
+FFB3A060 fighter_stop_jmp2
+FF8272F0 smoke_round_start   # per-char hook (table FF8270B0 via FF9B3F00): spawn_misc_proc 1Fh; for Smoke (Eh) with
+                             # proc +210h bit 0 also process 2Ah human_smoke_hold
+FF827460 human_smoke_hold    # (read, not run) process: if this side holds left (P1) / its P2 bit + HP + HK + BL + RN (not LP / LK,
+                             # input mask 70074h) for 20h frames and 1062150 = 0, its fighter becomes human Smoke
+FF827870 human_smoke_morph   # spawn_misc_proc 1Eh, sounds 81h and 36h, char = 16h (fighter and p1/p2_char),
+                             # char_palette_set
