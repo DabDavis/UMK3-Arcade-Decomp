@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 41, 2026-12-05; session 41 pushed)
-- Decomp: 653 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 41b, 2026-12-05; session 41b pushed)
+- Decomp: 686 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -973,11 +973,25 @@ interpreted steps); 1.6M slices.
   zero over-runs into the next one). Chars 0-12h share one set; Motaro and
   Kahn have their own. Named the handlers for the normals (cpu_vs_hp, _lp,
   _hk, _lk, _sweep, _crouch_attack, _close_attack), cpu_vs_jump_in (308h),
-  and the bosses' catch-alls. The script: build/tmp/react.py (not in git;
-  ~30 lines, rewrite if lost).
+  and the bosses' catch-alls. The script: tools/cpu_react.py (session 41b).
 - Named 635 -> 653. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
 - Next: cpu_react's 0xx / 2xx / 6xx handlers (needs the action list: which
   action is which move; --watch the opponent's +1F0h in make specials runs
   would give 6xxh per special), then item 3 of "Start here".
+
+## Session 41b (2026-12-05): the opponent actions of the specials, cpu_react's answers
+- Reran the make specials fights (build/specials/??_??.txt, same pokes,
+  --recomp) with --watch 1073BA0 (P1's action, proc 10739B0 + 1F0h): logs
+  in build/tmp/act, per-move action lists in build/tmp/move_actions.txt.
+  Projectiles set 0xxh (then 604h after the throw), other specials 2xxh or
+  1xxh (e.g. 207h: Sonya F B HP and Kitana D B HP; 118h: Sheeva B D B HK).
+- Joined with tools/cpu_react.py: cpu_vs_projectile answers most
+  projectiles; 34 other handlers answer one character's special each,
+  named cpu_vs_<char>_<input> (move names not checked).
+- Named 653 -> 686. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: what each answer does (they call the cpu_* verbs), the 0xx/5xx
+  handlers that no special reached, then item 3 of "Start here".

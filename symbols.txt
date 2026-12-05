@@ -1093,3 +1093,41 @@ FFB1D920 motaro_vs_jump_in   # 308h
 FFB1BA30 kahn_vs_normal      # 1xxh except 11Ch (FFB1BAF0)
 FFB1B650 kahn_vs_2xx         # every 2xxh
 FFB1B760 kahn_vs_0xx         # 0-2Ah except 14h (FFB1B6D0)
+# cpu_react answers to specials. Opponent actions per special from the make specials runs with --watch on
+# P1's action (proc 10739B0 + 1F0h): projectiles are 0xxh (then 604h), other specials 2xxh or 1xxh.
+# Named by character and input (the moves' usual names are not checked here).
+FFB317E0 cpu_vs_projectile   # 1 Kano DB HP+LK, 2 Sonya DF LP, 3 Jax BF HP, 5 Nightwolf DB LP, 9 Sektor FF LP, E Kabal BB HP,
+                             # 10 Shang BB HP, 13 Liu Kang FF HP, 17 Sheeva DF HP, 1B Sindel FF LP, 1D Smoke/Scorpion BB LP,
+                             # 1E Kitana FF HP+LP, 20 Jade BF HP (and others), 23 Reptile FF HP; also 24, 27
+FFB31780 cpu_vs_jax_ffbb     # 4: Jax F F B B HP
+FFB31240 cpu_vs_subzero_dfhp # 6
+FFB30920 cpu_vs_sektor_fdbhp # 8
+FFB308C0 cpu_vs_cyrax_bblk   # A
+FFB307C0 cpu_vs_kunglao_bflp # C
+FFB33CC0 cpu_vs_shang_fbblk  # F
+FFB30640 cpu_vs_shang_bbf    # 11 Shang B B F HP, 12 B B F F HP
+FFB306E0 cpu_vs_liukang_fflp # 14
+FFB31140 cpu_vs_stryker_dbhp # 18
+FFB31040 cpu_vs_stryker_dblp # 19
+FFB313A0 cpu_vs_kabal_bbbrn  # 1C
+FFB325D0 cpu_vs_reptile_bb_ff # 21 Reptile B B HP+LP, 22 F F HP+LP
+FFB35640 cpu_vs_kunglao_du   # 206 Kung Lao D U
+FFB35860 cpu_vs_sheeva_du    # 20F Sheeva D U
+FFB35B20 cpu_vs_204_21A      # 204 Sonya B B D HK, 21A Kano F D F HK+LK
+FFB36220 cpu_vs_cyrax_fdbl   # 20A
+FFB364A0 cpu_vs_208          # 208 Sektor F F LK, Smoke F F LK
+FFB365B0 cpu_vs_scorpion_dbhp # 215
+FFB36630 cpu_vs_207          # 207 Sonya F B HP, Kitana D B HP
+FFB36A80 cpu_vs_liukang_ffhk # 20E (also 20B 20D 210 218 219)
+FFB36BC0 cpu_vs_205_214_217  # 205 Jax F F HK, 214 Nightwolf F F LK, 217 Jade D F LK
+FFB304F0 cpu_vs_213_216      # 213 Kabal B F LK, 216 Reptile B F LK
+FFB36D50 cpu_vs_stryker_ffhk # 211
+FFB377A0 cpu_vs_stryker_fblp # 212
+FFB382C0 cpu_vs_stryker_bfhp # 11C
+FFB383B0 cpu_vs_10F_11B      # 10F Sindel F F F HP, 11B Kitana B B B HP
+FFB38850 cpu_vs_jax_fflp     # 112
+FFB38880 cpu_vs_kano_dflp    # 111
+FFB38AD0 cpu_vs_sheeva_bdbhk # 118 (and 113)
+FFB38B70 cpu_vs_kunglao_fdfrn # 119
+FFB38E10 cpu_vs_kano_dfhp    # 117
+FFB38F30 cpu_vs_nightwolf_dfhp # 115
