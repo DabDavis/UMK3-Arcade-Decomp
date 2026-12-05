@@ -136,7 +136,11 @@ FF810230 finish_him_allowed   # C set unless a fighter is 17h-19h or the timer r
 FF81C330 button_frame_ptrs    # per button (HP LP BL HK LK RN, 64 bits each): two pointers to words
                               # (P1, P2 at +10h) that the button events set to frame_count
 01062450 hp_press_frame       # P1 (P2 at +10h); the second copies start at 1062590
+01062470 lp_press_frame
 01062490 bl_press_frame
+010624B0 hk_press_frame
+010624D0 lk_press_frame
+01062570 rn_press_frame
 FF9B83A0 frames_since_press   # A0 = one of these words (side from A8.1C0): A1 = frames since
 FF9D6EC0 buttons_held_exactly # A0/A1 = P1/P2 mask: C set when this side holds exactly those
                               # (e.g. 40020h: "hold BL+RN" fatalities)
@@ -238,7 +242,10 @@ FF99CC00 round_result        # state 5
 FF9AA6F0 credits_screen      # state 3
 FFA614D0 mode_select         # state 14h
 FFB65C30 enter_initials      # state 0Ah
-FF98BA40 kombat_kode_entry   # state 13h
+FF98BA40 kombat_kode_entry   # state 13h: "GAME OVER", "ENTER AN ULTIMATE KOMBAT KODE"; a row per locked hidden. A match
+                             # sets its unlock flag and CMOS adjustment (1Fh-21h = EDB0h), "FROM THIS POINT ON.... I AM AT
+                             # YOUR CONTROL" with the fighter, then attract. No match: "- INCORRECT CODE -" (5%: sound 8Fh).
+                             # The 10 words after that text (1797282834, FF98DCA0) are not referenced.
 FFACCDA0 hidden_realm        # state 12h: "Beware the realm of Rellim Ohcanep", then the Penacho/Miller
                              # shooter (two ships, rows of 44 enemies). Ends after 708h x 3 frames, when
                              # either ship has no lives left, or 0C0h frames after the last enemy dies.
@@ -319,8 +326,15 @@ FF9A5790 kode_p2_quarter     # 000707
 FF9A5860 kode_sans_power     # 044440 "Unikoriv referri: sans power": both health 1, wins 1
 FF9A5D60 kode_health_set     # process: A11 = player block offset (80h P1, 60h P2), A10 = health
 FF9A55F0 kode_dark           # 688422 "Dark kombat": dark_kombat_proc
-FF9A9000 dark_kombat_proc     # from the fight's start: the display hook 105D850 becomes FF9A9660 (dark),
-                             # back to the normal one (FF9A95C0) at times
+FF9A9000 dark_kombat_proc     # from the fight's start (1062150 set): dark_on; a dark_flash lights it for 18h frames
+                             # (light_on, then dark_on); light_on and done when a fighter's health is 0 or a kode battle
+FF9A94E0 dark_on             # frame_hook = dark_scroll, world_layers = 0 (saved in 1062FD0): only the HUD is drawn
+FF9A95C0 light_on            # frame_hook = world_scroll, world_layers back
+FF9A98C0 dark_flash          # 1062FC0 = 18h (callers FFA575F0, FFAC5FB0, FFAC7B80, FFAEB960)
+FF9A9660 dark_scroll         # frame_hook in the dark: moves the saved layers (+80h += +40h, +A0h += +60h), then world_scroll
+FF9A2E20 world_scroll        # the normal frame_hook in a fight (set by FF80D290)
+0105D830 world_layers        # long: the world's display list (ROM, 40h bits per layer; stage + fighters). 0: not drawn
+0105D850 frame_hook          # long: routine called every frame (FF8049B0 from FF81E5B0), 0 = none
 FF9A5520 kode_randper        # 460460 and 444444 "Randper kombat": randper_proc
 FF9A8A40 randper_proc        # while both are alive (and no kode battle): a grounded, idle fighter morphs
                              # (randper_morph) every 40h..13Fh frames
@@ -936,3 +950,25 @@ FFA69410 team_select         # 2 on 2 select (game_state 4): both sides playing,
 FFA6BA00 team_picker
 FFA6D6D0 team_picker_done    # ids Ch / Eh (the second picks): p1_state / p2_state = 4; process_die
 FFA6E670 pick_announce       # waits for process 108h to finish, then the name call (A10 + 28h)
+
+# Session 38b: the ultimate kombat kode screen (tools/inputs/kode_entry_*.txt: coin_start.txt's game
+# over, then the code entered; each run unlocks its character at frame 7641).
+FF9DFC40 mileena_check       # C set when mileena_unlocked (check_pass), else FF9F2080 (C clear)
+FF9DFCB0 ermac_check
+FF9DFD20 classic_subzero_check
+FF98B970 game_over_kode      # after game over: kombat_kode_entry unless all three hiddens are unlocked
+FF98D730 kode_digits_row     # one row of 10 digit objects (digit_images), chained through obj +20h; one row per locked hidden
+FF98E160 kode_digits_input   # every frame per row: digits 1-5 from P1's HP LP BL LK HK presses, 6-10 from P2's
+                             # (kode_digit_buttons); +1 a press (-1 with up held), wrapping 0-9
+FF98E380 kode_digit_press    # A0 = digit: its press word (kode_digit_buttons) -> obj +1D0h = the digit, image, palette
+FF98E800 kode_digit_buttons  # 10 longs: hp/lp/bl/lk/hk_press_frame P1, then P2
+FFA94050 digit_images        # long per digit 0-9: image header
+FF98D600 kode_digits_match   # A8 = row, A7 = its kombat_kodes row: C set when digit i == word i - i
+FF836CD0 kombat_kodes        # 3 rows of 10 words, digit + position (the code reads it at B00BDEEh + F482AEE2h):
+                             # Mileena 2226422264, Ermac 1234444321, Classic Sub-Zero 8183581835 (all three checked)
+FF98DD30 kode_entry_timer    # process 23h: the entry lasts while it lives (frames 7070-7641 in coin_start)
+FFB01470 two_on_two_title    # "TWO ON TWO\nKOMBAT" (FFB01A50) at the 2 on 2's start
+FFB5E230 round_end_p1_won    # round_end_jump's table FF826710 (by round_end 1-4): A2 = 1
+FFB5E250 round_end_p2_won    # A2 = 2
+FFB5D270 round_end_finish_him # round_end 3, a fighter's jump: the side ahead in wins (proc +210h bit 1 set) goes on
+                             # (FF9B15F0: FF81F920 or FFB29B60), the other one to FFB5D810 (faces the opponent)

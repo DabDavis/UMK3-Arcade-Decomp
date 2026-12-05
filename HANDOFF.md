@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 38, 2026-12-05; session 38 pushed)
-- Decomp: 567 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 38b, 2026-12-05; session 38b pushed)
+- Decomp: 585 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -884,6 +884,31 @@ interpreted steps); 1.6M slices.
 - Named 538 -> 567. flow: 15 unknown register jumps, problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
-- Next: the kombat_kode_entry screen (state 13h), dark_kombat_proc's display
-  hook, FFB01470 (2 on 2, sub_FFB62FE0), FFB5D270 (per-frame entry of the
-  FF826710 table, seen only in 2 on 2), then the boss/CPU list above.
+- Next: the boss/CPU list above.
+
+## Session 38b (2026-12-05): the ultimate kombat kode screen, dark kombat
+- kombat_kode_entry (state 13h) comes after game over (game_over_kode) while
+  any of Mileena / Ermac / Classic Sub-Zero is locked (mileena_check ...):
+  "ENTER AN ULTIMATE KOMBAT KODE", one 10-digit row per locked hidden.
+  Digits 1-5 are P1's HP LP BL LK HK, 6-10 P2's: a press adds 1 (up held:
+  -1), wrapping. The codes are in kombat_kodes (FF836CD0, digit + position,
+  addressed as B00BDEEh + F482AEE2h): Mileena 2226422264, Ermac 1234444321,
+  Classic Sub-Zero 8183581835. A match sets the unlock flag and CMOS
+  adjustment (1Fh-21h = EDB0h), shows "FROM THIS POINT ON.... I AM AT YOUR
+  CONTROL" with the fighter, then attract.
+- tools/inputs/kode_entry_{mileena,ermac,classic_subzero}.txt: coin_start.txt
+  (game over, the screen at 7058, entry 7070-7641), then the code; each
+  unlocks its character at 7641 (checked with --watch). In make pcs (500M
+  each): +95 addresses (the reveal).
+- Also named lp/hk/lk/rn_press_frame (from button_frame_ptrs).
+- Dark kombat (kode 688422, checked with --snap): dark_on clears world_layers
+  (105D830, the world's display list: stage and fighters vanish, the HUD
+  stays) and sets frame_hook (105D850) to dark_scroll, which keeps the saved
+  layers moving; dark_flash (1062FC0 = 18h) lights it for 18h frames.
+- Also: two_on_two_title, round_end_jump's table (round_end_p1_won/_p2_won,
+  round_end_finish_him; FFB5D270 was it, seen in 2 on 2's finish-him).
+- Named 567 -> 585. flow: 15 unknown register jumps, problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the boss/CPU list in "Start here" (Motaro's moves, boss reaction
+  overrides, ...).

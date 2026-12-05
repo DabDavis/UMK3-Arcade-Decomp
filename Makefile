@@ -98,6 +98,10 @@ pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bui
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_227227) --pcs build/pcs/two_on_two_expl.pcs --jumps build/pcs/two_on_two_expl.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_022220) --pcs build/pcs/two_on_two_expl2.pcs --jumps build/pcs/two_on_two_expl2.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
+	for k in mileena ermac classic_subzero; do \
+		$(RUN) 500000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/kode_entry_$$k.txt \
+			--pcs build/pcs/kode_entry_$$k.pcs --jumps build/pcs/kode_entry_$$k.jumps > /dev/null & \
+	done; \
 	for k in 4 5 6 7 9 10; do \
 		$(RUN) 300000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/ejb_menu_$$k.txt \
 			--pcs build/pcs/ejb_menu_$$k.pcs --jumps build/pcs/ejb_menu_$$k.jumps > /dev/null & \
