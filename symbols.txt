@@ -337,3 +337,14 @@ FF9BEB00 unref_FF9BEB00 code
 FFBA1840 unref_FFBA1840 code
 FFB920C0 unref_FFB920C0 code
 FF9692B0 unref_FF9692B0 code
+
+# Special-move dispatch: a move's action (move list +70h) is often a stub
+# "MOVK n,A0 / JR common" whose common jump goes to one of three dispatchers,
+# each "SLL 5,A0; ADDI table,A0; MOVE *A0,A0,1; JUMP A0" (tools/moves.py --entries
+# feeds the actions to flow.py; some were not found as code before).
+FFABF7E0 move_dispatch_1     # stubs jump via FF9D74A0; 33 slots, 8 of them 0
+FFABF840 move_table_1
+FFA4E4D0 move_dispatch_2     # stubs via FF9D79C0; checks A0 <= 1Dh, but the table has
+FFA4E590 move_table_2        #   29 entries (0-1Ch): 1Dh would jump through code words. No stub passes it.
+FFA9C540 move_dispatch_3     # stubs via FF9D8100; 45 entries
+FFA9C5A0 move_table_3

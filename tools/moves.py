@@ -2,7 +2,11 @@
 """Dump the special-move lists: for each character and button, the moves its
 press/release handler checks, with their input sequences.
 
-Usage: moves.py PROG.bin > build/umk3_l12.moves.txt
+Usage: moves.py PROG.bin [--entries FILE] > build/umk3_l12.moves.txt
+
+--entries FILE writes every handler, action and pre-check routine address, one
+per line, for flow.py --entries: the game jumps to them, so they are code
+(flow.py's scan of data pointers misses some).
 
 Tables (see symbols.txt): button_press_moves / button_release_moves hold a
 long per button (0 HP 1 LP 2 BL 3 HK 4 LK 5 RN; the press table also has 6 up
@@ -71,6 +75,7 @@ def main():
         return w(handler + 16) | w(handler + 32) << 16
 
     seen = {}
+    entries = set()
     for c, name in enumerate(CHARS):
         print(f"== {c:02X} {name}")
         for table, kind in ((PRESS, "press"), (RELEASE, "release")):
@@ -78,6 +83,7 @@ def main():
                 h = l(l(table + 32 * b) + 32 * c)
                 if not h:
                     continue
+                entries.add(h)
                 lst = movi_target(h)
                 if lst is None:
                     regs, a = {}, h
@@ -104,6 +110,7 @@ def main():
                 a = lst
                 while l(a):
                     pre = l(a + 0x50)
+                    entries.update(x for x in (pre, l(a + 0x70)) if x)
                     mask = l(a)
                     assert bname not in P1_BITS or mask & P1_BITS[bname] or kind == "release", hex(a)
                     combo = "".join("+" + b for b in BUTTONS if mask & P1_BITS[b] and b != bname)
@@ -116,6 +123,9 @@ def main():
                     if seq(a + 0x100).translate(str.maketrans("BF", "FB")) != seq(a + 0xA0):
                         print(f"      (facing left: {seq(a + 0x100)})")
                     a += 0x160
+    if "--entries" in sys.argv:
+        with open(sys.argv[sys.argv.index("--entries") + 1], "w") as f:
+            f.writelines(f"{x:08X}\n" for x in sorted(entries))
 
 
 if __name__ == "__main__":

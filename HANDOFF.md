@@ -377,3 +377,17 @@ interpreted steps); 1.6M slices.
 - 173 = 28 returns + 103 resolved + 42 unknown (diagnostics B-register links,
   pointers from object/process fields, caller-passed A10/A11 continuations).
 - Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).
+
+## Session 20 (2026-12-04): special-move dispatch, move entries
+- Move actions are mostly stubs "MOVK n,A0; JR common" -> one of three
+  dispatchers with tables (move_dispatch_1/2/3, move_table_1/2/3 in symbols.txt).
+  move_dispatch_2 bounds A0 <= 1Dh but its table has 29 entries (0-1Ch); no stub
+  passes 1Dh (latent off-by-one in the ROM).
+- tools/moves.py --entries writes handler/action/pre-check addresses
+  (build/umk3_l12.moves.entries, 309), passed to flow.py: 37 were not code
+  before (e.g. the stub FF9D73F0 showed as DW). +114 code words, problems 0.
+- Tried mapping special moves to attack ids statically (action -> dispatcher
+  -> table entry -> call graph -> attack_check A0 constant): only 3 moves reach
+  one (Jax B F / F F B B +HP+LP+LK and Kung Lao's F D F +RN, all 13h). Needs
+  runs doing each special instead.
+- Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).

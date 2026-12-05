@@ -33,8 +33,8 @@ build/umk3_l12.static.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv
 # Main listing: static analysis plus every address executed in MAME traces.
 PCS := $(wildcard build/mame/pcs/*.pcs build/pcs/*.pcs)
 JUMPS := $(wildcard build/pcs/*.jumps)
-build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(PCS) $(JUMPS)
-	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin $(if $(PCS),--entries $(PCS)) $(if $(JUMPS),--jumps $(JUMPS))
+build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(PCS) $(JUMPS) build/umk3_l12.moves.entries
+	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin --entries build/umk3_l12.moves.entries $(PCS) $(if $(JUMPS),--jumps $(JUMPS))
 
 # --- MAME tracing (see README) ---
 tracetools: build/pcset
@@ -48,8 +48,8 @@ tracecheck: build/umk3_l12.static.asm
 
 # Special-move lists per character and button (tools/moves.py).
 moves: build/umk3_l12.moves.txt
-build/umk3_l12.moves.txt: tools/moves.py build/umk3_l12_prog.bin
-	python3 -I tools/moves.py build/umk3_l12_prog.bin > $@
+build/umk3_l12.moves.txt build/umk3_l12.moves.entries: tools/moves.py build/umk3_l12_prog.bin
+	python3 -I tools/moves.py build/umk3_l12_prog.bin --entries build/umk3_l12.moves.entries > build/umk3_l12.moves.txt
 
 # Attack descriptors per character (tools/attacks.py).
 attacks: build/umk3_l12.attacks.txt

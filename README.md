@@ -16,6 +16,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
 - `tools/flow.py`: code-following disassembler (see below).
 - `tools/moves.py` (`make moves`): every character's special-move lists, decoded
   (`build/umk3_l12.moves.txt`: kind, input sequence, action and check routines).
+  It also writes `build/umk3_l12.moves.entries`, the handler, action and check
+  routine addresses, which flow.py takes as code entries (37 were not found before).
 - `tools/attacks.py` (`make attacks`): every character's attack descriptors (hit box,
   damage, hit and block reactions) by attack id (`build/umk3_l12.attacks.txt`).
 - `tools/coverage.py`: how much of the ROM is code, and which unreached regions still
@@ -292,7 +294,8 @@ first N syncs with the registers that differed.
    the 15 custom button handlers without an inline check (Kano, Jax, Sub-Zero,
    Cyrax, Shang Tsung, Smoke...), the special-move attack ids (0-0Eh, the
    normals, are named; `tools/inputs/two_player_normals.txt` gives an idle opponent
-   for such tests) and the 123 reactions, the other `+160h` object flags, the rest of the game-state handlers
+   for such tests; actions mostly go through `move_dispatch_1/2/3`, and a static
+   search from them reaches `attack_check` for only 3 moves, so this needs runs) and the 123 reactions, the other `+160h` object flags, the rest of the game-state handlers
    (switch at `FF808540`: what each state's start button does; the states themselves
    are listed in `symbols.txt`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
