@@ -1025,3 +1025,38 @@ FFB1F450 boss_react_hit      # override 0 (both), 1 (Motaro): grounded: grunt (c
                              # 1 most hits (react_63/65/67 ...), 2 FFADC410, 3 FFAEA060.., 4 FFADDE40.., 5 FFAE6200..,
                              # 6 FFAECB60.., 7 FFADA820, 8 react_0C, 9 FFAE6A20.. (0 = none). Also seen in the bot
                              # towers: Kahn 1 FFB200C0 (shake), 5 FFB20530, 9 FFB1FEF0 (shake); Motaro 5 FFB1F0E0.
+FF98E940 gradient_backdrop   # 31 bands of colour stepping up, then 32 down (fills via FF8082E0); the kode screen,
+                             # attract (FF9BF3F0) and others
+FF80DD20 health_outcome      # A11 = 0 P1 has more health, 1 P2, 2 equal
+FF80F4F0 round_decide        # after finish_him_start's no-finisher path (FF812800): health_outcome, then
+                             # round_outcome (tournament: FF80B6E0)
+FFABBBB0 sheeva_stomp_jump   # sound 7, back at 2.0, yvel -18h, gravity 1A000h (B D B +HK, make specials)
+FFABC930 sheeva_stomp_land   # anim 1Eh, shake, half damage flag, action 62Eh, damage_obj 1Ah
+# cpu_think's layout (FFB210E0): fighter_low -> cpu_stand_up; FFB25720; opp_hit_react -> cpu_punish;
+# back_to_edge -> cpu_cornered; then by x_distance: < 45h cpu_close, < 78h cpu_near, < F0h cpu_mid, else cpu_far.
+# Each band: cpu_vs_air first, then jump_random_inline lists (some by cpu_skill).
+FFB21430 cpu_far             # >= F0h: opponent approaching and in the air -> FFB2E320; cpu_maybe_wait?; skill < 6:
+                             # random of cpu_jump_far, cpu_run_in x2, cpu_projectile; else the same without the projectile
+FFB216A0 cpu_mid             # 78h..EFh: random of cpu_walk_in, cpu_run_in, cpu_jump_in, cpu_projectile, cpu_special_try
+FFB217E0 cpu_near            # 45h..77h: FFB39430 + cpu_chance(FFB39700) -> run in; else random (skill <= 4 / more)
+FFB21B50 cpu_close           # < 45h: random of FFB25C90, FFB25DA0, FFB25B80 (close attacks), cpu_walk_in_40
+FFB224C0 cpu_cornered        # cpu_chance(FFB22550: 100 100 100 600 650 700 750 800 800 850 by skill): cpu_run_in,
+                             # else cpu_walk_in
+FFB22FC0 cpu_punish          # opponent in hit reaction: < 60h FFB230F0, else run in while it lasts (FFB25120)
+FFB258F0 cpu_stand_up        # crouching at think: action 301h, anim 4 backwards
+FFB26F00 cpu_chance          # A0 = word table by cpu_skill (above 9: 7), random_permille of the entry
+FFB231C0 cpu_walk_in         # cpu_walk_to 40h, up to 1900h frames
+FFB234D0 cpu_run_in          # skill < 2: cpu_jump_in's check; else cpu_run_to 40h, 40h frames (FFB23530)
+FFB23290 cpu_jump_in         # x_distance B5h..F0h: jump at the opponent (FFB24600: x 4.0, yvel -7, anims 1Ah/1Bh),
+                             # else cpu_walk_in
+FFB24600 cpu_jump_params
+FFB24270 cpu_jump_far
+FFB23B00 cpu_projectile      # skill >= 2 (FFB23CC0), else FFB23910; then FFB23B30
+FFB23B30 cpu_projectile_go   # char_word(FFB23D50) = the character's projectile in move_table_3 (FFFFh: cpu_walk_in)
+FFB23D50 cpu_projectile_ids  # Kano 0, Sonya 1, Jax 2, Nightwolf 4, Sub-Zero 0Ch, ... (word by char)
+FFB23830 cpu_special_try     # skill < 3: FFB23910; else cpu_special_2
+FFB23890 cpu_special_2       # char_word(FFB23980) = a move_table_2 index (FFFFh: cpu_walk_in), via FFB39F60
+FFB25F00 cpu_walk_in_40      # cpu_walk_to 40h, 40h frames
+FFB22730 cpu_step_in         # cpu_walk_to 4Ah, 30h frames, then FFB25C90 or FFB25DA0
+FFAA6350 subzero_iceball     # move_table_3 0Ch = Sub-Zero's projectile (cpu_projectile_ids): anim 30024h; hit check 13h
+FFAA6CD0 subzero_iceball_hit # process on the hit (spawn_side_proc): the ball's object put on the opponent, flipped

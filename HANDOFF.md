@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 39, 2026-12-05; session 39 pushed)
-- Decomp: 621 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 40, 2026-12-05; session 40 pushed)
+- Decomp: 635 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -934,3 +934,27 @@ interpreted steps); 1.6M slices.
   130M two_player_normals identical (97.8%).
 - Next: the rest of item 1 (bot-run leftovers), then item 2, the CPU
   opponent: cpu_think's branches use the helpers named here.
+
+## Session 40 (2026-12-05): bot-run leftovers, cpu_think's layout
+- Leftovers from item 1: gradient_backdrop (FF98E940), health_outcome /
+  round_decide (FF80DD20 / FF80F4F0), sheeva_stomp_jump / _land (her
+  B D B +HK: the damage_obj call make specials saw), subzero_iceball /
+  _hit (move_table_3 0Ch, Sub-Zero's projectile per cpu_projectile_ids;
+  from the code, the hit side not looked at on screen).
+- Correction while doing it: the stubs at FF9D74xx-79xx go to
+  move_dispatch_2 (FF9D79C0), the ones ending at FF9D8100 to _3.
+- cpu_think: crouching -> cpu_stand_up, opponent stunned -> cpu_punish,
+  back to the edge -> cpu_cornered, then x_distance bands cpu_close (< 45h),
+  cpu_near (< 78h), cpu_mid (< F0h), cpu_far, each a random list of verbs:
+  cpu_walk_in / _run_in / _jump_in / _jump_far / cpu_projectile (per-char
+  move_table_3 index) / cpu_special_2 (per-char move_table_2 index) /
+  cpu_step_in / close attacks FFB25C90, FFB25DA0, FFB25B80 (they call the
+  player's own move routines, e.g. FF9F2650, FF9F22F0, FFAB6160).
+  cpu_chance = random_permille from a 10-word table by cpu_skill.
+- Named 621 -> 635 (some new names are labels inside cpu_think, not counted).
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the close attacks (FFB25C90 / 25DA0 / 25B80 -> FF9F2650 sweep?,
+  FF9F22F0, FFAB6160 char_jump), FFB25720 (skill <= 4 with 1062AD0),
+  FFB39430 (opponent Kano + an input bit), FFB2E320 (opponent 11h/12h/14h
+  ...), cpu_react's handlers (FFB2BBF0).
