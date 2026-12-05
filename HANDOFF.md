@@ -565,3 +565,21 @@ interpreted steps); 1.6M slices.
   abcheck 130M with two_player_normals identical (97.8%).
 - Next: FFA27C90/FFA274C0 (finisher sound/flow), FFB0DF70 (process 201h
   table), FF9B6460 (screen reset?), FFAB5540, FF9B87F0 (move an object along).
+
+## Session 29 (2026-12-05): finishers' kind, blood, HUD
+- finisher_kind (1062130), watched in make finishers runs 00_00..00_04:
+  1 fatality, 2 stage fatality, 3 animality, 4 friendship, 5 babality,
+  FFFFh at the end (finisher_end, FFA27C90). finisher_begin (A1 = kind),
+  fatality_begin.
+- blood_effect (FFB0DF70): --at in the normals run, called from the hit
+  reactions on both hits (A0 = 2, 4); --snap frame 3712 shows the red splash
+  on Scorpion (also both shadows on the floor). dip_options: read_dips? bit 0 ->
+  no_finishers (10621C0), bit 1 -> no_blood (10621D0); which DIP is unchecked.
+- hud_setup / hud_blits / hud_on, screen_reset(_hud), video_reset?, obj_shake,
+  obj_copy_pos, move_to_opponent, move_begin (start of most move actions),
+  obj_set_palette, spawn_side_proc (800h P1 / 700h P2).
+- Named 938 -> 959 of 4110.
+- Checked: make recomp, 60M unchanged (--cmos, recompiled and interpreted),
+  abcheck 130M with two_player_normals identical (97.8%).
+- Next: FFB397A0, FFB04340 (proc +210h bit 5), FFB2BBF0, FF9B3440 (process
+  109h + object), FFB71630, FFAA8220.

@@ -172,6 +172,7 @@ struct proc reg=A13
 .200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
 .390 react_count            # byte: +1 per reaction (react_common)
 .190 attached_obj long      # an object the fighter owns (e.g. a projectile; delete_attached_obj)
+.230 shake_obj  long       # obj_shake's object
 .290 air_routine long       # fighter_jump: called every frame in the air (0 = none)
 # Process ids seen (`umk3 run ... --procs F,..` lists the live ones; 276 process_create
 # sites, ids from their MOVI ..,A1): 1/2 P1/P2 fighter (p1_proc/p2_proc), 5 the game flow
@@ -573,3 +574,35 @@ FF9B9F50 char_anim_alt_skip
 FF9B30A0 obj_create_flag1    # obj_create, flags_set_1
 FF9B8320 side_word           # A0 = P2 << 16 | P1: A0 = the word for A8's side
 FFBAA5C0 read_dips?          # reads 187FFA0 (byte-swapped, inverted) bit by bit
+# Finisher kind (watched in make finishers runs 00_00..00_04): 1 fatality, 2 stage fatality,
+# 3 animality, 4 friendship, 5 babality, FFFFh when it has ended (round_result waits for it).
+01062130 finisher_kind
+FFA27680 finisher_begin      # A1 = kind (nothing if 10621C0 is set): finisher_kind, processes 100h/101h
+FFA274C0 fatality_begin      # finisher_begin(1) (not in attract), then the per-character code
+FFA27C90 finisher_end        # finisher_kind = FFFFh; sound_send 3Bh (animality) or 37h (not friendship)
+FF81D4D0 dip_options         # read_dips? bit 0 -> no_finishers, bit 1 -> no_blood (DIP switch meaning unchecked)
+010621C0 no_finishers        # finisher_begin does nothing (violence off?)
+010621D0 no_blood            # blood_effect does nothing
+FFB0DF70 blood_effect        # A0 = kind (< 0Dh, table FFB0E0F0): process 201h; seen on both hits of the
+                             # normals run, from hit reactions (A0 = 2, 4)
+FF9B87F0 obj_shake           # process-stack: A0 = dy << 16 | dx, A1 = ticks, A2 = count: A8 moves by (dx,dy)
+                             # and back, count times
+FF9B8780 opp_shake           # the same for the opponent's object
+FF9BCD40 obj_copy_pos        # object A0 takes A8's xpos/ypos (and facing, if A0's flags bit 1)
+FF9B86B0 move_to_opponent    # obj_copy_pos with A0 = A8, from the opponent's object
+0105F2F0 hud_blits           # fixed blits drawn every frame while hud_on (the loop at FF805390): health
+                             # bars, then the fighters' name plates (FF9A13A0 by p1_char/p2_char)
+01062120 hud_on
+FF99F9C0 hud_setup           # hud_on = 0, fills hud_blits
+FF806050 video_reset?        # display interrupt bit off, DMA control 0, display lists reset
+FF9B6510 screen_reset        # video_reset?, sound_slots_clear
+FF9B6460 screen_reset_hud    # screen_reset, hud_setup, palette_get(FFDD6F30)
+FFAB5540 spawn_side_proc     # A7 entry: process 800h (P1) / 700h (P2) (side_word 7000800h) sharing A13's opponent; A10 -> its +C0h
+FF9D9280 move_begin_action   # A1 = action, then move_begin
+FF9D92A0 move_begin          # start of most move actions: fighter_stop, set_on_ground, face_opponent,
+                             # flags_set_4, proc +210h bit 4 ...
+FFB57D90 pick_random_inline4
+FFB57EF0 pick_random_inline2b
+FF9BC550 anim_play_c         # process-stack: FF9BC5F0 (anim_step + more) each A0 ticks until the end
+FF9B7690 obj_set_palette     # A0 = ROM palette: release A8's, palette_get (lock 7 when full)
+FFAB6040 char_anim_alt_stub2
