@@ -1131,3 +1131,37 @@ FFB38AD0 cpu_vs_sheeva_bdbhk # 118 (and 113)
 FFB38B70 cpu_vs_kunglao_fdfrn # 119
 FFB38E10 cpu_vs_kano_dfhp    # 117
 FFB38F30 cpu_vs_nightwolf_dfhp # 115
+
+# Session 42: most-called unnamed helpers (item 3 of "Start here").
+0105D820 frame_task_enable   # word: nonzero -> the display interrupt calls FF8049B0 each frame
+FF9B2680 frame_task_off      # frame_task_enable = 0
+FF9B26A0 frame_task_on       # frame_task_enable = 1
+FF9B6B70 obj_kill_id         # A0 = id: kill the objects with that id (obj_kill_class with mask ~0)
+FF9B71E0 obj_kill_class      # A0 id, A1 mask: walk obj_list0 and kill the matches
+FF9B3440 proc_obj_create     # A9 -> image: a sleeping process (id 109h) that owns a new image object
+                             # (blit parts in the process at +100h)
+FF9B3A90 obj_create_parts    # A5 image: obj_alloc_image, oflags |= 8002h, flags |= 2, A6 blit parts, first frame
+FF807170 obj_insert_list     # obj_insert into the list at B4 (obj_insert itself uses obj_list0)
+FF9B2330 eq_either           # Z when A2 == A0 or A2 == A1
+FF9B15F0 proc_flag0          # C when proc +210h bit 0 is set
+FF9B84A0 stamp_frame         # *A0 (+10h for side 2) = frame_count
+FF9BC5F0 anim_step_both      # anim_step on A8, then on the held opponent (A10 object, A11 script)
+FF9BCB30 obj_nudge_a5        # obj_nudge on the object in A5
+FF9B8DB0 opp_stop            # fighter_stop on the opponent (A10 = opp_obj)
+FF826890 set_handler_p       # B0 = FF823280 into the side's handler word (10609F0 P1, 10615A0 P2)
+FF8268D0 set_handler_q       # the same with FF823640
+FF826900 set_side_handler    # B0 into the side's handler word
+FFB5A6C0 opp_char_sound      # char_sound in the opponent's character's set
+FFB24FE0 cpu_wait_until      # cpu_stance, then each frame anim_tick, cpu_react and call A11 until it sets C:
+                             # cpu_return
+FFAA8220 move_begin_action_flip # move_begin_action, and obj_flip_x when A10 != 0
+FFAA8260 move_begin_flip     # move_begin, and obj_flip_x when A10 != 0
+FFABEA60 opp_set_entry_a11   # opp_set_entry, then the opponent's process +A0h = A11
+FFABEAE0 throw_anim          # char_anim 23h, anim_play (the throws' grab frames)
+FFABEB90 throw_begin         # throw_sound_3, move_begin, ... (the start of every throw_table entry)
+FFABF610 throw_sound_3       # sound_group_pick 3
+FFABF630 throw_sound_4       # sound_group_pick 4
+FFB90640 cmos_stat_add       # A0 counter (bookkeeping audits), A1 added to it (FFB90260 read, FFB903A0 write), then cmos_page_0
+FFB90750 cmos_stat_inc       # cmos_stat_add 1
+FFA61490 char_sound_jmp
+FFA613A0 char_anim_alt_jmp

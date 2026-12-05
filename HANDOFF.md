@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 41b, 2026-12-05; session 41b pushed)
-- Decomp: 686 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 42, 2026-12-05; session 42 pushed)
+- Decomp: 715 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -995,3 +995,20 @@ interpreted steps); 1.6M slices.
   130M two_player_normals identical (97.8%).
 - Next: what each answer does (they call the cpu_* verbs), the 0xx/5xx
   handlers that no special reached, then item 3 of "Start here".
+
+## Session 42 (2026-12-05): the most-called unnamed helpers
+- Item 3: named the top of the unnamed functions by call count (flow.funcs
+  column 4): object/process helpers (obj_kill_id / _class,
+  proc_obj_create, obj_create_parts, obj_insert_list), frame_task_on / _off
+  (105D820 turns the per-frame FF8049B0 call on), throw pieces
+  (throw_begin, throw_anim, throw_sound_3 / _4), cmos_stat_add / _inc (A0 =
+  audit counter), cpu_wait_until (the CPU's wait loop around cpu_react),
+  move_begin(_action)_flip, set_side_handler (10609F0 / 10615A0), and
+  small stubs.
+- Still unnamed near the top: FFB71630 (an MMFM A8 restore, 38 calls: the
+  register restore of a save routine near FFB71600), FFB397A0 / FFB397C0
+  (cpu_vs_hp's distance table walk), FFB291E0 (C if the opponent is a
+  boss), FF9B2370 (small image object at FF9B24D0), FFA4E420.
+- Named 686 -> 715. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
