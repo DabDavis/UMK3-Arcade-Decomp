@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 38b, 2026-12-05; session 38b pushed)
-- Decomp: 585 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 39, 2026-12-05; session 39 pushed)
+- Decomp: 621 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -25,10 +25,9 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
   130000000 ... --inputs tools/inputs/two_player_normals.txt` must say
   identical (97.8% recompiled).
 - Next, in order of value:
-  1. Finish the boss code (session 32 named the structure): Motaro's moves
-     (FFB14620, FFB18080, FFB19580 seen in his fights), the boss reaction
-     overrides (table entries 0-9), FFB15E30 (both bosses), FFB18300 (a walk-in
-     shared with FFB27140); the still-unnamed bot-run code: FF98E940 (palette
+  1. Boss code: session 39 named Motaro's think branches and the boss moves;
+     left: the reaction overrides other than boss_react_hit (see its
+     symbols.txt note), Kahn's 12h entry FFB1FB20; the still-unnamed bot-run code: FF98E940 (palette
      ramp at game_state 1), FF80F4F0 (end of round, FF812800), FFAA6CD0 (a
      projectile hit), FFABBBB0/FFABC930 (throw: hop back / 62Eh landing for 1Ah).
   2. The CPU opponent (FFB20CB0-FFB3Axxx, 337 functions): cpu_think's
@@ -912,3 +911,26 @@ interpreted steps); 1.6M slices.
   130M two_player_normals identical (97.8%).
 - Next: the boss/CPU list in "Start here" (Motaro's moves, boss reaction
   overrides, ...).
+
+## Session 39 (2026-12-05): the boss moves, CPU movement helpers
+- Method: run --bot (4500M interpreted, UMK3_BOTLOG=1) with --at on every
+  boss routine (build/tmp/boss.log); the Motaro fight starts at 40850.
+- Motaro: motaro_think -> motaro_close (x_distance < A0h: cpu_walk_to D0h,
+  then 48h, then boss_close_attack) or the far branch by cpu_level
+  (motaro_far_table: novice 10% / warrior 33% / master 50% projectile, else
+  boss_teleport or boss_leap_at). Cornered and stunned opponent:
+  boss_taunt (30%) or cpu_back_off. boss_mid_attack (anim 14h, attack 3)
+  then boss_leap / boss_hop_back. boss_grab: three hits then a throw.
+- boss_finish renamed boss_close_attack (entry 11h is also the finish-him
+  move, but motaro_close goes through it every exchange).
+- Boss reaction overrides: the reactions pass A6 = 1-9 (list in
+  boss_react_hit's note); boss_react_hit = override 0/1.
+- CPU helpers: edge_distances / room_ahead / room_behind / back_to_edge,
+  walk_fwd/back_params, cpu_walk_to / cpu_run_to / cpu_run_until /
+  cpu_walk_back_to, cpu_stance_wait, cpu_turn, cpu_return, cpu_level_word/
+  _long, char_sound_random.
+- Named 585 -> 621. flow: 15 unknown register jumps, problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the rest of item 1 (bot-run leftovers), then item 2, the CPU
+  opponent: cpu_think's branches use the helpers named here.

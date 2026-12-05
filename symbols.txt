@@ -794,7 +794,8 @@ FFB13BD0 kahn_table
 FFB13E30 motaro_table
 FFB14090 motaro_think        # --at: every decision in the Motaro fights (also Kahn's unused 0Ah-0Fh)
 FFB15400 kahn_think          # distance bands 60h / 90h / E0h, random lists of kahn_* moves
-FFB14C50 boss_finish         # both bosses' entry 11h: one of three random moves
+FFB14C50 boss_close_attack   # both bosses' entry 11h, the finish-him move (FFB29CC0; session 32: boss_finish); random boss_attack_2,
+                             # boss_attack_vs_air, boss_attack_1; motaro_close ends here every exchange
 FFADBB00 kahn_no_override    # A6 = 0 for Shao Kahn (no boss reaction override); from the hit reactions
 FFB15FC0 boss_wait           # stance for A10 = C0h ticks (or 30h-5Fh), turn to face, back to think
 FFB16860 kahn_charge         # walks in at 8.0 (anim 19h), attack 3 each frame until it hits (seen, Kahn fight)
@@ -972,3 +973,55 @@ FFB5E230 round_end_p1_won    # round_end_jump's table FF826710 (by round_end 1-4
 FFB5E250 round_end_p2_won    # A2 = 2
 FFB5D270 round_end_finish_him # round_end 3, a fighter's jump: the side ahead in wins (proc +210h bit 1 set) goes on
                              # (FF9B15F0: FF81F920 or FFB29B60), the other one to FFB5D810 (faces the opponent)
+
+# Session 39: the boss moves and the CPU helpers they use (bot tower run with --at on each, build/tmp/boss.log).
+FF9B0D20 edge_distances      # A8: A5 = |x - 105F480| (left), A6 = |105F490 + 18Fh - x| (right)
+FFB28F30 nearest_edge        # A5 = the smaller of the two
+FFB29000 room_behind         # A5 = edge distance behind A8 (by its mirror bit)
+FFB28FA0 room_ahead
+FFB29AC0 back_to_edge        # C set when room_behind <= 90h
+FFB299C0 opp_back_to_edge    # the same for the opponent
+FFB20960 boss_opp_cornered   # C: opp_back_to_edge and opp_hit_react
+FFB20860 boss_opp_mid_ground # C: x_distance 80h..D0h and the opponent grounded
+FFB209F0 cpu_level_word      # A0 = word table, entry cpu_level (cpu_level_get)
+FFB20A60 cpu_level_long      # A0 = long table, entry cpu_level
+FFB5A7B0 char_sound_random   # A0 = base << 16 | count: char_sound(base + random(count) - 1)
+FFB03690 walk_fwd_params     # A0 anim rate, A1 xvel (by facing), A2 = 1 (walk anim): char table FFB037D0
+FFB03610 walk_back_params    # the same backwards, A2 = 2: table FFB03B10
+FFB28E60 cpu_walk_fwd_start  # walk_fwd_params -> anim, rate, xvel
+FFB28E20 cpu_walk_back_start
+FFB28C30 cpu_stance          # fighter_stop, stance anim
+FFB24DA0 cpu_stance_wait     # stance for A10 frames (anim_tick, cpu_react, turning around), then cpu_return
+FFB27BB0 cpu_turn            # not facing the opponent: stop, anim 3 (turn); then cpu_return
+FFB3A210 cpu_return          # pop the process-stack return (MMFM A12) and go there
+FFB22890 cpu_walk_to         # walk forward until x_distance < A11 or A10 frames (cpu_react every frame)
+FFB22A40 cpu_run_to          # the same running (FF821CD0 / FF821EC0)
+FFB22C00 cpu_run_until       # running, until the routine in A11 returns C
+FFB22D80 cpu_walk_back_to    # walk back until x_distance > A11, A10 frames, or an edge within 50h
+FFB18300 cpu_back_off        # walk back up to 60h frames until x_distance > 100h, then cpu_stance_wait 10h-1Fh
+                             # (motaro_think 80%, kahn_think)
+FFB143D0 motaro_far_table    # by cpu_level: 0 motaro_far_novice, 1 motaro_far_warrior, 2/3 motaro_far_master
+FFB14620 motaro_far_novice   # x_distance >= A0h: 10% motaro_projectile, else boss_teleport or boss_leap_at
+FFB14450 motaro_far_warrior  # 33%
+FFB14540 motaro_far_master   # 50%
+FFB14700 motaro_close        # x_distance < A0h: maybe a wait, else cpu_walk_to D0h, then 48h, then
+                             # boss_close_attack (opponent grounded)
+FFB14F40 boss_teleport       # sound 27h, unhittable, anim 5: vanishes, reappears at the opponent (facing it
+FFB150B0 boss_teleport_end   # by opp_back_to_edge), lands, back to think (seen 28x, Motaro)
+FFB15E30 boss_taunt          # char_sound_random(4, 3), anim 0Bh x 12: when the opponent is cornered and stunned (30%)
+FFB17CB0 boss_mid_attack     # sound 2, anim 14h, attack id 3 (opponent grounded at 80h..D0h, 30%); then boss_leap
+FFB18080 boss_leap           # room_ahead >= 120h and 50%: leap at x 10, yvel -11 (anim 1Ah); else boss_hop_back
+FFB18BF0 boss_hop_back       # anim 1Ah, then jumps away (x 1, yvel -6, FFB18D10)
+FFB186D0 boss_leap_at        # sound 2, anim 1Ah: within E0h a low hop (yvel -3), farther yvel -7, x 10 toward
+FFB18EE0 boss_attack_1       # anim 11h, sound 1, attack id 1
+FFB19EB0 boss_attack_2       # sound 2, do_attack from FFB1A180 (anim 0Eh, attack id 2)
+FFB193D0 boss_attack_vs_air  # opponent grounded: boss_attack_2; else anim 30004h (sound 2)
+FFB19580 boss_grab           # anim 20h (backing off at 3.0 when the opponent is against an edge); if it is caught (its
+                             # routine FF9B85A0): three hits (FFB19DD0) with opp_shake, then boss_grab_throw
+FFB19DD0 boss_grab_hit
+FFB19AE0 boss_grab_throw     # opp_set_entry FFAB8630, pushed back at 2.0, then attack_check 0 (FFB19CF0)
+FFB1F450 boss_react_hit      # override 0 (both), 1 (Motaro): grounded: grunt (char_sound_random 3, 2), knocked back at
+                             # 2.0, anim 1Ch, back to think; in the air FFB1E940. The reactions pass A6 = override:
+                             # 1 most hits (react_63/65/67 ...), 2 FFADC410, 3 FFAEA060.., 4 FFADDE40.., 5 FFAE6200..,
+                             # 6 FFAECB60.., 7 FFADA820, 8 react_0C, 9 FFAE6A20.. (0 = none). Also seen in the bot
+                             # towers: Kahn 1 FFB200C0 (shake), 5 FFB20530, 9 FFB1FEF0 (shake); Motaro 5 FFB1F0E0.
