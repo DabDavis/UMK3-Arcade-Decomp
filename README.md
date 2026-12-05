@@ -112,7 +112,9 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
   the round-start health fill (`health_fill_proc`) and the first hit (`damage_player`).
   `--procs F1,F2,..` lists the game's processes (id, sleep, resume PC) at those frames.
   `--at ADDR[,..]` logs each time execution reaches an address (with the previous PC,
-  the frame, A0, A8, A10, A13).
+  the frame, A0, A8, A10, A13). `--pcs FILE` writes every executed address;
+  `make pcs` records attract mode, a cold boot and the `tools/inputs` sessions into
+  `build/pcs/`, which flow.py takes as trusted entries like the MAME traces.
 - ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
   `fatal_lockup`, the "<NAME> WINS" table that gives the character ids.
 
@@ -294,7 +296,10 @@ first N syncs with the registers that differed.
    real per-register types in flow.py would make them exact.
 3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
    (`make coverage`).
-4. Record more MAME sessions (above) until traces stop finding missed code.
+4. Record more sessions (`make pcs`, more input scripts) until traces stop finding
+   missed code. Our traces confirmed ~4.9K instructions flow.py had only from data
+   pointers and found 32 new ones; the code-looking regions nothing refers to are
+   marked `unref_` in symbols.txt (the largest left, FF9C2300, is a pointer table).
 
 ## License
 MIT (see `LICENSE`), except `tools/dasm/mame/`, `rust/tms34010/` (with

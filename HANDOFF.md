@@ -340,3 +340,12 @@ interpreted steps); 1.6M slices.
   Routines named per state (round_setup, round_result, credits_screen, ...).
 - Unreached code-like words at FF80CCF0-FF80D070 (decode as MOVE @p1_char
   etc.): a coverage lead.
+
+## Session 16 (2026-12-04): our own execution traces, dead code
+- `umk3 run ... --pcs FILE` (interpreter) writes executed addresses; `make pcs`
+  -> build/pcs/{attract_long,coldboot,coin_start,two_player}.pcs; the Makefile's
+  PCS now includes build/pcs, so flow.py trusts them like the MAME traces.
+  Strong (vector/trace-reached) instructions 21013 -> 25933; 32 new.
+  41 MAME attract PCs are not in ours (its session's start state).
+- Unreferenced code-looking regions marked `unref_*` code in symbols.txt
+  (+420 words, problems 0), incl. unref_fight_list at FF80CCF0.

@@ -31,7 +31,7 @@ build/umk3_l12.static.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv
 	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.static build/umk3_l12_prog.bin
 
 # Main listing: static analysis plus every address executed in MAME traces.
-PCS := $(wildcard build/mame/pcs/*.pcs)
+PCS := $(wildcard build/mame/pcs/*.pcs build/pcs/*.pcs)
 build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(PCS)
 	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin $(if $(PCS),--entries $(PCS))
 
@@ -69,6 +69,19 @@ SND ?= $(CURDIR)/build/umk3_snd.bin
 cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic.bin build/umk3_snd.bin
 	PIC=$(PIC) SND=$(SND) tools/cpu_compare.sh $(MAX)
 
+# Executed-address traces from our own runs (umk3 run --pcs), used by flow.py
+# like the MAME traces: attract mode, a cold boot without CMOS, and the
+# scripted sessions in tools/inputs. Needs the CMOS that cpucompare saves.
+RUN = target/release/umk3 run build/umk3_l12_prog.bin
+DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
+pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
+	mkdir -p build/pcs
+	$(RUN) 1500000000 $(DEV) --cmos build/mame/cmos.bin --pcs build/pcs/attract_long.pcs > /dev/null & \
+	$(RUN) 300000000 $(DEV) --pcs build/pcs/coldboot.pcs > /dev/null & \
+	$(RUN) 260000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_start.txt --pcs build/pcs/coin_start.pcs > /dev/null & \
+	$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_player_normals.txt --pcs build/pcs/two_player.pcs > /dev/null & \
+	wait
+
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
 # factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
@@ -100,4 +113,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs

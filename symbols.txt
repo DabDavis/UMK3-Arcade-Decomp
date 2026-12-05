@@ -325,3 +325,14 @@ FF9D6660 sektor_lp
 FF9D68D0 sektor_hp
 FF9D6B30 sektor_lk
 FF9D6D20 cyrax_lk
+
+# Code nothing refers to (no pointer, call or branch found; coverage.py's code-looking
+# regions, checked by hand). Marked as code so the listing disassembles them.
+FF80CCF0 unref_fight_list code   # fights pairs of character ids from A11 (round_setup, ...) until < 0
+FF9B7A90 unref_FF9B7A90 code
+FFB949D0 unref_FFB949D0 code
+FFAE1FC0 unref_FFAE1FC0 code
+FF9BEB00 unref_FF9BEB00 code
+FFBA1840 unref_FFBA1840 code
+FFB920C0 unref_FFB920C0 code
+FF9692B0 unref_FF9692B0 code
