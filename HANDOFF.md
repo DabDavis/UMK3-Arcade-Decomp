@@ -416,3 +416,12 @@ interpreted steps); 1.6M slices.
   damage_opponent (FF9B2AA0) from move code (Sheeva's stomp); Liu Kang's
   fireballs reach damage_player via the hit path at FFAFFAD0 without entering
   attack_check (another entry to find).
+
+## Session 23 (2026-12-04): attack_check's other entries
+- Traced Liu Kang's fireball with --at on every label in the attack code: it
+  enters at FFAFF210 = attack_check_box (A0 id, box from A1/A2 instead of the
+  descriptor; from FFAB6010). Also attack_check_desc (FFAFF3C0, A0 = descriptor)
+  and attack_test (FFAFF3E0, B1 = 1: carry = overlap, nothing applied).
+- make specials logs the _box/_desc entries too: Liu Kang's F F +HP+LK and
+  F F +LP+LK are attack 11h. The only damage without an attack id left is
+  Sheeva's stomp (damage_obj).

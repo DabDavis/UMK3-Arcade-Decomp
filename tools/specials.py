@@ -12,9 +12,10 @@ position. The script coins up two players like tools/inputs/two_player_normals.t
 it. At frame START P1, facing right (B = left), does one press-triggered move of
 kind 0 or 1 (specials, projectiles) from the move lists (build/umk3_l12.moves.txt,
 make moves). NN_KK.moves holds "frame action/handler input", for matching the log of
-  umk3 run ... --inputs NN_KK.txt --at attack_check,damage_player,<action>
+  umk3 run ... --inputs NN_KK.txt --at attack_check(_box,_desc),damage_player,<action>
 (make specials runs them). The report gives, per move, whether its action ran,
-the attack ids attack_check was called with (A0) and the damage dealt
+the attack ids attack_check or attack_check_box was called with (A0; for
+attack_check_desc the descriptor address) and the damage dealt
 (damage_player, A10) within WINDOW frames of the input, and for damage without an
 attack id, where damage_player was called from. Attack ids index the character's
 own list (make attacks). A move that ran with damage but no attack id hits some
@@ -101,6 +102,7 @@ def parse(path):
 
 
 ATTACK_CHECK, DAMAGE_PLAYER = 0xFFAFF400, 0xFFB000B0
+ATTACK_CHECK_BOX, ATTACK_CHECK_DESC = 0xFFAFF210, 0xFFAFF3C0   # A0 = id / descriptor
 CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
          "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile").split()
 
@@ -127,11 +129,12 @@ def report(out):
             if not any(e[1] == addr for e in ev):   # the buttons did a normal instead
                 print(f"  {' '.join(inp):22s} act {addr:08X} did not run")
                 continue
-            ids = sorted({e[3] for e in ev if e[1] == ATTACK_CHECK})
+            ids = sorted({f"{e[3]:X}h" for e in ev if e[1] in (ATTACK_CHECK, ATTACK_CHECK_BOX)}
+                         | {f"desc {e[3]:08X}" for e in ev if e[1] == ATTACK_CHECK_DESC})
             dmg = [e for e in ev if e[1] == DAMAGE_PLAYER]
             via = sorted({f"{e[2]:08X}" for e in dmg}) if dmg and not ids else []
             print(f"  {' '.join(inp):22s} act {addr:08X} ran"
-                  f"  attack {','.join(f'{i:X}h' for i in ids) or '-':10s}"
+                  f"  attack {','.join(ids) or '-':10s}"
                   f"  damage {','.join(str(e[4]) for e in dmg) or '-'}"
                   + (f"  (damage_player called at {', '.join(via)})" if via else ""))
 

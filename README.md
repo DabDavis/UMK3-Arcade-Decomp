@@ -22,7 +22,8 @@ override with `make ZIP=/path/umk3.zip`) and writes everything into `build/`.
   damage, hit and block reactions) by attack id (`build/umk3_l12.attacks.txt`).
 - `tools/specials.py` (`make specials`): input scripts that pick each of the 19
   selectable fighters (two players, P2 idle) and do one press-triggered special
-  move per fresh fight, run with `--at attack_check,damage_player,<action>`; the report
+  move per fresh fight, run with `--at` on attack_check (and its `_box`/`_desc` entries),
+  damage_player and the action; the report
   (`build/umk3_l12.specials.txt`) gives per move whether it ran, its attack ids
   and its damage.
 - `tools/coverage.py`: how much of the ROM is code, and which unreached regions still

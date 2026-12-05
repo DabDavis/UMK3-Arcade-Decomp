@@ -94,7 +94,7 @@ SPECIALS = build/specials
 specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py build/umk3_l12.moves.txt $(SPECIALS)
 	for m in $(SPECIALS)/??_??.moves; do \
-		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --at FFAFF400,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) > $${m%.moves}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 

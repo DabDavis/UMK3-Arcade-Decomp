@@ -176,6 +176,10 @@ FFAFF400 attack_check        # A0 = attack id (attack_desc), descriptor 7 words:
                              # block reaction), A7 (damage << 8 | low byte, used when blocked), one more;
                              # tests the box against the opponent (skipped if its flags bit 8 is set);
                              # on a hit: damage_player, the opponent resumes at hit_reactions[...]
+FFAFF3E0 attack_test         # attack_check with B1 = 1: carry = the box overlaps, no hit applied
+FFAFF3C0 attack_check_desc   # attack_check with A0 = descriptor pointer (skips attack_desc)
+FFAFF210 attack_check_box    # A0 = attack id; box from A1 (y << 16 | x) and A2 (h << 16 | w), not the descriptor;
+                             #   Liu Kang's fireballs (via FFAB6010). All return carry set on a hit.
 FF9AF290 set_game_state      # A0 = state, unless game_state is 1
 FF80D0A0 round_setup         # state 6, then 7 (FF80D460) and 2 (FF80D840)
 FF99CC00 round_result        # state 5
