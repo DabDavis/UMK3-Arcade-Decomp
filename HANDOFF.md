@@ -391,3 +391,16 @@ interpreted steps); 1.6M slices.
   one (Jax B F / F F B B +HP+LP+LK and Kung Lao's F D F +RN, all 13h). Needs
   runs doing each special instead.
 - Checked: make recomp, 60M unchanged, abcheck 130M identical (97.5%).
+
+## Session 21 (2026-12-04): special moves done in runs
+- Select screen: the cursor skips hidden squares; tools/specials.py GRID holds
+  the (right, down) moves per character, found by watching P1 char (1060A30).
+- tools/specials.py writes per-fighter scripts (two players, P2 idle Scorpion,
+  moves from frame 2620 every 150 frames, 2-frame steps); make specials runs them
+  with --at attack_check,damage_player,<actions> (8 parallel, ~1 min) and writes
+  build/umk3_l12.specials.txt. 62 of 102 moves ran; e.g. Kitana fan throw:
+  action FF9D7E90, attack_check 13h every frame until the hit, 22 damage.
+- Not run: the shared action FFA27F70 (11 kind-0 moves like U U B +LK+BL; never
+  fires, maybe needs a state), Shang Tsung's morphs, moves after a knockdown or a
+  side switch. Some moves hit without attack_check (Sheeva's stomp, Liu Kang's
+  F F +HP+LK): another damage path to find.
