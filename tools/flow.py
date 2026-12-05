@@ -11,6 +11,7 @@ Writes:
   stdout     coverage statistics
 
 Usage: flow.py TABLE.tsv SYMBOLS.txt OUT_PREFIX PROG.bin [--why ADDR] [--entries PCS_FILE...]
+       [--jumps JUMPS_FILE...]   (umk3 run --jumps: observed register-jump targets)
 """
 import re
 import sys
@@ -428,6 +429,24 @@ def main():
     # Executed addresses from MAME traces (build/mame/pcs/*.pcs): known to be
     # code, so they are explored as trusted entries. Only addresses not already
     # reached get a trc_ label.
+    def arg_files(flag):
+        if flag not in sys.argv:
+            return []
+        out = []
+        for path in sys.argv[sys.argv.index(flag) + 1:]:
+            if path.startswith("--"):
+                break
+            out.append(path)
+        return out
+
+    # Observed targets of register jumps (SITE TARGET COUNT lines).
+    jump_targets = defaultdict(set)
+    for path in arg_files("--jumps"):
+        for line in open(path):
+            w = line.split()
+            if len(w) >= 2:
+                jump_targets[int(w[0], 16)].add(int(w[1], 16))
+
     if "--entries" in sys.argv:
         pcs = set()
         for path in sys.argv[sys.argv.index("--entries") + 1:]:
@@ -546,6 +565,13 @@ def main():
     # 4. Output.
     code_words = len(an.owner)
     total_words = (ROM_END - ROM_BASE) // 16
+    for site, targets in jump_targets.items():
+        insn = an.code.get(site)
+        if insn and insn.text.split()[0] in ("JUMP", "CALL"):
+            for t in targets:
+                if t in an.code:
+                    an.labels.setdefault(t, "loc")
+                    an.xrefs[t].add(site)
     names = {a: label_name(a, k, syms) for a, k in an.labels.items()}
 
     def sym_text(text):
@@ -553,6 +579,13 @@ def main():
             v = int(m.group(1), 16)
             return names.get(v) or syms.get(v) or m.group(0)
         return re.sub(r"\b([0-9A-F]{6,8})h\b", rep, text)
+
+    def jump_comment(a):
+        t = sorted(jump_targets.get(a, ()))
+        if not t:
+            return ""
+        shown = ", ".join(names.get(x) or f"{x:08X}" for x in t[:4])
+        return f"    ; -> {shown}" + (f" (+{len(t) - 4})" if len(t) > 4 else "")
 
     with open(out + ".asm", "w") as f:
         f.write("; UMK3 arcade rev L1.2 - code-following disassembly (tools/flow.py)\n")
@@ -574,7 +607,7 @@ def main():
                     shown = ", ".join(f"{r:08X}" for r in refs[:6]) + (" ..." if len(refs) > 6 else "")
                     f.write(f"\n{names[a]}:" + (f"    ; refs: {shown}" if refs else "") + "\n")
                 insn = an.code[a]
-                f.write(f"{a:08X}:   {sym_text(insn.text)}{field_comment(insn.text, regs, longs)}\n")
+                f.write(f"{a:08X}:   {sym_text(insn.text)}{field_comment(insn.text, regs, longs)}{jump_comment(a)}\n")
                 a += insn.length
             else:
                 data_run.append((a, _word(a)))
@@ -601,7 +634,10 @@ def main():
     print(f"labels:            {kinds['vec']} vec, {kinds['sub']} sub, {kinds['tbl']} tbl, {kinds['ptr']} ptr, {kinds['dptr']} dptr, {kinds['loc']} loc")
     print(f"inline-data calls: {len(an.inline_sites)} call sites to {len(an.inline_callees)} routines: " + ", ".join(f"{a:08X}" for a in sorted(an.inline_callees)))
     print(f"inline-arg skips:  " + ", ".join(f"{a:08X} (+{n} bits)" for a, n in sorted(an.inline_skip.items())))
-    print(f"indirect transfers {len(an.indirect)} (JUMP/CALL/EXGPC via register - targets unknown)")
+    ind = set(an.indirect)
+    seen = ind & set(jump_targets)
+    print(f"indirect transfers {len(ind)} (JUMP/CALL/EXGPC via register), {len(seen)} with targets "
+          f"observed in --jumps runs, {len(ind) - len(seen)} unknown")
     print(f"problems:          {len(an.problems)} (see {out}.problems)")
     with open(out + ".problems", "w") as f:
         for a, msg in sorted(an.problems):

@@ -112,9 +112,11 @@ byte offset in the image = `(addr - FF800000) / 8`. Key map (MAME `midwunit.cpp`
   the round-start health fill (`health_fill_proc`) and the first hit (`damage_player`).
   `--procs F1,F2,..` lists the game's processes (id, sleep, resume PC) at those frames.
   `--at ADDR[,..]` logs each time execution reaches an address (with the previous PC,
-  the frame, A0, A8, A10, A13). `--pcs FILE` writes every executed address;
-  `make pcs` records attract mode, a cold boot and the `tools/inputs` sessions into
-  `build/pcs/`, which flow.py takes as trusted entries like the MAME traces.
+  the frame, A0, A8, A10, A13). `--pcs FILE` writes every executed address and
+  `--jumps FILE` the targets of register jumps (JUMP/CALL Rn, EXGPC); `make pcs`
+  records both for attract mode, a cold boot and the `tools/inputs` sessions into
+  `build/pcs/`. flow.py takes the addresses as trusted entries like the MAME traces,
+  and shows the jump targets as `; -> target` comments (JUMP/CALL also as xrefs).
 - ROM strings (`[ -~]{8,}` then NUL) are a good source of names: error texts in
   `fatal_lockup`, the "<NAME> WINS" table that gives the character ids.
 
@@ -294,8 +296,8 @@ first N syncs with the registers that differed.
    are listed in `symbols.txt`) and the remaining process ids (see the list in `symbols.txt`).
 2. Register comments (`; A8.xpos`) trust the A8 = object / A13 = process convention;
    real per-register types in flow.py would make them exact.
-3. Resolve the remaining ~160 indirect jumps; check the few unreached code-like regions
-   (`make coverage`).
+3. Indirect jumps: 87 of 173 have targets observed in `make pcs` runs; the other 86
+   need sessions that reach them (or reading the code that computes them).
 4. Record more sessions (`make pcs`, more input scripts) until traces stop finding
    missed code. Our traces confirmed ~4.9K instructions flow.py had only from data
    pointers and found 32 new ones; the code-looking regions nothing refers to are

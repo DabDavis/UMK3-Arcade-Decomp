@@ -79,6 +79,9 @@ struct Opts<'a> {
     /// --pcs FILE: `run` writes every executed program-ROM address, one hex
     /// per line (flow.py --entries input; forces the interpreter).
     pcs: Option<&'a str>,
+    /// --jumps FILE: `run` writes the targets of the register jumps it saw
+    /// (JUMP/CALL Rn, EXGPC): SITE TARGET COUNT per line (forces the interpreter).
+    jumps: Option<&'a str>,
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
@@ -431,7 +434,8 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     });
     // One bit per program-ROM word executed (--pcs).
     let mut pcs: Option<Vec<u64>> = o.pcs.map(|_| vec![0u64; 0x10_0000 / 64]);
-    let rc = if watch.is_empty() && at.is_empty() && pcs.is_none() { recomp_or_exit(o) } else { None };
+    let mut jumps: Option<std::collections::BTreeMap<(u32, u32), u64>> = o.jumps.map(|_| Default::default());
+    let rc = if watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
     let widx: Vec<usize> = watch.iter().map(|&a| ((a - 0x0100_0000) >> 4) as usize).collect();
     let mut wold: Vec<u16> = widx.iter().map(|&i| m.bus.ram[i]).collect();
     let mut proc_frames: Vec<u64> = o.procs.map_or(vec![], |v| v.split(',').map(|f| f.parse().expect("--procs F[,F..]")).collect());
@@ -455,6 +459,15 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         match m.advance(o, rc.as_ref(), steps - n) {
             Ok(k) => {
                 n += k;
+                if let Some(j) = jumps.as_mut() {
+                    // EXGPC 012x/013x, JUMP 016x/017x, CALL Rs 092x/093x: the
+                    // next PC is the target (interrupts wait for the next step).
+                    let site = m.cpu.ppc;
+                    let op = m.bus.read_word(site) & 0xFFE0;
+                    if site >= 0xFF80_0000 && matches!(op, 0x0120 | 0x0160 | 0x0920) {
+                        *j.entry((site, m.cpu.pc)).or_default() += 1;
+                    }
+                }
                 if proc_frames.last().is_some_and(|&f| m.frame.count >= f) {
                     proc_frames.pop();
                     list_processes(&mut m.bus, m.frame.count);
@@ -483,6 +496,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+    }
+    if let (Some(j), Some(path)) = (jumps, o.jumps) {
+        let out: String = j.iter().map(|((s, t), c)| format!("{s:08X} {t:08X} {c}\n")).collect();
+        std::fs::write(path, out).expect("--jumps FILE");
     }
     if let (Some(b), Some(path)) = (pcs, o.pcs) {
         let mut out = String::new();
@@ -895,6 +912,7 @@ fn main() -> ExitCode {
         procs: opt("--procs"),
         at: opt("--at"),
         pcs: opt("--pcs"),
+        jumps: opt("--jumps"),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -908,7 +926,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --pcs OUT)"
+                 \x20      (--snd F: sound ROM image; run also takes --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --pcs OUT, --jumps OUT)"
             );
             ExitCode::FAILURE
         }

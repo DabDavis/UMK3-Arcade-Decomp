@@ -349,3 +349,8 @@ interpreted steps); 1.6M slices.
   41 MAME attract PCs are not in ours (its session's start state).
 - Unreferenced code-looking regions marked `unref_*` code in symbols.txt
   (+420 words, problems 0), incl. unref_fight_list at FF80CCF0.
+- `--jumps FILE`: register-jump targets (SITE TARGET COUNT); make pcs writes
+  build/pcs/*.jumps; flow.py --jumps comments them (`; -> ...`, 208 sites) and
+  adds xrefs/labels for JUMP/CALL. 87 of the 173 indirect transfers resolved.
+  New labels change recomp block starts: re-checked (see below).
+  Checked: make recomp, 60M state unchanged, abcheck 130M identical (97.5%).
