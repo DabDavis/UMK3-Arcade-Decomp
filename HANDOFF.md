@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 46, 2026-12-05; session 46 pushed)
-- Decomp: 783 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 47, 2026-12-05; session 47 pushed)
+- Decomp: 799 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1071,5 +1071,19 @@ interpreted steps); 1.6M slices.
   FFB6BD10 (before a "THIS IS MORTAL KOMBAT ... COPYRIGHT" string),
   FFB95480, FFB81D20, FFBB8270 (adj_get 1).
 - Named 767 -> 783. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 47 (2026-12-05): more helpers
+- Named: draw_in_front (z 4Fh / 50h), opp_nudge, opp_height,
+  char_anim_play / char_anim_alt_play, proc6_start / proc6_stop (process 6
+  at FF94B540; what it draws not checked), blood_drop_spawn,
+  cpu_wait_until_2, char_sound_half / sound_call_half (two ids in A0,
+  picked by B2), cmos_page_c0, nop_a0 (push/pop only), stubs.
+- Seen, not named: FFB583F0 (random of 4 sound entries; called after the
+  voice of every normal attack, so probably the swing sound - not heard),
+  FFB584A0 / FFB58040 / FFB580D0 / FFB57F60 (other random sound picks),
+  FFB72F90 (video reset, frame task on), FF9A2560, FFA16C70.
+- Named 783 -> 799. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

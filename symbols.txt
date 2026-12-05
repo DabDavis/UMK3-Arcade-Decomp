@@ -1251,3 +1251,21 @@ FF9B92C0 opp_char_anim       # char_anim on the opponent (its object and process
 FFAB5C30 attack_desc_save    # attack_desc of A0, kept in proc +100h
 FFA3EF00 fighter_stop_jmp
 FFA3EF30 x_distance_jmp2
+
+# Session 47: more helpers from the call-count list.
+FF826A80 draw_in_front       # z: the opponent 4Fh, A8 50h (A8 drawn in front)
+FF9B8EA0 opp_nudge           # obj_nudge on the opponent
+FF9B8FC0 opp_height          # height_above_ground of the opponent
+FF9BB630 char_anim_alt_play  # A9 >= 0: char_anim_alt A9; then play (shared with char_anim_play)
+FF9BB6A0 char_anim_play      # A9 >= 0: char_anim A9; then play the animation (A0 pushed on the proc stack)
+FF9AF790 proc6_start         # (re)start process 6 at FF94B540 (uses 105D870 / 105D890, the words FF94B110 clears)
+FFA3F050 proc6_stop          # 105D870 = 0, FF94B110, kill process 6
+FFB11E90 blood_drop_spawn    # process 201h blood_drop_proc with A0-A3 as its speeds (+230h..+290h)
+FFB25120 cpu_wait_until_2    # like cpu_wait_until: cpu_stance, then anim_tick + cpu_react each frame
+FFB5A4B0 char_sound_half     # A0 = two sound ids: the high word when B2 = 0, else the low; char_sound
+FFB5A4F0 sound_call_half     # the same with sound_call
+FFB6BC50 cmos_page_c0        # cmos_page C0h (then FFB91530, which does nothing)
+FFB91530 nop_a0              # push and pop A0: nothing
+FFB91570 nop_a0_2
+FFB29490 opp_grounded_jmp
+FFB3A0C0 proc_stack_reset_jmp
