@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 37, 2026-12-05; session 37 pushed)
-- Decomp: 538 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 38, 2026-12-05; session 38 pushed)
+- Decomp: 567 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -849,3 +849,41 @@ interpreted steps); 1.6M slices.
 - Next: the 2 on 2 code (two_on_two.pcs) with the explosive kodes, the
   kombat_kode_entry screen (state 13h), dark_kombat_proc's display hook,
   then the boss/CPU list above.
+
+## Session 38 (2026-12-05): 2 on 2 kombat, explosive kombat
+- Method: two_on_two.pcs minus every other trace (332 addresses), grouped by
+  function; `--at` on each plus `--watch` game_state, play_mode and the team
+  variables (build/tmp/22.log).
+- play_mode (1062FF0): 0 normal, 1 2 on 2, 2 tournament (set by mode_select,
+  whose table FFA67240 calls mode_pick_normal/_2on2/_tournament with the old
+  mode for the credit bookkeeping). round_num (1062290): +1 per round_setup.
+- Team select (team_select, four team_picker processes ids Bh-Eh): p1_char/
+  p2_char = team 1, p1_partner/p2_partner (1060980/1060990) = team 2.
+  two_on_two_start (by round_num) saves all four and sorts them:
+  team_round_first (round 1/3: the firsts fight, the seconds are partners),
+  team_round_second (round 2: the seconds start).
+- When a fighter falls, round_outcome's A11 goes to team_fighter_down ->
+  team_next_p1/_p2: partner_enter (new fighter from the far edge, process 26h
+  partner_entry_proc: palette swap if same char, name call, jump in;
+  partner_landed takes over the side's slots), partner_wait, fight on. A side
+  whose partner is already in (proc +210h bit 8) loses the round:
+  team_round_over restores the chars. partners_intro shows both partners at
+  the round intro (they walk off: partner_exit_left/_right). winner_text
+  gives the team text in 2 on 2. p1/p2_rounds_won (1062310/1062320) count
+  every round; p1/p2_match_wins (10622F0/1062300) are the number under a
+  human side's bar.
+- After the continue screen: continue_done (streak_initials_check ->
+  enter_initials; play_mode cleared; after a 2 on 2 both sides join again
+  and the fighter select comes back).
+- Explosive kombat: the kodes 227227 / 022220 poked on the 2 on 2 VS screen
+  (frame 4150; kode_flags is cleared by every round_setup, so poking the
+  flag itself does not stick, the kode handler sets it again each round).
+  partner_enter then gives the beaten fighter explosive_tagout (misc proc
+  33h misc_explode: sounds, shake, body parts). make pcs: two_on_two_expl,
+  two_on_two_expl2 (KODE_227227 / KODE_022220 in the Makefile; +55 addresses).
+- Named 538 -> 567. flow: 15 unknown register jumps, problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the kombat_kode_entry screen (state 13h), dark_kombat_proc's display
+  hook, FFB01470 (2 on 2, sub_FFB62FE0), FFB5D270 (per-frame entry of the
+  FF826710 table, seen only in 2 on 2), then the boss/CPU list above.

@@ -81,7 +81,10 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # make specials, make finishers, make treasures and make kodes add build/pcs/specials.*, finishers.*, treasures.* and kodes.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
-pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
+# Explosive kombat (2 on 2 only): the kode's six VS digits poked on two_on_two.txt's VS screen (4077-4310).
+KODE_227227 = 1062E10=2@4150,1062E20=2@4150,1062E30=7@4150,1062E40=2@4150,1062E50=2@4150,1062E60=7@4150
+KODE_022220 = 1062E10=0@4150,1062E20=2@4150,1062E30=2@4150,1062E40=2@4150,1062E50=2@4150,1062E60=0@4150
+pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
 	mkdir -p build/pcs
 	$(RUN) 1500000000 $(DEV) --cmos build/mame/cmos.bin --pcs build/pcs/attract_long.pcs --jumps build/pcs/attract_long.jumps > /dev/null & \
 	$(RUN) 300000000 $(DEV) --pcs build/pcs/coldboot.pcs --jumps build/pcs/coldboot.jumps > /dev/null & \
@@ -92,6 +95,8 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 4000000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 2 --pcs build/pcs/bot_tower2.pcs --jumps build/pcs/bot_tower2.jumps > /dev/null & \
 	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 3 --pcs build/pcs/bot_tower3.pcs --jumps build/pcs/bot_tower3.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --pcs build/pcs/two_on_two.pcs --jumps build/pcs/two_on_two.jumps > /dev/null & \
+	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_227227) --pcs build/pcs/two_on_two_expl.pcs --jumps build/pcs/two_on_two_expl.jumps > /dev/null & \
+	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_022220) --pcs build/pcs/two_on_two_expl2.pcs --jumps build/pcs/two_on_two_expl2.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
 	for k in 4 5 6 7 9 10; do \
 		$(RUN) 300000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/ejb_menu_$$k.txt \

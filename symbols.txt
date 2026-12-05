@@ -332,7 +332,7 @@ FF9A4ED0 kode_fast_uppercut_set # 788322
 FF9A4F60 kode_unlimited_run_set # 466466
 FF9A5400 kode_no_powerbars   # 987123
 FF9A4750 kode_silent         # 300300 "Silent kombat" (flag 1)
-FF9A3FF0 kode_explosive      # 227227, 2 on 2 only (flag 4)
+FF9A3FF0 kode_explosive      # 227227, 2 on 2 only (flag 4): the fighter tagged out explodes (explosive_tagout)
 FF9A3EB0 kode_explosive_no_throws # 022220, 2 on 2 only
 FF9A5330 kode_realm          # 642468 "You are entering the land of Rellim": kode_realm_proc
 FF9A99E0 kode_realm_proc     # 80h frames, then hidden_realm
@@ -892,3 +892,47 @@ FFB84FD0 ejb_enable_hiddens  # CMOS adjustments 1Fh-21h = EDB0h (mileena_unlocke
 FFB84FB0 hiddens_disable     # the same with 0 (also the test menu's "disable hiddens")
 FFB84A40 ejb_fatality_demo   # supreme_demo
 FFB84F60 ejb_error_test      # fatal_lockup 63h
+
+# Session 38: 2 on 2 kombat (tools/inputs/two_on_two.txt with --watch/--at; explosive kombat with
+# the kodes 227227 / 022220 poked on its VS screen, frame 4150).
+01062FF0 play_mode           # 0 normal, 1 2 on 2, 2 tournament: set by mode_select (FFA62B30), cleared after a 2 on 2 (continue_done)
+01062290 round_num           # 0 at a new match (FF815760), +1 at each round_setup (FF814640)
+01060980 p1_partner          # 2 on 2: the second fighter of P1's team (FFFFh outside 2 on 2). After the team select
+01060990 p2_partner          # p1_char/p2_char hold team 1 and p1_partner/p2_partner team 2; team_round_first sorts them
+010622F0 p1_match_wins       # matches won by a human side, the number under its bar (FF9A0990): +1 by FF815BA0,
+01062300 p2_match_wins       # read by streak_initials_check; cleared with the side (FF9AD300, continue_done)
+01062310 p1_rounds_won       # +1 with p1_wins in round_outcome, never reset per match; cleared by continue_done
+01062320 p2_rounds_won
+FF80A6B0 two_on_two_start    # play_mode 1's match start: switch on round_num (save all four chars on A12):
+FF80A970 team_round_first    # rounds 1/3+: p1_char vs team 2's first (p2_char = p1_partner), p1_partner = team 1's second
+FF80A7C0 team_round_second   # round 2: both teams' second fighters start, the firsts become the partners
+FF80AB90 team_fighter_down   # round_outcome's A11 in 2 on 2: 0 P1 won -> team_next_p2, 1 -> team_next_p1, 2 game over,
+FF80AC60 team_next_p2        # 3 kode battle. A side whose proc +210h bit 8 is set (its partner already in) loses the
+FF80AD00 team_next_p1        # round (team_round_over); else partner_enter, partner_wait, and the fight goes on (FF80D840)
+FF80AF50 team_round_over     # restore the four saved chars, on to round_outcome
+FF80E900 partner_enter       # A5 = char, A1 = the beaten fighter's proc: new fighter at the far edge from the opponent,
+                             # xvel 2.8000h, process 26h partner_entry_proc; its proc +210h bit 8 set. Explosive kombat
+                             # (kode flag 4): the beaten fighter gets explosive_tagout. Also kode battles (FF80C890)
+FF80E830 partner_wait        # up to C0h frames until the side's health (A9) is nonzero
+FFB5C5A0 partner_entry_proc  # alternate palette if the opponent is the same char, the name call (char + 28h), jumps in
+FFB5C900 partner_landed      # stance, then takes over the side's slots (p1_obj/proc/health/char ...)
+FF9ADFC0 proc_clear_vars     # zero A13's process words +100h..+4A0h
+FFA03450 explosive_tagout    # opp entry: no shadow, misc proc 33h (misc_explode), unhittable
+FFB45090 misc_explode        # misc_proc_table 33h: sounds 0 and 1, shake_screen, body parts flying (FFB4F410)
+FFB01540 partners_intro      # round intro in 2 on 2: both partners shown (x 30h / 15Fh, processes 24h/25h)
+FFB5FFF0 partner_exit_left   # the partner walks off at xvel -5 after 40h frames
+FFB60030 partner_exit_right  # +5
+FF99E3A0 winner_text         # A8 = "<NAME> WINS" (char_wins_text) or, in 2 on 2, the team text FF99E550
+FF99E120 round_winner_char   # A0 = the round winner's char (round_end 1: P1)
+FF80A2D0 continue_done       # after credits_screen: A14 = humans_playing (not 1: streak_initials_check), then
+                             # FF8168F0 (FFFFh = game over); play_mode cleared; after a 2 on 2: counters cleared, both
+                             # sides joining (state 3), the fighter select again
+FF80FE10 streak_initials_check # a human side whose match wins rank (FFB6A7B0) -> enter_initials
+FF9AD300 side_drop           # A1 = p?_state: state 2 -> 0 and its match wins (A2) = 0
+FFA672A0 mode_pick_normal    # mode_select's table FFA67240 (by mode; A10 = the old play_mode): the credit
+FFA673E0 mode_pick_2on2      # bookkeeping between the modes' prices (FFB98B60 / FFB98D60, adjustments Bh / Ch)
+FFA675D0 mode_pick_tournament
+FFA69410 team_select         # 2 on 2 select (game_state 4): both sides playing, four team_picker processes (ids Bh-Eh)
+FFA6BA00 team_picker
+FFA6D6D0 team_picker_done    # ids Ch / Eh (the second picks): p1_state / p2_state = 4; process_die
+FFA6E670 pick_announce       # waits for process 108h to finish, then the name call (A10 + 28h)
