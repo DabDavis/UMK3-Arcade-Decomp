@@ -1269,3 +1269,17 @@ FFB91530 nop_a0              # push and pop A0: nothing
 FFB91570 nop_a0_2
 FFB29490 opp_grounded_jmp
 FFB3A0C0 proc_stack_reset_jmp
+
+# Session 48: more helpers.
+FF9B2150 display_start_effc  # TMS34010 DPYSTRT (C0000090) = EFFCh
+FF9B2190 display_start_fffc  # DPYSTRT = FFFCh
+FF9B4FE0 side_health         # A0 = p1_health or p2_health, by A8's side
+FF9BA4A0 char_anim_step      # char_anim, then anim_step
+FFA1AFE0 opp_sound_group_9   # sound_group_9 as the opponent (call_as_opponent)
+FFAE7510 sound_2_shake       # sound_group_pick 2, shake_screen 60006h
+FFAC9EA0 clear_proc_380      # proc +380h byte = 0
+FFB90880 adj_verify          # adj_checksum_ok, then FFB90EE0 (compares 1Eh CMOS bytes at 1408B20 with FFB842D0)
+FFB7C530 dip_check_nop       # reads DIP bit 15 except in game_state 0Ch, and does nothing with it
+FFAC9E70 char_sound_jmp2
+FFB583F0 attack_sound        # random of 4 sound entries, played after the voice of every normal attack
+                             # (probably the swing; not heard)

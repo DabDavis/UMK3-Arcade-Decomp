@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 47, 2026-12-05; session 47 pushed)
-- Decomp: 799 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 48, 2026-12-05; session 48 pushed)
+- Decomp: 810 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1085,5 +1085,15 @@ interpreted steps); 1.6M slices.
   FFB584A0 / FFB58040 / FFB580D0 / FFB57F60 (other random sound picks),
   FFB72F90 (video reset, frame task on), FF9A2560, FFA16C70.
 - Named 783 -> 799. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 48 (2026-12-05): more helpers
+- Named: display_start_effc / _fffc (TMS34010 DPYSTRT, C0000090),
+  side_health, char_anim_step, opp_sound_group_9, sound_2_shake,
+  adj_verify, dip_check_nop (reads DIP bit 15, uses nothing), attack_sound
+  (FFB583F0: random of 4, after every normal attack's voice; probably the
+  swing, not heard), stubs.
+- Named 799 -> 810. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
