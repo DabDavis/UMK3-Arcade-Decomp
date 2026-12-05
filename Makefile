@@ -73,7 +73,8 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # Executed-address traces from our own runs (umk3 run --pcs, --jumps), used by
 # flow.py like the MAME traces (and register-jump targets for the listing): attract mode, a cold boot without CMOS, and the
 # scripted sessions in tools/inputs (coin_start runs on to game over and the
-# kombat kode screen; test_menu_N opens each test-menu item). Needs the CMOS that cpucompare saves.
+# kombat kode screen; test_menu_N opens each test-menu item; bot_tower is run --bot through two
+# whole towers, Motaro, Shao Kahn and the ending, ~6 min). Needs the CMOS that cpucompare saves.
 # make specials and make finishers add build/pcs/specials.* and finishers.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
@@ -83,6 +84,7 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 300000000 $(DEV) --pcs build/pcs/coldboot.pcs --jumps build/pcs/coldboot.jumps > /dev/null & \
 	$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_start.txt --pcs build/pcs/coin_start.pcs --jumps build/pcs/coin_start.jumps > /dev/null & \
 	$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_player_normals.txt --pcs build/pcs/two_player.pcs --jumps build/pcs/two_player.jumps > /dev/null & \
+	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --pcs build/pcs/bot_tower.pcs --jumps build/pcs/bot_tower.jumps > /dev/null & \
 	for k in 0 1 2 3 4 5 6 7; do \
 		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_menu_$$k.txt \
 			--pcs build/pcs/test_menu_$$k.pcs --jumps build/pcs/test_menu_$$k.jumps > /dev/null & \

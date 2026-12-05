@@ -636,3 +636,13 @@ interpreted steps); 1.6M slices.
   (it takes the defaults: Kitana, the first tower).
 - Checked: 60M unchanged (recompiled and interpreted), abcheck 130M with
   two_player_normals identical (97.8%); --bot is off unless asked.
+- Coverage run: run --bot 4500M interpreted with --pcs/--jumps (two towers,
+  Motaro, Kahn, ending; ~6 min), now part of make pcs (build/pcs/bot_tower.*).
+  2146 executed addresses no earlier trace had (739 in FFB1xxxx, likely the
+  bosses; reactions FFAA-FFAE; FF98/FF99, FFA8 after-tower screens). flow.py:
+  reached from vectors/traces 40450 -> 42204 (trace entries 2021 -> 2172),
+  unknown register jumps 24 -> 21, listing 53349 -> 53353 instructions (it
+  confirms code rather than finding new regions). The bot's runs differ
+  between --recomp and the interpreter (it acts at frame ends, which fall on
+  different instruction boundaries), so the traced run is interpreted.
+  Checked after: make recomp, 60M unchanged, abcheck 130M identical (97.8%).
