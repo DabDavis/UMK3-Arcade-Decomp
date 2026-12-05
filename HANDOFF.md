@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 44, 2026-12-05; session 44 pushed)
-- Decomp: 747 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 45, 2026-12-05; session 45 pushed)
+- Decomp: 767 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1042,5 +1042,20 @@ interpreted steps); 1.6M slices.
   by chance; else maybe the normal one, else cpu_react_resume (go back to
   what the CPU was doing). So the CPU gets harder on a move you repeat.
 - Named 738 -> 747. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 45 (2026-12-05): push-off timer, more top helpers
+- push_off_timer (1062140): while nonzero, fighter_push_proc (FF96EBE0,
+  run every frame) does not push the fighters apart; it counts it down.
+  Set to 3 / 40h / 500h (finishers) by push_off_3 / _40 / _500.
+- Also: stand_on_floor (per-char height table FFB05190), crouch_begin,
+  anim_play_action, obj_list_free, hud_show / hud_hide, attached_obj_create,
+  opp_process_set_entry, screen_flash (105D7E0 is copied each frame to
+  palette RAM 18803F0; flash not seen on screen), stubs.
+- Still unnamed near the top: FF9B2370 (image object FF9B24D0, A0 colour
+  word, A3 position: kode screen boxes), FFA4E420, FF947900, FF94B110,
+  FFB28580 / FFB285D0.
+- Named 747 -> 767. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

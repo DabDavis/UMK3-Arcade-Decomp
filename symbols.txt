@@ -1209,3 +1209,27 @@ FFB39F60 cpu_move_2          # move_dispatch_2 returning to loc_FF9CD3D0
 FFB39FD0 round_end_jump_jmp
 FFB390F0 cpu_react_resume    # no answer: restore A10 / A11 / the return saved by cpu_react (proc +120h / +2D0h /
                              # +100h) and go back to what the CPU was doing
+
+# Session 45: push-off timer and more top helpers.
+01062140 push_off_timer      # word: while nonzero the fighters are not pushed apart (fighter_push_proc counts it down)
+FF96EBE0 fighter_push_proc   # every frame: count push_off_timer down, compare the fighters' boxes, push them apart
+FF9B5570 push_off_3          # push_off_timer = 3
+FF9B5590 push_off_40         # push_off_timer = 40h
+FFA27460 push_off_500        # push_off_timer = 500h (finishers)
+FFB050B0 stand_on_floor      # ypos = floor_y - the char's height word (FFB05190)
+FFAB45F0 attached_obj_create # proc_obj_create, a copy of A8's char, stored in proc +190h (attached_obj)
+FFAF2330 sound_group_6       # sound_group_pick 6
+FFAF23A0 sound_group_pick_jmp
+FFB3A120 anim_tick_stub
+FF9B6EB0 obj_list_free       # A2 -> a list head: clear it and free every object on it (palettes released)
+FF9BCCD0 obj_copy_pos_a1     # obj_copy_pos from the object in A1
+FF8204B0 crouch_begin        # fighter_stop, face_opponent, char_anim 4, action 302h, anim_play 2
+FF9BB520 anim_play_action    # action = A1, then anim_play
+FF9B8D60 opp_process_set_entry # process_set_entry on the opponent's process
+FF9B2DF0 hud_show            # hud_on = 1
+FF9B2E10 hud_hide            # hud_on = 0
+FFB53D80 screen_flash        # word 105D7E0 (copied each frame to 18803F0 in palette RAM, probably the backdrop
+                             # colour) = FFFFh for 6 frames with the frame task off; not seen on screen
+FFA3EF60 push_off_500_jmp
+FFAC9F10 move_begin_jmp
+FFAC9F40 move_begin_action_jmp
