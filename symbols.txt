@@ -1315,4 +1315,11 @@ FF827460 human_smoke_hold    # (run: tools/inputs/human_smoke.txt, P1 becomes ch
                              # input mask 70074h) for 20h frames and 1062150 = 0, its fighter becomes human Smoke
 FF827870 human_smoke_morph   # spawn_misc_proc 1Eh, sounds 81h and 36h, char = 16h (fighter and p1/p2_char),
                              # char_palette_set
-FF827270 shang_round_start   # proc +210h |= 200h (bit 9; meaning not checked)
+FF827270 shang_round_start   # proc +210h |= 200h: bit 9 = this fighter is Shang Tsung, kept while morphed
+01062B40 morph_frame_p1      # frame of the last morph (stamp_frame in shang_morph; P2 at +10h)
+FF9B5760 is_shang            # C when proc +210h bit 9 (Shang, maybe morphed)
+FF9B55F0 morph_timeout       # a morphed Shang (is_shang, char != 0Ch) 200h+ frames after morph_frame: morph back
+                             # (seen: 0C_06 morphs to Mileena at frame 2650, morph_back at 3162)
+FF9B57D0 morph_back          # action 401h, palette and height back to Shang's (char_long FF8E91D0, FFB05190)
+FF99DE80 round_winner_char2  # the round winner's char (by round_end); 0Ch when its proc has bit 9 (a morphed
+                             # Shang wins as Shang)

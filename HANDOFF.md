@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 51, 2026-12-05; session 51 pushed)
-- Decomp: 833 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 52, 2026-12-05; session 52 pushed)
+- Decomp: 837 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1140,5 +1140,17 @@ interpreted steps); 1.6M slices.
   called from human_fighter_proc (which sets proc +210h bit 0, the bit
   smoke_round_start checks), cpu_fighter_proc and partner_landed.
 - Named 831 -> 833. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 52 (2026-12-05): Shang's flag, morph timeout
+- shang_round_start sets proc +210h bit 9: this fighter is Shang Tsung,
+  kept while he is morphed. is_shang tests it; round_winner_char2 reports
+  a morphed Shang as Shang (0Ch).
+- morph_timeout: a morphed Shang turns back (morph_back, action 401h) 200h
+  frames after the morph (morph_frame_p1, 1062B40, stamped by shang_morph).
+  Seen in make specials' 0C_06 (D D F +LP, morph to Mileena) with
+  230M steps: char 0Ch -> 12h at frame 2650, back to 0Ch at 3162.
+- Named 833 -> 837. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
