@@ -2,20 +2,21 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 34, 2026-12-05)
-- Decomp: 410 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 36, 2026-12-05; sessions 35-36 not committed)
+- Decomp: 464 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
   the totals are not. Count with:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  43647 of 53360 listed instructions reached from vectors + run traces
-  (build/pcs, `make pcs`, now including all four bot towers, 2 on 2 and the
-  tournament); 18 unknown register jumps.
+  45746 of 53360 listed instructions reached from vectors + run traces
+  (build/pcs, `make pcs`, now including all four bot towers, 2 on 2, the
+  tournament and the EJB menu items; `make treasures` adds the treasures);
+  15 unknown register jumps.
 - Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
-  input scripts (tools/inputs, incl. two_on_two and tournament; build/specials, build/finishers), `make specials`,
-  `make finishers`, and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
+  input scripts (tools/inputs, incl. two_on_two, tournament, ejb_menu_N; build/specials, build/finishers), `make specials`,
+  `make finishers`, `make treasures`, and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
   UMK3_BOTLOG=1). Session notes below say what each run showed.
 - Checks after any change that adds labels or touches the emulator:
   `make recomp`, then 60M with `--cmos build/mame/cmos.bin --gfx --snd --pic`
@@ -760,3 +761,57 @@ interpreted steps); 1.6M slices.
   43196 -> 43647, listing 53356 -> 53360, unknown register jumps 19 -> 18.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
+
+## Session 35 (2026-12-05): the tournament, treasures, ending, credits
+- Method: tournament.pcs minus every other trace (976 addresses), grouped by
+  function; `--at` on the top 45 plus `--watch` game_state (interpreted,
+  build/tmp/tat.log), then `--snap --every 10` (recompiled, same frames) to
+  see each screen.
+- Timeline (frames): mode select 711-1198, tournament_select 1198, bracket
+  4106 (game_state 0Dh, the same as choose your destiny), matches from 4394
+  (tournament_match A10 = 0..6, one per match; tournament_first_wins after
+  each), tournament_winner 13992, treasures 14056, ending 14691, cast 16652,
+  design team 18441, credits pages 19493.
+- tournament_chars (1063000, word per slot; picks alternate P1/P2),
+  tournament_results (1063100), tournament_matches (FF80BE70: slot pairs).
+- game_won (FF991550): treasures, then cast_of_characters, design_team,
+  credits_pages; reached from tournament_winner (and the Kahn win path above
+  it). treasure_chosen switches on the index (0Bh entries); 0 = ending.
+- Named 410 -> 431 of 4201.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: the other treasures (treasure_chosen's entries 1-0Ah: FF972390,
+  FF972810, ...; pick them with the tournament script's left presses), the
+  2 on 2 code (two_on_two.pcs, 99 new addresses), mode_select's handlers
+  (FFA626D0 cursor, FFA675D0 start).
+
+## Session 36 (2026-12-05): all treasures, the secret EJB menu
+- The tournament script's right+HP hold (to 14096) already moves the treasure
+  cursor to box 3 when the screen opens (14056); its three left presses take
+  it back to 0. Max box: table FF974AB0 by cpu_level (3/6/9/0Ah), 0Bh after
+  a tournament. Titles: long table FF971040.
+- `make treasures` (~4 min): tournament.txt to 14100, then left/right presses
+  to box N = 1..0Bh and HP, one 1200M run each -> build/pcs/treasures.*.
+  All 11 handlers reached (checked per run with the pcs).
+- Named: treasure_ohcanep (hidden_realm shooter), treasure_ermac/noob (char
+  14h/17h, cpu_skill 9), treasure_random (random(0Bh)-1 over a 12-entry
+  table: the babality demo, its last entry, is never picked), fatality/
+  animality/friendship/babality demos, demo_show/demo_title/demo_play,
+  supreme_demo (11 demos), the three endurances (endurance_set/_next lists).
+- Found the secret "Ultimate EJB menu, Revision 1.2": in attract, block
+  presses P1 = 0 / P2 = 1 following byte list FFB60930 (00000 1111111111 000
+  1 00 11 000 111), each within 10h frames, on an attract page that lasts
+  (from frame 2400 with the factory CMOS; a page change at e.g. 1514 kills
+  the id-13h tracking process). Items: the test menu's plus credits, enter
+  initials, Penacho/Miller game (hidden_realm), enable/disable hiddens (CMOS
+  adjustments 1Fh-21h = EDB0h / 0), fatality demonstration (supreme_demo),
+  error report test (fatal_lockup 63h). tools/inputs/ejb_menu_N.txt (N = 4,
+  5, 6, 7, 9, 10) open them and are in make pcs (300M each).
+- Script port gotcha: IN0 holds both sticks + HP/BL/HK (P2 in bits 8-14):
+  P2 block is DFFF in the first column, not the second.
+- flow.py: reached 43647 -> 45746, unknown register jumps 18 -> 15.
+  Named 431 -> 464.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+- Next: hidden_realm (the shooter, state 12h: play it with a script), the
+  2 on 2 code, mode_select's handlers, then the boss/CPU list above.

@@ -77,8 +77,8 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # whole towers, Motaro, Shao Kahn and the ending, ~6 min (the Novice tower; bot_tower1-3 are
 # --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
-# Kitana's ending and the credits). Needs the CMOS that cpucompare saves.
-# make specials and make finishers add build/pcs/specials.* and finishers.* (merged per-run traces).
+# Kitana's ending and the credits; ejb_menu_N opens item N of the secret EJB menu). Needs the CMOS that cpucompare saves.
+# make specials, make finishers and make treasures add build/pcs/specials.*, finishers.* and treasures.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
 pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
@@ -93,6 +93,10 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 3 --pcs build/pcs/bot_tower3.pcs --jumps build/pcs/bot_tower3.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --pcs build/pcs/two_on_two.pcs --jumps build/pcs/two_on_two.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
+	for k in 4 5 6 7 9 10; do \
+		$(RUN) 300000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/ejb_menu_$$k.txt \
+			--pcs build/pcs/ejb_menu_$$k.pcs --jumps build/pcs/ejb_menu_$$k.jumps > /dev/null & \
+	done; \
 	for k in 0 1 2 3 4 5 6 7; do \
 		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_menu_$$k.txt \
 			--pcs build/pcs/test_menu_$$k.pcs --jumps build/pcs/test_menu_$$k.jumps > /dev/null & \
@@ -133,6 +137,23 @@ finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cm
 	python3 -I tools/specials.py freport $(FINISHERS) > build/umk3_l12.finishers.txt
 	$(call merge_traces,$(FINISHERS),finishers)
 
+# The treasures of Shao Kahn after the tournament (all 0Bh unlocked): one run per treasure
+# 1-0Bh (0, the ending, is in make pcs). tools/inputs/tournament.txt up to frame 14100 (its
+# right+HP hold leaves the cursor on treasure 3), then left/right presses every 40 frames to
+# treasure N, and HP. ~10 minutes on 8 cores.
+TREASURES = build/treasures
+treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	mkdir -p $(TREASURES)
+	for n in 1 2 3 4 5 6 7 8 9 10 11; do \
+		f=$(TREASURES)/tr_$$(printf %02d $$n).txt; \
+		awk -v n=$$n '/^#/ || $$1+0 <= 14100 {print; next} END { \
+			k = n - 3; t = 14400; b = k < 0 ? "FFFB" : "FFF7"; if (k < 0) k = -k; \
+			for (i = 0; i < k; i++) {print t, b, "FFFF FFFF"; print t+10, "FFFF FFFF FFFF"; t += 40} \
+			print t+60, "FFEF FFFF FFFF"; print t+70, "FFFF FFFF FFFF"}' tools/inputs/tournament.txt > $$f; \
+		echo "$(RUN) 1200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$f --watch 1060960 --pcs $${f%.txt}.pcs --jumps $${f%.txt}.jumps > $${f%.txt}.log 2>&1"; \
+	done | xargs -P8 -I{} sh -c '{}'
+	$(call merge_traces,$(TREASURES),treasures)
+
 # Play in a window (keys: rust/umk3/src/play.rs). CMOS (credits, settings, high
 # scores) persists in build/play_cmos.bin; the first session starts from the
 # factory CMOS that cpucompare saves, if there is one (delete play_cmos.bin to reset).
@@ -164,4 +185,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures

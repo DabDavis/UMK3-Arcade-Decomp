@@ -29,7 +29,7 @@
 #  5 round result ("<NAME> WINS")   6 round setup   7 round intro ("ROUND 1", "FIGHT!")
 #  8 test menu / diagnostics   9 versus screen? (2-player, before the fight)
 #  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
-#  0Dh choose your destiny   11h stage fatality (seen: make finishers, set by FFADF350)
+#  0Dh choose your destiny (also the tournament bracket)   11h stage fatality (seen: make finishers, set by FFADF350)
 #  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
 # set_game_state skips the change while in attract (1); most sites store directly.
 
@@ -692,3 +692,86 @@ FFAE9090 react_0C            # action 507h, half damage, boss override 8; Kahn s
 FFAE7EB0 react_63            # blood x2, big shake; Motaro's 30h-damage hit (dx ~40h)
 FFAE7720 react_65            # boss override 1, air: react_63
 FFAE7A80 react_67            # blood x2, knocked back 6.0 up -6
+
+# Session 35: the 8 player tournament and what follows a won game (tools/inputs/tournament.txt
+# with --at; screens from --snap at the same frames).
+01063000 tournament_chars    # word per bracket slot 0-7 (the bracket's 1-8): the fighters picked
+01063100 tournament_results  # 7 words, cleared by tournament_proc: one per match
+FFA69820 tournament_select   # "Tournament Kombat" select (game_state 4): both players' pickers
+FFA6D880 tournament_pick     # stores a pick in tournament_chars; each player's slots go up by 2
+                             # (P1 0,2,4,6; P2 1,3,5,7), done at 8
+FF80B1D0 tournament_proc     # the tournament's game flow: clears the results, then per match the
+                             # bracket, the fight, the result
+FFA65670 bracket_screen      # "Ultimate MK3 tournament": slots, names, winners so far (game_state 0Dh)
+FF80BE70 tournament_matches  # 40h bits per match (0-6): pointers to the two slots that meet
+FF80B3A0 tournament_match    # A10 = match 0-6 (seen once per match): the two fighters from tournament_chars
+FF80B5D0 tournament_round_setup # wins cleared, round_setup
+FF80B750 tournament_round_result # round_result, then by the outcome: tournament_first_wins / _second_wins
+FF80B920 tournament_first_wins   # seen after all 7 matches (P1's controls play the first slot)
+FF80B9A0 tournament_second_wins
+FF80BB60 tournament_winner   # p1_char = p2_char = the winner; "<NAME> WINS" screen, then game_won
+# After a won game (Kahn beaten, or the tournament): treasures, the ending, cast, team, credits.
+FF991550 game_won            # treasures, then FF816650, cast_of_characters, design_team, credits_pages
+FF96FAB0 treasures           # "You have discovered the lost treasures of Shao Kahn" ("Tournament
+                             # outcome" above it after a tournament)
+FF96FBC0 treasures_side      # round_end 1: P1 is the player (p1_state 1), else P2
+FF96FEA0 treasures_portrait  # the winner's portrait, table FFA6A7A0 by char
+FF974B60 treasure_box_create # A11 = treasure index: icon from table FFA94050
+FF970DD0 treasure_chosen     # switch_inline on the index (A11, 0Bh entries): 0 = the ending
+FF9755F0 ending              # treasure 0 (seen): the character's ending pages (picture + text)
+FF975B00 ending_text         # its text pages ("Kitana evades the evil clutches of Shao Kahn ...")
+FF992E60 cast_of_characters  # "Ultimate MK3 cast of characters": actors and fighters walk on
+FF993210 cast_page           # one page of names and fighters (fighter objects by char)
+FF997EC0 design_team         # "Ultimate MK3 design team" photos and names
+FF995AE0 credits_pages       # the graveyard pages of credits (executive producers, testers ...)
+# The treasures (treasure_chosen's switch; titles: long table FF971040 by index). Boxes 0..max:
+# max = word table FF974AB0 by cpu_level (Novice 3, Warrior 6, Master 9, Grand Master 0Ah),
+# 0Bh after the tournament. The cursor moves with left/right every 0Ah frames, any button picks.
+FF972390 treasure_ohcanep    # 1 "Rellim Ohcanep": 80h frames, then hidden_realm (the shooter)
+FF972810 treasure_ermac      # 2 "Battle with Ermac": the opponent's char = 14h, then battle_fight
+FF9727F0 treasure_noob       # 3 "Battle with Noob Saibot": char 17h
+FF972A00 battle_title        # their title text (FF9742E0) before the fight
+FF971300 treasure_random     # 4 "Random prize": random(0Bh)-1 into the 12 long table FF9713E0
+                             # (endurances, fatality demos 3-6, animality demos, friendship);
+                             # its last entry, the babality demo, is never picked
+FF971560 fatality_demo_1     # 5; A11 = the demo (FF9996D0), A8 = title, then demo_show
+FF971610 fatality_demo_2     # 6
+FF9716C0 fatality_demo_3     # 7
+FF971770 fatality_demo_4     # random prize only, like the five below
+FF971820 fatality_demo_5
+FF9718D0 fatality_demo_6
+FF971980 animality_demo_1
+FF971A30 animality_demo_2
+FF971AD0 animality_demo_3
+FF971C10 friendship_demo
+FF971B70 babality_demo       # unreachable: random prize stops one entry short
+FF972230 demo_show           # title card (demo_title), demo_play(A11), then treasure_done
+FF971CB0 supreme_demo        # 0Bh "Supreme demonstration": demo_play of 11 demos in a row; also the
+                             # EJB menu's "fatality demonstration"
+FF972AC0 demo_title          # A8/A10 = text lines of a title card
+FF9BE200 demo_play           # A11 = demo: +10h p1_char, +20h p2_char, then a scripted fight
+FF9725A0 endurance_noob_ermac  # 8 "Noob Saibot / Ermac endurance": list FF972F50, cpu_skill 9
+FF972500 endurance_mk2       # 9 "MK2 classic endurance kombat": list FF972F70, cpu_skill 9
+FF972460 endurance_mega      # 0Ah "Mega endurance kombat": list FF972F30, cpu_skill 6
+FF974AF0 endurance_set       # A0 = fighter list (10622B0), A1 = its index (10622D0)
+FF816700 endurance_next      # next fighter from the list into the CPU's char; C set at the end (FFFFh)
+FF972670 treasure_fight      # A0 = cpu_skill; wins cleared, then the fight (FF80C1D0)
+FF9729A0 treasure_done       # back to game_won
+# The secret "Ultimate EJB menu" (Revision 1.2): in attract, block presses P1 = 0, P2 = 1 (switch
+# handlers FF81AE80/FF81B220 at game_state 1) must follow the byte list FFB60930 (29 presses, 44h
+# ends it), each within 10h frames; an attract page change (process_kill_transient) loses it.
+# tools/inputs/ejb_menu_N.txt open item N.
+FFB603B0 ejb_code_p1         # A5 = 0
+FFB603D0 ejb_code_p2         # A5 = 1; the process with id 13h carries the list pointer (A10)
+FFB607F0 ejb_menu_enter      # game_state 0Ch, then ejb_menu
+FFB84340 ejb_menu            # menu_run with the item list FFB844A0 (text, handler pairs): the test
+                             # menu's items plus the ones below
+FFB7C7D0 menu_run            # A8 = menu: draws it, stick selects, a button runs the handler
+FFB853F0 ejb_credits         # cast_of_characters, design_team, credits_pages
+FFB85350 ejb_enter_initials  # enter_initials_test, then a restart
+FFB659A0 enter_initials_test # enter_initials with a random score (1062190 = 1)
+FFB85220 ejb_penacho_miller  # "Penacho/Miller game": hidden_realm
+FFB84FD0 ejb_enable_hiddens  # CMOS adjustments 1Fh-21h = EDB0h (mileena_unlocked ...), restart
+FFB84FB0 hiddens_disable     # the same with 0 (also the test menu's "disable hiddens")
+FFB84A40 ejb_fatality_demo   # supreme_demo
+FFB84F60 ejb_error_test      # fatal_lockup 63h
