@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 53, 2026-12-05; session 53 pushed)
-- Decomp: 840 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 54, 2026-12-05; session 54 pushed)
+- Decomp: 845 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1168,5 +1168,18 @@ interpreted steps); 1.6M slices.
   camera_speeds_clear's note updated (it stops all of them).
 - fighter_shadow (FF801480, flags bit 4), blit_wait (FF803770).
 - Named 837 -> 840 (plus 5 variables). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 54 (2026-12-05): level change, PIC serial
+- The uppercut through to the next level: on stage 0, 6 or 0Ch the
+  uppercut reaction (FFADF0D0) calls level_change_start, which starts
+  process 110h level_change_proc with the next stage in A7 (0 -> 1,
+  6 -> 4, 0Ch -> 0Dh). Seen in a 4000M --bot --tower 2 run (recomp,
+  ~4.5 minutes): uppercut at frame 8325, stage 0Ch -> 0Dh at 8380.
+- pic_read_serial (FFBBEF00): boot reads 16 bytes from the security PIC
+  into 10BAC60 and decodes them (not followed further).
+- diag_ram_clear, text_draw_18001.
+- Named 840 -> 845. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

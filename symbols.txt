@@ -1335,3 +1335,14 @@ FF8049B0 frame_task          # every frame while frame_task_enable: frame_hook, 
 0105D890 scroll_y            # long, 16.16: the view's y
 FF801480 fighter_shadow      # flags bit 4: draw A8's shadow at floor_y (blitter, VIDEO_CONTROL flip bit by facing)
 FF803770 blit_wait           # wait until B13 <= 0 and the blitter's busy bit (1A00010 bit 31) is clear
+
+# Session 54: top unnamed by executed code (build/tmp/allpcs.txt).
+FFBBEF00 pic_read_serial     # boot: 16 bytes from SECURITY_PIC into 10BAC60 (handshake through 187FFB0 / 187FFC0),
+                             # then decode them (FFBBED20; subtract 3D74h, divide by 245h ...)
+FFB9EC00 diag_ram_clear      # B6 link: clear 10000h longs from address 0
+FFB6C830 text_draw_18001     # object flags 8002h, A14 = 18001h
+FFAE5E70 level_change_start  # an uppercut on stage 0 / 6 / 0Ch (FFADF0D0): process 110h level_change_proc with
+                             # A4 / A5 (an image) / A6 / A7 = the next stage (0 -> 1, 6 -> 4, 0Ch -> 0Dh; the last seen in a
+                             # --bot --tower 2 run: uppercut at frame 8325, stage 0Ch -> 0Dh at 8380)
+FF94CE50 level_change_proc   # sound 3E1h, camera_speeds_clear, an object centred on the victim ... (the knock
+                             # through to the next level; it sets stage = A7)
