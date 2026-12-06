@@ -2,20 +2,20 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 76, 2026-12-05; session 75 pushed a6ba4fa, session 76 committed locally)
-- Decomp: all 3224 functions have names (session 76 finished the pass; many of
-  the last ~900 are short or mechanical, see sessions 75 and 76), counted as
-  flow.funcs names not of the form prefix_XXXXXXXX. Session 75 changed flow.py:
-  a process-stack call's return point (GETPC / ADDI 60h / MOVE A7,-*A12 / JA x)
-  that a trace reached is now a loc_ continuation, not a trc_ function, so the
-  function count fell from 4201 to 3224 (same 53377 instructions, same listing
-  addresses, recompiler blocks unchanged). Count with:
+## Start here (state after session 77, 2026-12-05; session 76 pushed 7e1b9a5)
+- Decomp: all 3213 functions have names, counted as flow.funcs names not of
+  the form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  46624 of 53377 listed instructions reached from vectors + run traces
-  (build/pcs, `make pcs`, now including all four bot towers, 2 on 2, the
-  tournament and the EJB menu items; `make treasures` and `make kodes` add
-  the treasures and the 48 VS kodes); 15 unknown register jumps.
+  48694 of 53170 listed instructions reached from vectors + run traces
+  (build/pcs, `make pcs`: attract, cold boot, coin_start, the four bot towers,
+  2 on 2, the tournament, the EJB menu items, the test menu and (session 77)
+  each game adjustment item, diag_menu_N each diagnostic test; `make
+  finishers` the stage fatalities on four stages; `make treasures` and `make kodes` add the
+  treasures and the 48 VS kodes). Register jumps: 0 unknown (the last 15 are
+  read by hand in tools/jumps_read.txt or seen in the test_adjust runs).
+  `ADDR NAME data` in symbols.txt keeps flow.py from decoding a known data
+  block as code (session 77: 14 of them).
 - Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
   input scripts (tools/inputs, incl. two_on_two, tournament, ejb_menu_N; build/specials, build/finishers), `make specials`,
   `make finishers`, `make treasures`, `make kodes` (tools/kodes.py), and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
@@ -27,24 +27,24 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
   130000000 ... --inputs tools/inputs/two_player_normals.txt` must say
   identical (97.8% recompiled).
 - Next, in order of value:
-  1. Boss code: session 39 named Motaro's think branches and the boss moves;
-     left: the reaction overrides other than boss_react_hit (see its
-     symbols.txt note), Kahn's 12h entry FFB1FB20; the still-unnamed bot-run code: FF98E940 (palette
-     ramp at game_state 1), FF80F4F0 (end of round, FF812800), FFAA6CD0 (a
-     projectile hit), FFABBBB0/FFABC930 (throw: hop back / 62Eh landing for 1Ah).
-  2. The CPU opponent (FFB20CB0-FFB3Axxx, 337 functions): cpu_think's
-     branches, the per-character answers (FFB26F00, FFB22690), FFB29000.
-  3. Every function has a name now. Next: improve the weakest names (the
-     mechanical _pN / _proc / _cb / _ans / _k ones and those whose comment
-     ends in "..."), reading each in a run with --at; and the 15 unknown
-     register jumps.
+  1. Weak names left: cpu_vs_NNN / motaro_vs_NNN / kahn_vs_NNN (the CPU's
+     answer to opponent action NNN: no MOVI xxxh,A1 sets a 22xh / 23xh action
+     (move_begin_action's ids stop at 21Ah), so those cpu_react slots may be
+     unused; the 12xh / 6xxh ones are unread), react_62 /
+     react_63 / react_65-67 (boss hits), the _cb / _ans / _opp callbacks, and
+     comments that end in "...".
+  2. Boss code: the reaction overrides other than boss_react_hit, Kahn's 12h
+     entry FFB1FB20.
+  3. The CPU opponent (FFB20CB0-FFB3Axxx): cpu_think's branches, the
+     per-character answers.
   4. Optional bot work (only if tower testing needs it): pre-emptive block vs
      the CPU's 116h walk-in strings, projectile answers, choosing the
      fighter/tower.
 - Gotchas: --watch takes absolute addresses only (P1's object was 1030450,
   P1 proc 10739B0, P2 proc 10740A0 in the scripted fights); bot runs play
   differently under --recomp and the interpreter; /tmp is small, use
-  build/tmp.
+  build/tmp. In the attract demo the fighters' processes are elsewhere
+  (0106D1A0, 0106D890, 0106A800; action at +1F0h, attack at +350h).
 
 # History
 
@@ -1581,3 +1581,73 @@ interpreted steps); 1.6M slices.
 - flow: problems 0. Checked: make recomp, 60M unchanged (recompiled and
   interpreted), abcheck 130M two_player_normals identical (97.8%), several
   times during the session and after the last names.
+
+## Session 77 (2026-12-05): the last register jumps, process names, reactions
+- Register jumps 15 -> 0 unknown. tools/jumps_read.txt (read by hand; flow.py
+  takes it with the .jumps files: SITE TARGET..., SITE - never taken, SITE ret)
+  holds 11 sites: uppercut_camera_proc's CALL A5 (MOVI'd before each path),
+  fighter_fall's CALL A6 (all callers clear A6), jax_slam_wall's CALL A10
+  (jax_ff_lplk_cb), cpu_walk_turn's CALL A11 (cpu_air_*_cb), initials_end_check,
+  menu_screen's yes actions, sabotage_same_char (MOVI + ADDI = fight_start), two
+  diagnostic returns (EXGPC SP: the diagnostics use SP as a link register; B6
+  saved in RAM). tools/inputs/test_adjust_1..5.txt (in make pcs) pick each game
+  adjustment item: test_adjust_menu's JUMP A0 and adj_item_draw's JUMP A0 seen;
+  FFDDC5A0 / FFDDC4F0 are custom_mult_menu / custom_pricing_menu (code, were
+  called data), snapshots checked. Reached 46624 -> 47320.
+- symbols.txt `ADDR NAME data`: flow.py's pointer passes skip ADDR. Used for
+  the data blocks session 76 named (finish_him_frames, throw_praise_data ...)
+  and two more next to throw_praise_data. Instructions 53377 -> 53170.
+- The 190 processes named <creator>_pN got names by what they do (mostly
+  fatality / animality / friendship parts: <char>_fat_a_victim, _blood,
+  _parts, _explode ...; projectiles <move>_proj; throw victims <throw>_victim;
+  stage processes; blood drops). obj_at_a10_plus_proc is uppercut_camera_proc
+  (react_uppercut makes it the camera process's entry). Session 76's "yes"
+  actions of the test menu's confirm screen: factory_settings_yes,
+  bookkeeping_clear_yes, coins_clear_yes, audits_clear_yes,
+  high_scores_reset_yes.
+- Ports: the emulator's order is IN0 187FF80, IN1 187FF90, DSW 187FFA0, IN2
+  187FFB0 (read_dips? -> dsw_read_bits). video_reset, fatality_precheck,
+  finisher_precheck lost their "?".
+- Reactions: tools/attacks.py now reads past holes in a list (Kano's 11h is 0;
+  his specials 12h-15h follow) and prints the kombo strings' own descriptor
+  table (combo_descs FFAFE240, indexed by close_hp's step byte): hit reactions
+  Eh-17h are kombo hits (react_kombo_10 .. 19). Reactions named by the move
+  whose attack gives them (attacks.txt hit column + specials.txt attack ids,
+  shared lists matched against every char sharing them): react_<move>.
+  Some reaction_table entries share a handler: react_proj_push (2Ah / 32h /
+  39h: arrows, fireballs), react_proj_blast (33h / 3Dh: grenades, missiles),
+  react_blood_fly_back (1Eh Kano D F +HP+LK / 2Ch), react_unused (37 entries).
+  Seen in the attract demo with --at on the reactions and --watch on both
+  fighters' +1F0h / +350h: frame 1336 Kano D F +HP+LK (action 117h -> 618h,
+  attack 12h) -> reaction 1Eh; frame 1777 react_close_hp (4Eh: attack 0Fh is
+  close_hp, the kombo starter), then the kombo hits 13h, 13h, 14h.
+- Stage fatalities: make finishers only ran Scorpion's Lair (0Ch, the
+  scripted fights' stage). It now also reruns Kano's stage fatality (00_03)
+  with stage (1062260) poked at frame 1000 to 0 / 7 / 0Ah (st_00, st_07,
+  st_0A; the stage's graphics load from the poked value): the Subway (victim
+  onto the tracks, the train: subway_fatality_train, was level_stage_objs),
+  the Bell Tower (up through the floors and back down: bell_tower_fatality_cb,
+  belltower_debris_*), The Pit 3 (up into the ceiling spikes, the camera
+  following: pit3_fatality_camera, was obj_at_a10_plus_proc). Branches named
+  stage_fatality_go / _pit3 / _belltower / _subway / _lair. Snapshots checked.
+  Reached 47320 -> 48045.
+- tools/inputs/diag_menu_1..5.txt (in make pcs, 200M each): DIAGNOSTIC TESTS
+  items 1-5 (DIP switch test, CPU board test: scratch RAM then the ROM
+  checks on a board picture, sound board test menu -> general test, monitor
+  patterns, burn-in). Reached 48045 -> 48467; the diagnostics' B-register
+  returns are now seen in runs.
+- make specials did not cover Mileena, Ermac and classic Sub-Zero (not in
+  specials.py's picker GRID: their slots, row 1 positions 2-4, are stepped over
+  while locked). specials.py: HIDDEN = their (right, down) presses; each
+  script now has a NN_MM.pokes file (the Makefile reads it): the hidden
+  fighters' unlock flags at frame 1150 (before the picker moves) for theirs,
+  at 2500 (as before) for the rest. Finisher scripts for them get the same
+  early unlock. (Checked: 11_01 picks char 11h.) Ran: Mileena B B D +HK+HP
+  (attack 16h), Ermac D B +HP (17h), D B +LP (19h), B D B +HK (1Ah), classic
+  Sub-Zero D F +LP (13h), D B +LK (18h); all of Mileena's finishers, Ermac's
+  two fatalities and stage fatality, classic Sub-Zero's stage fatality. Not
+  run: Mileena F F +LK+HP, classic Sub-Zero's +LP+BL+LK and D D D F +HP.
+  Reached 48467 -> 48694.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+

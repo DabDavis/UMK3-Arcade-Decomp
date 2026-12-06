@@ -32,7 +32,7 @@ build/umk3_l12.static.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv
 
 # Main listing: static analysis plus every address executed in MAME traces.
 PCS := $(wildcard build/mame/pcs/*.pcs build/pcs/*.pcs)
-JUMPS := $(wildcard build/pcs/*.jumps)
+JUMPS := $(wildcard build/pcs/*.jumps) tools/jumps_read.txt
 build/umk3_l12.flow.asm: tools/flow.py symbols.txt build/umk3_l12.table.tsv $(PCS) $(JUMPS) build/umk3_l12.moves.entries
 	python3 -I tools/flow.py build/umk3_l12.table.tsv symbols.txt build/umk3_l12.flow build/umk3_l12_prog.bin --entries build/umk3_l12.moves.entries $(PCS) $(if $(JUMPS),--jumps $(JUMPS))
 
@@ -73,7 +73,7 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # Executed-address traces from our own runs (umk3 run --pcs, --jumps), used by
 # flow.py like the MAME traces (and register-jump targets for the listing): attract mode, a cold boot without CMOS, and the
 # scripted sessions in tools/inputs (coin_start runs on to game over and the
-# kombat kode screen; test_menu_N opens each test-menu item; bot_tower is run --bot through two
+# kombat kode screen; test_menu_N opens each test-menu item, test_adjust_N each game adjustment item, diag_menu_N each diagnostic test; bot_tower is run --bot through two
 # whole towers, Motaro, Shao Kahn and the ending, ~6 min (the Novice tower; bot_tower1-3 are
 # --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
@@ -110,6 +110,14 @@ pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bui
 		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_menu_$$k.txt \
 			--pcs build/pcs/test_menu_$$k.pcs --jumps build/pcs/test_menu_$$k.jumps > /dev/null & \
 	done; \
+	for k in 1 2 3 4 5; do \
+		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_adjust_$$k.txt \
+			--pcs build/pcs/test_adjust_$$k.pcs --jumps build/pcs/test_adjust_$$k.jumps > /dev/null & \
+	done; \
+	for k in 1 2 3 4 5; do \
+		$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/diag_menu_$$k.txt \
+			--pcs build/pcs/diag_menu_$$k.pcs --jumps build/pcs/diag_menu_$$k.jumps > /dev/null & \
+	done; \
 	wait
 
 # Do every selectable fighter's special moves against an idle P2 and report the
@@ -123,12 +131,13 @@ define merge_traces
 endef
 
 # attack ids and damage (tools/specials.py; one fight per move, ~5 minutes on 8 cores).
-# The hidden fighters' unlock flags are set after the pick (Shang Tsung's morphs into them).
+# The hidden fighters' unlock flags are set after the pick (Shang Tsung's morphs into them); Mileena,
+# Ermac and classic Sub-Zero's own scripts set them before the picker moves (NN_MM.pokes).
 SPECIALS = build/specials
 specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py build/umk3_l12.moves.txt $(SPECIALS)
 	for m in $(SPECIALS)/??_??.moves; do \
-		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --poke 10621E0=1@2500,10621F0=1@2500,1062200=1@2500 --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) --pcs $${m%.moves}.pcs --jumps $${m%.moves}.jumps > $${m%.moves}.log 2>&1"; \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $${m%.moves}.txt --poke $$(cat $${m%.moves}.pokes) --at FFAFF400,FFAFF210,FFAFF3C0,FFB000B0,$$(awk '{print $$2}' $$m) --pcs $${m%.moves}.pcs --jumps $${m%.moves}.jumps > $${m%.moves}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 	$(call merge_traces,$(SPECIALS),specials)
@@ -136,6 +145,8 @@ specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx
 # Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
 # one run each that wins two rounds by poking P2's health (animalities: three, with a
 # mercy in between), then does the move in the finish-him phase at the pre-check's distance (tools/specials.py finishers).
+# The scripted fights are on stage 0Ch (Scorpion's Lair); st_00 / st_07 / st_0A rerun Kano's stage
+# fatality (00_03) with the stage poked at frame 1000 to the Subway, the Bell Tower and The Pit 3.
 FINISHERS = build/finishers
 finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	python3 -I tools/specials.py finishers build/umk3_l12.moves.txt build/umk3_l12.flow.asm $(FINISHERS)
@@ -144,6 +155,11 @@ finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cm
 		echo "$(RUN) $$(awk '{print ($$1 > 4000 ? 250000000 : 200000000)}' $$m) $(DEV) --cmos build/mame/cmos.bin --inputs $$b.txt --poke $$(cat $$b.pokes) --watch 1060960 --at $$(awk '{print $$2","$$3}' $$m | sed 's/,-//'),FF9F2060,FF9F2190 --pcs $$b.pcs --jumps $$b.jumps > $$b.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	python3 -I tools/specials.py freport $(FINISHERS) > build/umk3_l12.finishers.txt
+	for s in 00 07 0A; do \
+		$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(FINISHERS)/00_03.txt \
+			--poke $$(cat $(FINISHERS)/00_03.pokes),1062260=$$s@1000 \
+			--pcs $(FINISHERS)/st_$$s.pcs --jumps $(FINISHERS)/st_$$s.jumps > $(FINISHERS)/st_$$s.log 2>&1 & \
+	done; wait
 	$(call merge_traces,$(FINISHERS),finishers)
 
 # The treasures of Shao Kahn after the tournament (all 0Bh unlocked): one run per treasure

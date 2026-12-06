@@ -343,12 +343,13 @@ def load_symbols(path):
     marked `long` (.80 xpos long) also names its high word: A8.xpos+10h.
 
     `ADDR NAME code` also makes ADDR a trusted code entry (code reached only
-    through tables flow.py does not follow).
+    through tables flow.py does not follow); `ADDR NAME data` keeps the
+    pointer passes from decoding ADDR as code (data that decodes cleanly).
 
     Returns (absolute names, {register: {offset: field}}, code entries,
-    {register: offsets of long fields}).
+    {register: offsets of long fields}, data addresses).
     """
-    syms, regs, entries, longs = {}, {}, [], {}
+    syms, regs, entries, longs, data = {}, {}, [], {}, set()
     bases = fields = None
     with open(path) as f:
         for line in f:
@@ -377,7 +378,9 @@ def load_symbols(path):
                 syms[int(w[0], 16)] = w[1]
                 if w[2:3] == ["code"]:
                     entries.append(int(w[0], 16))
-    return syms, regs, entries, longs
+                elif w[2:3] == ["data"]:
+                    data.add(int(w[0], 16))
+    return syms, regs, entries, longs, data
 
 
 def field_comment(text, regs, longs):
@@ -402,7 +405,7 @@ def label_name(a, kind, syms):
 def main():
     table_path, sym_path, out = sys.argv[1:4]
     table = load_table(table_path)
-    syms, regs, sym_entries, longs = load_symbols(sym_path)
+    syms, regs, sym_entries, longs, sym_data = load_symbols(sym_path)
 
     def rom_word(a):
         """32-bit little-endian value at bit address a, or None outside ROM."""
@@ -440,12 +443,24 @@ def main():
         return out
 
     # Observed targets of register jumps (SITE TARGET COUNT lines).
+    # tools/jumps_read.txt (read by hand): SITE TARGET..., SITE - (never taken),
+    # SITE ret (returns through a saved address).
     jump_targets = defaultdict(set)
+    jumps_never, jumps_ret = set(), set()
     for path in arg_files("--jumps"):
         for line in open(path):
-            w = line.split()
-            if len(w) >= 2:
-                jump_targets[int(w[0], 16)].add(int(w[1], 16))
+            w = line.split("#", 1)[0].split()
+            if len(w) < 2:
+                continue
+            site = int(w[0], 16)
+            if w[1] == "-":
+                jumps_never.add(site)
+            elif w[1] == "ret":
+                jumps_ret.add(site)
+            elif len(w) == 3 and len(w[2]) < 8:
+                jump_targets[site].add(int(w[1], 16))   # a run's SITE TARGET COUNT
+            else:
+                jump_targets[site] |= {int(t, 16) for t in w[1:]}
 
     if "--entries" in sys.argv:
         pcs = set()
@@ -473,7 +488,7 @@ def main():
     found = defaultdict(int)        # kind -> entries accepted
 
     def try_entry(v, src, kind, min_insns=0):
-        if v in tried or v in an.code or not in_rom(v) or v >= vec_area:
+        if v in tried or v in an.code or not in_rom(v) or v >= vec_area or v in sym_data:
             return False
         tried.add(v)
         ok, _ = an.explore([v], commit=False, min_insns=min_insns)
@@ -631,7 +646,7 @@ def main():
         elif an.code[w].mnem == "MOVE" and len(operands(an.code[w])) == 2 and \
                 saved_before(w, reg, operands(an.code[w])[0]):
             b_returns.add(site)
-    link_returns |= b_returns
+    link_returns |= b_returns | (jumps_ret & set(an.indirect))
     for site, (t, got) in table_jumps.items():
         jump_targets[site] = set(got)
     for site, targets in jump_targets.items():
@@ -658,6 +673,8 @@ def main():
 
     def jump_comment(a):
         t = sorted(jump_targets.get(a, ()))
+        if a in jumps_never:
+            return "    ; never taken (tools/jumps_read.txt)"
         if not t:
             return ""
         shown = ", ".join(names.get(x) or f"{x:08X}" for x in t[:4])
@@ -712,7 +729,7 @@ def main():
     print(f"inline-data calls: {len(an.inline_sites)} call sites to {len(an.inline_callees)} routines: " + ", ".join(f"{a:08X}" for a in sorted(an.inline_callees)))
     print(f"inline-arg skips:  " + ", ".join(f"{a:08X} (+{n} bits)" for a, n in sorted(an.inline_skip.items())))
     ind = set(an.indirect) - link_returns
-    seen = ind & set(jump_targets)
+    seen = ind & (set(jump_targets) | jumps_never)
     with open(out + ".indirect", "w") as f:
         f.write("# register jumps with no observed target (umk3 run --jumps); 6 instructions before each\n")
         for a in sorted(ind - seen):
@@ -729,7 +746,7 @@ def main():
                 f.write(f"  {b:08X}: {sym_text(an.code[b].text)}\n")
     print(f"indirect transfers {len(ind) + len(link_returns)} (JUMP/CALL/EXGPC via register): "
           f"{len(link_returns)} return through a popped return address ({len(b_returns)} a B-register link), {len(seen)} with targets "
-          f"observed in --jumps runs ({len(table_jumps)} read from a ROM table), {len(ind) - len(seen)} unknown")
+          f"observed in --jumps runs or read by hand ({len(table_jumps)} read from a ROM table), {len(ind) - len(seen)} unknown")
     print(f"problems:          {len(an.problems)} (see {out}.problems)")
     with open(out + ".problems", "w") as f:
         for a, msg in sorted(an.problems):

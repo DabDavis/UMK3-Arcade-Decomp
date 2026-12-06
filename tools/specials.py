@@ -33,6 +33,12 @@ GRID = {0x0F: (0, 0), 0x13: (1, 0), 0x01: (2, 0), 0x02: (3, 0), 0x03: (4, 0), 0x
         0x12: (6, 0), 0x00: (1, 1), 0x04: (5, 1), 0x07: (1, 2), 0x06: (2, 1), 0x05: (3, 1),
         0x08: (4, 1), 0x09: (5, 2), 0x0B: (2, 2), 0x0C: (3, 2), 0x0D: (4, 2), 0x0A: (1, 3),
         0x0E: (5, 3)}
+# The hidden fighters' slots (picker slots 8-0Ah, row 1) are stepped over while locked;
+# their scripts unlock all three before the picker moves (HIDDEN_POKES) and pick them there.
+HIDDEN = {0x11: (2, 1), 0x14: (3, 1), 0x15: (4, 1)}
+UNLOCKS = ("10621E0", "10621F0", "1062200")      # mileena / ermac / classic_subzero_unlocked
+POKES = ",".join(f"{a}=1@2500" for a in UNLOCKS)            # (Shang Tsung's morphs into them)
+HIDDEN_POKES = ",".join(f"{a}=1@1150" for a in UNLOCKS)
 # IN0 / IN1 bit of each code (active low).
 IN0 = {"U": 0, "D": 1, "B": 2, "F": 3, "HP": 4, "BL": 5, "HK": 6}
 IN1 = {"LP": 0, "LK": 1, "RN": 2}
@@ -104,11 +110,12 @@ def parse(path):
 ATTACK_CHECK, DAMAGE_PLAYER = 0xFFAFF400, 0xFFB000B0
 ATTACK_CHECK_BOX, ATTACK_CHECK_DESC = 0xFFAFF210, 0xFFAFF3C0   # A0 = id / descriptor
 CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
-         "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile").split()
+         "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile Ermac "
+         "Classic-Sub-Zero").split()
 
 
 def report(out):
-    for cid in sorted(GRID):
+    for cid in sorted({**GRID, **HIDDEN}):
         names = sorted(n for n in os.listdir(out)
                        if re.fullmatch(f"{cid:02X}_\\d\\d\\.moves", n))
         if not names:
@@ -296,6 +303,8 @@ def finishers(moves, flow, out):
             lines = list(head)
             lines += [f"{ROUND1 + 2} {ports(['HP'])}", f"{ROUND1 + 8} {ports([])}"]
             pokes = [f"{P2_HEALTH}=1@{ROUND1}", f"{P1_OBJ}={P2_X - 0x30:X}@{ROUND1}", f"{P2_OBJ}={P2_X:X}@{ROUND1}"]
+            if cid in HIDDEN:
+                pokes = HIDDEN_POKES.split(",") + pokes
             if mercy:
                 lines += [f"{ROUND2 + 2} {P2_HP} FFFF FFFF", f"{ROUND2 + 8} {ports([])}"]
                 lines += [f"{ROUND3 + 2} {ports(['HP'])}", f"{ROUND3 + 8} {ports([])}"]
@@ -312,7 +321,7 @@ def finishers(moves, flow, out):
             # before the end (the move may not allow it). The other trigger codes
             # (buttons the move lets be held) go down first, then the list's own code.
             # Steps are spread over the frame window, so attacks in the code end first.
-            # Friendships and babalities fail once BL was pressed (finisher_check? reads
+            # Friendships and babalities fail once BL was pressed (finisher_precheck reads
             # the frame of the last BL press, 1062490/10624A0): no guard, no BL.
             # A code of buttons ends with the trigger press itself (press_hist holds
             # it when the scan runs), so that last element is not pressed twice.
@@ -360,7 +369,7 @@ def finishers(moves, flow, out):
 
 def freport(out):
     """Per finisher: did the pre-check pass (C set at FF9F2060) and did the action run."""
-    for cid in sorted(GRID):
+    for cid in sorted({**GRID, **HIDDEN}):
         names = sorted(n for n in os.listdir(out) if re.fullmatch(f"{cid:02X}_\\d\\d\\.moves", n))
         if not names:
             continue
@@ -393,7 +402,7 @@ def freport(out):
 def select_scripts():
     """{char id: input lines that coin up, join P2 and pick the character}."""
     heads = {}
-    for cid, (right, down) in GRID.items():
+    for cid, (right, down) in {**GRID, **HIDDEN}.items():
         head, t = [HEADER.rstrip("\n")], 1260
         for code, n in (("F", right), ("D", down)):
             for _ in range(n):
@@ -435,6 +444,8 @@ def main():
                 f.write("\n".join(lines) + "\n")
             with open(base + ".moves", "w") as f:
                 f.write(f"{START} {addr} {' '.join(seq)} +{'+'.join(trig)}\n")
+            with open(base + ".pokes", "w") as f:
+                f.write((HIDDEN_POKES if cid in HIDDEN else POKES) + "\n")
 
 
 if __name__ == "__main__":

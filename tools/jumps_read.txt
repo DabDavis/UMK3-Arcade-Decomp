@@ -1,0 +1,45 @@
+# Register jumps read by hand, for sites no run has reached (flow.py --jumps
+# reads this file with the runs' .jumps files).
+#   SITE TARGET [TARGET ...]   what the code can have in the register there
+#   SITE -                     never taken
+#   SITE ret                   returns through a saved return address
+# Names in the comments are symbols.txt names.
+
+# pit3_fatality_camera (was obj_at_a10_plus_proc): A5 is MOVI'd before each path
+# into the CALL: camera_speeds_clear, layers_right_2, layers_left_2.
+FF94C6A0 FF94B110 FF949C90 FF949C20
+
+# fighter_fall: CALL A6 (air_routine) after each sleep. All six callers clear
+# A6 before JA fighter_fall, so the call is skipped.
+FF9B4A40 -
+
+# jax_slam_wall: its one caller (FFAC64B0) passes A10 = jax_ff_lplk_cb.
+FFAC7850 FFAC6F10
+FFAC79C0 FFAC6F10
+FFAC7A10 FFAC6F10
+
+# cpu_walk_turn: A11 from its four callers: cpu_air_sindel_cb,
+# cpu_air_nightwolf_cb, cpu_air_kano_cb (cpu_air_kano and cpu_air_sonya).
+FFB24980 FFB2FA40 FFB2FD60 FFB30380
+
+# initials_end_check: the END square pops the return address and jumps to A1,
+# set by the letter steps before it: back to the first letter (FFB67360) or
+# the second (FFB67430). For the first letter A1 is whatever
+# initials_grid_draw left there.
+FFB67E70 FFB67360 FFB67430
+
+# menu_screen (a yes/no screen): JUMP A0 = A9 its callers pass, the action
+# for yes: factory_settings_yes, bookkeeping_clear_yes, coins_clear_yes,
+# audits_clear_yes, high_scores_reset_yes.
+FFB82B90 FFB77950 FFB7BC10 FFB7BAF0 FFB7BD70 FFB7BED0
+
+# sabotage_same_char: MOVI FF2B71E0h + ADDI 556660h = FF80D840 (fight_start).
+FFB8E780 FF80D840
+
+# diag_test_start returns with EXGPC SP: the diagnostics call with SP as the
+# link register (no stack; it compares SP with its callers' addresses).
+FFBA3FC0 ret
+
+# diag_sound_test: B6 (its return address) saved at FFBAC080 to 10BABC0h,
+# reloaded at FFBACC40.
+FFBACC70 ret
