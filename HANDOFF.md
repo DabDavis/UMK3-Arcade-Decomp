@@ -2,7 +2,7 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 82, 2026-12-06; session 81 pushed 91141ea)
+## Start here (state after session 82, 2026-12-06; session 82 pushed 1a10a9d)
 - Decomp: all functions have names, counted as flow.funcs names not of the
   form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
