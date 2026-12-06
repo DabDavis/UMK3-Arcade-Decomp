@@ -1691,3 +1691,17 @@ FFB74050 volume_adjust       # the "VOLUME ADJUST" screen ("USE JOYSTICKS OR VOL
 FFB718B0 test_button         # IN2 bit 4 (event 84): the test menu (seen: test_menu_0.txt frame 602); returns at once if IN2
                              # bit 13 reads 0
 010BA800 coin_slot_state     # 5 slots, bytes: +0 state (1 new, 2 good, 4 too long, 8 rejected), +5 the timer, +0Ah release frames
+
+# Session 72: the menu loop (test menu and the other menu_run screens). Menu process fields: +200h item
+# count, +210h current item (1-based), +220h item being drawn, +270h repeat timer, +280h last input (bit 7 repeating).
+FFB7FE50 menu_input          # both players' sticks and buttons (still-held bits masked in +230h / +250h): A0 = 0 none,
+                             # 1 up, 2 down, 3 a button (A2 = 1 / 2: which group). Seen: test_menu_1.txt frame 801 = 2, 821 = 3
+FFB7DC60 menu_items_draw     # FFB7EFB0 (item count -> +200h), then menu_item_draw for items 1..count, then menu_loop
+FFB7DE00 menu_loop           # each frame menu_input (sound 3E1h); a held direction repeats after Fh frames, then every 5;
+                             # up / down: menu_item_undraw the old item, +210h -/+ 1, menu_item_draw; a button: FFB7E670
+FFB7F1D0 menu_item_draw      # item +210h's text (menu_item_text) highlighted
+FFB7F3F0 menu_item_undraw    # item +210h's text drawn plain (FFB7F520)
+FFB7F880 menu_item_text      # text_print_2 of an item's string at its place (y from FFB81120)
+FFBB8480 to_bcd              # A0 -> BCD (99999999 above 5F5E0FFh)
+FFBC1250 num_str_capped      # min(A0, A1) -> to_bcd -> decimal string without leading zeros in num_str_buf2
+010BB240 num_str_buf2

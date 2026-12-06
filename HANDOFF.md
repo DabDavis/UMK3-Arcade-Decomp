@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 71, 2026-12-05; session 70 pushed d9cecb6)
-- Decomp: 1076 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 72, 2026-12-05; session 71 pushed acbd40e)
+- Decomp: 1083 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1435,5 +1435,20 @@ interpreted steps); 1.6M slices.
   (right); state 1 -> 2 eight frames later; the first goes through the
   attract branch. test_menu_0.txt: test_button at frame 602.
 - Named 1060 -> 1076 (plus 1 data symbol). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 72 (2026-12-05): the menu loop, number strings
+- FFB7FE50 (ranked high) is menu_input: both players' sticks and buttons,
+  still-held bits masked; A0 = 0 none, 1 up, 2 down, 3 a button. Used by
+  menu_loop (menu_run's screens: the test menu and others), which repeats
+  a held direction after Fh frames then every 5, and moves the highlight
+  with menu_item_undraw / menu_item_draw. menu_items_draw draws them all.
+  Seen in test_menu_1.txt: down = 2 at frame 801, HP = 3 at 821.
+- FFBC1250 (5 callers) is num_str_capped: min(A0, A1) -> to_bcd ->
+  decimal digits without leading zeros in num_str_buf2 (10BB240).
+- Next in the ranking: FF9AB260 (inside credits_screen, see session 63),
+  FFA934C0, FFB20D80 (CPU opponent), FFA83190, FFAB0050, FFA18800.
+- Named 1076 -> 1083 (plus 1 data symbol). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
