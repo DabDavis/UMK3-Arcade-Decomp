@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 69, 2026-12-05; session 68 pushed 5e50e8e)
-- Decomp: 1046 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 70, 2026-12-05; session 69 pushed 67ae679)
+- Decomp: 1060 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1400,5 +1400,22 @@ interpreted steps); 1.6M slices.
 - Seen: 60M boot run, midway_presents and bitmap_show at frame 623, rows
   out in frames 624-631; --snap: black at 600, "MIDWAY PRESENTS" at 640.
 - Named 1034 -> 1046 (plus 2 data symbols). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 70 (2026-12-05): the mode select screen
+- FFA615C0 / FFA627A0 (ranked high) are mode_select's body:
+  mode_select_setup (stage_bg_load(15h); each mode's label in its own
+  bg_obj_lists layer; "PLAYER n / JOIN IN" or "PLAYS FREE") and
+  mode_select_loop (3C0h frames; left/right move the highlight A11 with
+  mode_cursor_move / mode_set_palette; start picks if credits_short_start
+  / credits_short_continue allow, then play_mode, cmos_stat_inc(31h +
+  mode), mode_pick_<mode>, mode_pick_shake, mode_slide).
+- Credits: credits_get (CMOS byte 1401AA0), adjustment 0Bh = credits to
+  start, 0Ch = to continue, 12h = free play (no check, "PLAYS FREE").
+  credits_line_draw redrawn by mode_credits_watch.
+- Seen (two_on_two.txt, 70M): loop from frame 712, cursor +82h at 981,
+  pick at 1041, mode_pick_shake at 1042.
+- Named 1046 -> 1060. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

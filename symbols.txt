@@ -1640,3 +1640,25 @@ FF802E50 lz_decode           # bit 1: literal byte; bit 0: 6 low distance bits +
 FF8034C0 bitmap_row          # copy B9 bytes from the window to the VRAM row A10, A10 -= 1000h (one row up)
 FF803600 bitmap_row_2x       # each byte doubled across, two rows
 010632F0 bitmap_skipped      # word: the picture was cut short by a coin
+
+# Session 70: the mode select screen (game_state 14h). A11 = the highlighted mode (0 normal, 1 2 on 2,
+# 2 tournament); each mode's label is in bg_obj_lists[1 + A11] (105DBD0 - A11 * 20h).
+FFA642F0 mode_select_setup   # screen_reset_hud, stage_bg_load(15h), the labels, the "PLAYER n / JOIN IN" or
+                             # "PLAYS FREE" (free play) texts, then mode_select_loop
+FFA615C0 mode_select_loop    # processes mode_credits_watch / mode_music / FF9B77F0; 3C0h frames to pick. Sticks
+                             # (IN0 / IN1: P1 left 4 right 8, P2 400h / 800h) move A11, starts (IN2) pick when
+                             # credits_short_start / credits_short_continue allow: play_mode = A11, cmos_stat_inc(31h +
+                             # mode), sound 6Fh, mode_pick_<mode>, mode_pick_shake, the label slides; time out: the same
+                             # pick if the credits allow, else back to attract
+FFA63210 mode_side_controls  # A0 = this side's state, A7 = the other's: C = this side's stick / start count
+FFA63400 mode_cursor_move    # cursor objects' x += A0 (-82h / +82h), sound 6Eh
+FFA634F0 mode_set_palette    # palette A1 on every object of mode A11's label (FFDD7450 off, FFA653C0 lit)
+FFA63610 mode_slide          # x += A1 on mode A11's label
+FFA639F0 credits_vs_start    # A5 = adjustment 0Bh (credits to start), A0 = credits_get
+FFA63A90 mode_credits_watch  # process: redraw the credits line (credits_line_draw) when credits_get changes
+FFA637D0 mode_music          # process: sound 38h, then every 100h frames the next of 9 sound calls (FFA63960)
+FFA63740 mode_pick_shake     # process: shake_screen(80008h)
+FFB97B20 credits_get         # A0 = credits (CMOS byte 1401AA0)
+FFB986F0 credits_short_start # C = fewer credits than adjustment 0Bh (never with free play, adjustment 12h)
+FFB98870 credits_short_continue # the same against adjustment 0Ch
+FFB93450 credits_line_draw   # print the credits line (block FFB95950, or FFB95A10 when obj_list1 is empty)
