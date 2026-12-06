@@ -1,0 +1,17 @@
+# coin_start.txt to 2990; at 3000 the game-flow process (106AEF0) shows stage 13h (stub: screen_reset_hud, A11 = 13h, unref_busorez_scene at FF9BEB40); at 3005 a --call stub runs unref_portal_spark_start and unref_portal_block_start: the spark and a stone tower block zooming out of the portal
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF
+2500 FFFF FFFF FFFF
+2520 FFEF FFFF FFFF
+2526 FFFF FFFF FFFF
+2560 FFFF FFFE FFFF
+2566 FFFF FFFF FFFF

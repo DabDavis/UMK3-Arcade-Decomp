@@ -1896,3 +1896,108 @@ interpreted steps); 1.6M slices.
   is a draw and team_fighter_down is not called.
 - random_play.py --boss takes any fighter id (hex): make random now also
   plays Liu Kang against a skill 9 CPU of each fighter 00-17h.
+
+## Session 80 (2026-12-06): running unreferenced code (tools/proc_jump.py)
+- tools/proc_jump.py [--call|--ja] PROC ADDR FRAME [A8=..]: a --poke list
+  that wakes a sleeping process at ADDR (sleep +30h = 1, saved A7 +E0h; saved
+  A8-A11 at +C0h/+A0h/+80h/+60h). PROC is an address or [VAR] (p1_proc
+  [1060A10], p2_proc [10615C0]). --call (RETS subroutines) and --ja (GETPC/JA
+  code left by MMFM A12,A7 / EXGPC: moves, screens) write a stub into the
+  process block at +400h (CALLA ADDR or MOVI ret,A7 / MOVE A7,-*A12,1 / JA
+  ADDR; then MOVK 1,A0 / CALLA process_sleep / JA back) and run it from RAM,
+  so the code runs once and the process idles. Without a stub a move entered
+  directly returns through whatever is on A12 (crash_vector_report, a reset).
+  The pokes land at frame boundaries, when every process is asleep. --procs F
+  lists the processes (game flow = id 5, 106AEF0 in coin_start fights).
+- smoke_animality (animality table entry 0Eh; Smoke has no animality input):
+  moves/smoke_animality = Kano's animality (finishers 00_04) with his char
+  (obj +1F0h, [10609D0]+1F0) poked to 0Eh at 4300, before move_animality's
+  char_jump at 4312: a red-outlined bull charges and gores the opponent, then
+  "SMOKE WINS" and robot Smoke. animality_none / friendship_none (fighters
+  14h-17h) the same way (char 14h). Every char_jump table entry has now run
+  (build/tmp/s80/cj.py lists unexecuted ones).
+- unref_busorez_scene (moves/unref_busorez_scene, game-flow process at 3000):
+  stage 10h is the portal (vortex) background; the scene pans it right and
+  left forever.
+- unref_ejb_endings_menu (EJB menu process 10732C0 at 2690): the "CHARACTER
+  ENDINGS" menu lists every fighter; an item pushes A0 (its id) and pops it
+  unused, so every item plays the same cast_of_characters / design_team /
+  credits_pages, then warm_start.
+- unref_fight_list (A11 = FFB57B40, ROM words 3 4 1 2 FFFF): Nightwolf vs
+  Sub-Zero, then Sonya vs Jax, one round each (kode_battle_on), then the
+  return goes into the old caller and the game resets to attract.
+- unref_belltower_fly_up (was unref_opp_fly_up; --call in P1's process):
+  shares bg_stream FF956FE0 and the debris images with bell_tower_fatality_cb
+  (an older Bell Tower stage fatality start?); the fighter flies straight up
+  out of view, the shadow stays.
+- unref_move3_08_proj (--ja in Sub-Zero's process 10739B0): the kneeling
+  iceball anim and a projectile that freezes, like the iceball; _close (P1 x
+  270h, P2 2A0h): it hits at once (loc_FFAAE980).
+- unref_move2_0B_air (--ja while Sindel is in a jump): she levitates from the
+  jump.
+- unref_realm_spawner (realm_stars' process in the ejb_menu_6 shooter): small
+  figures (image FFD69010, yellow hair / blue top) drift down the paths.
+- unref_price_text (--call): "1 CREDIT / 1 COIN" low on the screen.
+  unref_diag_coinage: the same in the diagnostics font, drawn into the bitmap.
+  unref_coin_meter_tick: coin meter 1 pulses (coin_meter_proc).
+- unref_sabotage and its cases (game-flow process at 3000): both_dead = DRAW,
+  p2_dead = P1 wins the round, sleep = the fight never ends, same_char = the
+  next round Reptile vs Reptile; the entry's random pick here is p1_dead.
+- Dead ends: unref_tower_screen_body (in a tower climb) loads stage 13h with a
+  wrong palette and pal_queue_flush then loops for ever (stale data).
+  graveyard_obj_a in the credits graveyard: nothing new visible.
+  crumble_kahn_anim never runs in the real game: FF98FF10 sets it as Kahn's
+  process entry, but gradient_fade_in kills that process the same frame and
+  reuses the block for an id 101h fade piece.
+- CPU bosses: p2_char poked at 2381 only takes when the base's fight starts
+  after 2381 (Liu Kang bases: set at 2380). For others (Sheeva 0B_03: 2342,
+  Kitana 0F_00: 2260) p2_char is set from the tower list and read in the same
+  frame. Robust: point the tower list (10622B0 long, set at 1815-1896) at a
+  ROM list word at 2100: FFA87A00 = 18h 19h (Motaro, then Kahn), FFA87A10 =
+  19h. make cpuvs's boss runs and random_play.py --boss (boss_pokes: any
+  fighter in the tower lists FFA879A0-FFA88960; 16h / 17h fall back to the
+  p2_char poke) now do this. moves/motaro_cpu_sheeva_du (Sheeva D U ->
+  motaro_vs_sheeva_du / _end) and moves/motaro_cpu_jumps (motaro_vs_jump_attack,
+  _jump_in, _60C).
+- Stage viewer: tools/proc_jump.py --ja --pre FF9B6460 106AEF0 FF9BEB40 3000
+  A11=N with coin_start (to 2990): screen_reset_hud, then unref_busorez_scene
+  past its MOVK 10h,A11 pans stage N. 0Fh / 11h = the stone "ULTIMATE" select
+  backdrop, 13h = the portal path with posts (only unref_tower_screen_b loads
+  it; it draws fine here, so the tower screen hang is its own data), 14h = a
+  grey spotlight no code loads, 15h = mode select's marble panels, 17h = the
+  red portal path (bio_backdrop), 18h = Noob's dark hall. Static stage loads:
+  build/tmp/s80 notes in symbols.txt (session 75 stage list).
+- proc_jump.py stubs MOVI any of A0-A11 (after the --pre calls).
+- Renamed from reading: unref_pal_cycle_list (was unref_pal_load_fatal: a
+  pal_cycle_proc variant cycling a colour list), unref_pal_slot_free (was
+  unref_proc_id_check: palette_slots[A0] +20h = 0, +30h = frame_count).
+- make random rerun with the boss fix: executed 50139 -> 50253 (the boss18
+  games now meet Motaro: motaro_think in rand_05/09/0A_00_3_boss18).
+- Portal orphans: FF958110 unref_portal_spark_start / FF958330
+  unref_portal_spark and FF9581A0 unref_portal_block_start / FF95BC40
+  unref_portal_block_zoom (were graveyard_obj_a / graveyard_scale_obj: they
+  are portal-stage effects nothing starts; moves/unref_portal_block).
+- Orphan scan: build/tmp/s80/orphan2.py lists flow DW stretches that
+  disassemble as code with 2+ CALLA / JA to known functions after a
+  RETS / EXGPC / JA / JR, with no long in the ROM pointing at them (GETPC /
+  JA calls are followed). 31 hits; all are now `code` entries at the end of
+  symbols.txt ("Session 80: orphan code"). Notable:
+  - FF8111A0 unref_entered_tournament: game_state 0Eh, "PLAYER 1 / 2 HAS
+    ENTERED THE TOURNAMENT !" in a red box over the fight
+    (moves/unref_entered_tournament).
+  - FFB78020 unref_octopus_bookkeeping: a test-menu page "OCTOPUS
+    BOOKKEEPING" (hours on, hours played 1 / 2 players, total plays,
+    continues; Octopus = Hong Kong payment card)
+    (moves/unref_octopus_bookkeeping, from test_menu_2_pages to 690).
+  - FFA00D70 unref_fatality_stub before jade_fatality_b: in Jade's process
+    at finish him her alt anim 0Ch never ends (light-blue backdrop stays).
+  - unref_partner_drop_in, unref_streaks_screen, unref_select_side_portrait,
+    unref_credit_status, unref_coin_meter2_tick: read only, not run.
+- moves/unref_fight_list redone with --ja: entered by a plain wake-up it
+  EXGPC'd to 0 at the list end and ran into the vector table (FFFFFE80),
+  which gave flow 2 "undecodable word" problems. Now it idles; problems 0.
+- make cpuvs rerun with the boss fix. Coverage now 50449 of 53758 (the total
+  grew with the orphan code entries).
+- moves/unref_streaks_screen: runs to its EXGPC, red-arch streaks backdrop.
+- Not done: run the remaining orphans (
+  unref_partner_drop_in in 2 on 2); unref_tower_screen_body still hangs.

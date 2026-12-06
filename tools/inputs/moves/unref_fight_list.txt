@@ -1,0 +1,17 @@
+# coin_start.txt to 2990, then the game-flow process (106AEF0) sent to unref_fight_list at 3000 (a --ja stub, tools/proc_jump.py) with A11 = FFB57B40 (ROM words 3 4 1 2 FFFF): Nightwolf vs Sub-Zero, Sonya vs Jax, one round each (kode_battle_on, finish_him_start), P1 idle; then the list ends (FFFF) and the process idles in the --ja stub
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF
+2500 FFFF FFFF FFFF
+2520 FFEF FFFF FFFF
+2526 FFFF FFFF FFFF
+2560 FFFF FFFE FFFF
+2566 FFFF FFFF FFFF

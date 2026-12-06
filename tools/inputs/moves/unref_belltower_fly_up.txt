@@ -1,0 +1,17 @@
+# coin_start.txt to 2990; at 3000 P1's process (106D1A0) runs unref_belltower_fly_up once through a stub (tools/proc_jump.py --call): the fighter flies up out of view with the scroll, shadow left behind
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF
+2500 FFFF FFFF FFFF
+2520 FFEF FFFF FFFF
+2526 FFFF FFFF FFFF
+2560 FFFF FFFE FFFF
+2566 FFFF FFFF FFFF

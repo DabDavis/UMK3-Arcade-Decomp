@@ -30,6 +30,7 @@
 #  8 test menu / diagnostics   9 versus screen (2-player, before the fight; vs_screen)
 #  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
 #  0Dh choose your destiny (also the tournament bracket)   11h stage fatality (seen: make finishers, set by FFADF350)
+#  0Eh unref_entered_tournament ("PLAYER n HAS ENTERED THE TOURNAMENT !", unused)
 #  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
 # set_game_state skips the change while in attract (1); most sites store directly.
 
@@ -524,19 +525,23 @@ FF9D6D20 cyrax_lk
 
 # Code nothing refers to (no pointer, call or branch found; coverage.py's code-looking
 # regions, checked by hand). Marked as code so the listing disassembles them.
+FF8111A0 unref_entered_tournament code # no reference (DW in the flow before session 80): game_state 0Eh, 1062110 = 1, text block FF80FA50: "PLAYER 1 / 2 HAS ENTERED THE TOURNAMENT !" (by 10609A0) in a red box, pal_cycle_proc 100h, 120 frames, screen_reset_hud; EXGPC (seen: moves/unref_entered_tournament)
 FF80CCF0 unref_fight_list code   # fights pairs of character ids from A11 (round_setup, ...) until < 0
+                             # run (session 80, moves/unref_fight_list: A11 = FFB57B40 "3 4 1 2 FFFF"): one round each, kode_battle_on
 FFB8E2A0 unref_sabotage code  # no reference found (not even disguised): random 1..5 (FF96A630) picks from
                              # FFB8E350: both fighters' health 0, P1's, P2's, sleep forever, or P1 char =
                              # P2's; the health ones then restart the fight (round_setup state 2 FF80D840).
                              # Its addresses are disguised: MOVI 14BA35Fh / SUBI 4598FFh = p1 health,
                              # MOVI FF2B71E0h / ADDI 556660h = FF80D840 (the only such sums in the ROM)
-FF9B7A90 unref_pal_load_fatal code # A11 list: pal_queue_reset, else fatal_mk_lock 9
+FF9B7A90 unref_pal_cycle_list code # a pal_cycle_proc variant (was unref_pal_load_fatal): A11 = palette id, colour list A8, colour index A10, delay A9; pal_queue_reset (none: fatal_mk_lock 9), then pal_queue_add one colour every A9 frames, the list restarting at 8000h
 FFB949D0 unref_price_text    code # adjustments 12h, 11h: the pricing text ...
-FFAE1FC0 unref_opp_fly_up    code # opponent flags_clr_shadow, gravity 0, scroll_yvel and yvel 15.0 ...
+                             # run (session 80, moves/unref_price_text, --call stub): "1 CREDIT / 1 COIN" (adj1_apply's A6 +190h text list, y C3h); C = printed
+FFAE1FC0 unref_belltower_fly_up code # (bg_stream FF956FE0 and debris images FFCE4EF0 / FFCE4F80 as bell_tower_fatality_cb: an older Bell Tower fatality start?) opponent flags_clr_shadow, gravity 0, scroll_yvel and yvel 15.0 ...
 FF9BEB00 unref_busorez_scene code # screen_reset_hud, stage_bg_load 10h (SCISLAC BUSOREZ), layers_right_2 ...
+                             # run (session 80, moves/unref_busorez_scene): stage 10h is the portal (vortex) background, panned right and left forever
 FFBA1840 unref_diag_coinage  code # adjustment 12h clear: adj1_apply(adj 1) ...
 FFB920C0 unref_coin_meter_tick code # 10BA8A0 + 1, coin_meter_proc (8C0Ah) if none
-FF9692B0 unref_proc_id_check code # id A0 low byte must be below 5Ah, else fatal_lockup 3
+FF9692B0 unref_pal_slot_free code # (was unref_proc_id_check) palette slot A0 (low byte; 5Ah+ fatal_lockup 3): palette_slots[A0] +20h = 0, +30h = frame_count
 
 # Special-move dispatch: a move's action (move list +70h) is often a stub
 # "MOVK n,A0 / JR common" whose common jump goes to one of three dispatchers,
@@ -911,6 +916,7 @@ FFB853F0 ejb_credits         # cast_of_characters, design_team, credits_pages
 FFB85750 unref_ejb_endings_menu code # nothing points here: MOVI FFB857B0,A8 (a menu titled "CHARACTER ENDINGS", FFB856C0) and on
                              # into the menu code; its items (names FFB85E70: KANO, SONYA ...) run ejb_cast_<char>: A0 = char,
                              # then cast_of_characters, design_team, credits_pages, warm_start (session 79)
+                             # run (session 80, moves/unref_ejb_endings_menu): the menu shows; an item pushes A0 and pops it unused: every item plays the same cast/credits
 FFB85350 ejb_enter_initials  # enter_initials_test, then a restart
 FFB659A0 enter_initials_test # enter_initials with a random score (1062190 = 1)
 FFB85220 ejb_penacho_miller  # "Penacho/Miller game": hidden_realm
@@ -1779,6 +1785,7 @@ FFA32210 sheeva_animality
 FFA31EB0 shang_animality
 FFA31AE0 liukang_animality
 FFA34330 smoke_animality     # animality table FFA2CC50 entry 0Eh; no kind 4/5 move in Smoke's lists, so not reached (make finishers)
+                             # run (session 80, moves/smoke_animality: Kano's animality with his char poked to 0Eh): a bull charges and gores; "SMOKE WINS"
 FFA2FF20 kitana_animality
 FFA2F370 jade_animality
 FFA2CEC0 mileena_animality   # not reached in make finishers
@@ -2188,6 +2195,7 @@ FF991770 crumble_stage       # bg_clear, stage_bg_load(A9), shake_screen(A11), w
 FF991820 crumble_kahn_shot   # stage FF9542C0, process 100h crumble_kahn_proc, shake_screen(A11), wait A10 frames
 FF991A50 crumble_kahn_proc   # recreate Kahn's fighter (the side with char 19h), processes 1 / 2 killed, at the view centre
 FF991D20 crumble_kahn_anim   # Kahn at the view centre on the ground, char_anim 6 (5 frames a step), then idle
+                             # never runs: set as p2_proc's entry at FF98FF10, but gradient_fade_in (same frame) kills that process and reuses it for an id 101h fade piece (session 80)
 FF992040 obj_to_view_centre  # flags_clr_20, A8 x = scroll_x_px + C7h
 # Session 75: the CPU's finish him (cpu process entry 11h, FFB29B60's table)
 FFB29B60 cpu_entry_jump      # A0 = entry: table FFB29BC0 (0 = cpu_finish_him, the rest FF9B8550)
@@ -2378,6 +2386,10 @@ FFAAEF70 cyrax_bomb_fly      # cyrax_bb_lk's bomb: anim_alt 1, yvel 0.5, 6.0 for
 # Session 75: stage ids (kode_stage_set's "KOMBAT ZONE" kodes): 0 Subway, 1 Street, 3 Rooftop, 4 Kahn's Tower,
 # 5 The Bridge, 6 Soul Chamber, 7 Bell Tower, 8 Kombat Temple, 9 The Graveyard, 0Ah The Pit 3, 0Bh River Kombat,
 # 0Ch Scorpion's Lair, 0Dh Kahn's Kave, 0Eh Jade's Desert (2 and 12h use the same description), 18h Noob Saibot dorfen.
+# Session 80 (viewed with unref_busorez_scene entered at FF9BEB40, tools/proc_jump.py --ja --pre screen_reset_hud):
+# 0Fh / 11h the stone "ULTIMATE" select backdrop, 10h the portal (vortex), 13h the portal path with posts (only
+# unref_tower_screen_b loads it), 14h a plain grey spotlight (no static loader), 15h marble panels (mode select),
+# 17h the red portal path (bio_backdrop), 18h the dark pillared hall with a green pit.
 # Each stage_bg_table description (stage_bg_setup): backdrop colour, shake_y, floor offset, FF9B62A0 arg, world_left,
 # world_right, then a long: the stage's init routine (called with A0 past it), stage_layer_ratios, world_layers, modules.
 FF95F320 stage_init_subway   # the subway's extra objects (FFCE3F00, FFCE4020 at y 190h in list 105DBB0 ...)
@@ -3887,6 +3899,7 @@ FFA704F0 unref_tower_screen code # dead: its first instruction jumps to its own 
                              # body: unref_tower_screen_b, sound FFB5A110 36h, then by round_end / 10622D0: unref_tower_scroll_up,
                              # unref_tower_wait_button, unref_tower_scroll_wait (process 100h), the 105D870 / 105D8A0 scroll to 310h
 FFA70510 unref_tower_screen_body code # the dead code after unref_tower_screen's JR
+                             # run (session 80, via tools/proc_jump.py in a tower climb): stage 13h with a wrong palette, then pal_queue_flush loops for ever (bad palette count): stale data
 FFA70F70 unref_tower_wait_button # A0 frames (A13 +1E0h), cut short when unref_tower_button_down
 FFA71080 unref_tower_button_down # C when a button (IN0 7070h) or IN 187FFA0 330000h is down
 FFA715B0 unref_tower_objs_stop # yvel 0 for A8 / A9 / A10, A8 y = A11, A9 / A10 y = their +20h
@@ -3991,6 +4004,7 @@ FFA5C160 unref_move2_0B_air  # move_table_2 0Bh (no stub, no input: nothing star
                              # 203h, then into sindel_bbf_hk's flight (FFA5C620): Sindel's levitation begun in the air
 FFAAE440 unref_move3_08_proj # move_table_3 8 (no stub, no input: nothing starts it): action 7, char_anim_play 30024h (a
                              # projectile throw, the iceball's anim), unref_move3_08_proj_proc
+                             # run (session 80, moves/unref_move3_08_proj(_close), --ja stub in Sub-Zero's process): kneeling ice blast that freezes, like the iceball; close: hits at once
 FFB30170 cpu_vs_jump_kicked_mileena   # cpu_vs_jump_kicked for Mileena: move_dispatch_2 1Ah (mileena_bbd_hkhp)
 FFB348B0 cpu_vs_jump_kicked_liukang   # cpu_vs_jump_kicked for Liu Kang (also FFB34660): cpu_move_2 Dh (liukang_lk_hold)
 FFB4FF90 piece_land_drop     # piece landing kind 8 (FFB4FEB0): obj_stop, yvel 1.8, ...
@@ -4035,6 +4049,7 @@ FFAC6ED0 jax_ff_lplk_blood   # (as the opponent) blood_effect 1
 FFAC6F10 jax_ff_lplk_hold_pos # jax_ff_lplk's A10: opp_to_me_flip, then opp_nudge_xy by the opponent's action (table FFAC7000)
 FFACDAB0 realm_win_proc      # MOVI A7 at FFACDA40 (CALLA  process_create RETS)
 FFAD3A40 unref_realm_spawner_proc # created only by unref_realm_spawner (1-2 every 320h frames)
+                             # run (session 80, moves/unref_realm_spawner): image FFD69010 is a small figure (yellow hair, blue top) drifting along the paths
 FFAD4A90 unref_realm_burst_proc # MOVI A7 at FFAD49F0 (MOVE   A4,A9 CALLA  process_create)
 FFAD4BC0 unref_realm_burst_piece # MOVI A7 at FFAD4AD0 (CALLA  process_create MOVI   1h,A0)
 FFADA030 spear_victim_hit    # spear_proc's opponent entry: hit_react_begin, pushed 4.0 (FFAEE340)
@@ -4084,9 +4099,11 @@ FF8A70C0 ascr_count_1        # ascr step: A13 +230h = 1
 FF8A7100 ascr_count_step     # ascr step: A13 +230h - 1; at 0 anim_rate 3, palette FFC46E80 ...
 FF8A7280 ascr_palette_rate3  # ascr step: fighter_palette, anim_rate 3
 FF8A72D0 ascr_rate_6b        # ascr step: anim_rate 6
-FF958330 graveyard_obj_a     # object FFCE8720 at 5C00B0h on list 105DBF0 ...; named by the object script at ~FF958100
+FF958110 unref_portal_spark_start code # no reference (DW in the flow): process 8 = unref_portal_spark; RETS (session 80)
+FF9581A0 unref_portal_block_start code # no reference (the flow listed it as DW): obj_create_flag1 FFCE4A70, obj_center_x, y 60h, obj_insert_a8, process 100h unref_portal_block_zoom; RETS (session 80: stage 13h, an older tower screen)
+FF958330 unref_portal_spark  # (was graveyard_obj_a) run in session 80 over stage 13h (moves/unref_portal_spark): a swirling spark at the portal path's centre, images FFCE8720.. (14), hidden 30h frames between plays; object FFCE8720 at 5C00B0h on list 105DBF0 ...; named by the object script at ~FF958100
                              # (09C1h ... words), which no pointer or MOVI found refers to (session 79): never run
-FF95BC40 graveyard_scale_obj # scale A9, x / y from A5 (<< 8), scale 3000300h ...
+FF95BC40 unref_portal_block_zoom # (was graveyard_scale_obj; process 100h from unref_portal_block_start) the stone tower block (FFCE4A70, empty portrait window) zooms from the portal centre (scale 3.0 -> 1.0, 8/frame), holds 40h frames, back, repeat; scale A9, x / y from A5 (<< 8), scale 3000300h ...
 FF972E30 design_team_stance  # design_team_text: fighter_stance, 20h frames of anim_tick ...
 FF9B95F0 ascr_nudge_28_d8    # the attached object (A13 +190h) nudged (28h, -28h)
 FF9F0EE0 pre_smoke_range     # pre_smoke_ff_lk: range A0h .. 150h, then FF9F1020
@@ -4188,3 +4205,34 @@ FFBBDD60 adj_draw_bcd        # adj_draw_value, to_bcd ...
 FFBBDDE0 adj_draw_scale      # adj_draw_value; above +90h: text FFDE3B70, else (value - +70h) * 20h into +120h's list ...
 FFB9D9F0 diag_rev_pad        # REV B8 padding, EXGPC B9 (register-only diag code)
 FFB61070 crash_vector_report # cmos_stat 23h + 1, adjustment 22h = EDB0h (system_report), 10631F0 ...
+# Session 80: orphan code. build/tmp/s80/orphan2.py: stretches the flow listed as DW that disassemble as code with
+# 2+ CALLA / JA to known functions, starting after a RETS / EXGPC / JA / JR, that no long in the ROM points to.
+FF953890 unref_obj_grid_b760 code # 8 rows x 30 objects of image FFCEB760 from (30h, 20h), Ah apart; RETS
+FF96AAF0 unref_blit_pal_a14 code # palette of A14 +70h (pal_queue_reset, none: 0) into blit_queue_add_a14
+FF9B2C10 unref_obj_must_find code # obj_find_flags(A0, all bits) or fatal_mk_lock 3 (as process_must_exist)
+FF9B6A80 unref_wait_process_gone code # sleep a frame at a time until no process A10 (all bits); EXGPC
+FF9B70B0 unref_obj_free_list2 code # obj_palette_release, then JA obj_remove_list2
+FF9B7D30 unref_pal_copy_setup code # pal_queue_reset A10 (none: fatal_mk_lock 0Ah), copies colours of palette_slots[..] into A13 +100h (twice)
+FF9C0FD0 unref_screen_blank code # screen_reset_hud, backdrop 105D7E0 / 105D810 = 0, 1062160 = 1, hud_hide, sound_send_clear, vram_clear, 2 frames; EXGPC
+FF9D8A40 unref_side_proc_check code # side_word, process_find (all bits); none: CLRC
+FF9F25D0 unref_sleep_action0 code # sleep 10h, JA anim_play_action0
+FFA00D70 unref_fatality_stub code # fatality_begin, char_anim_alt_play 5000Ch, 40h frames, finisher_end (before jade_fatality_b). Run in Jade's process (session 80): her alt anim 0Ch never ends, the light-blue backdrop stays
+FFA74420 unref_select_side_portrait code # 10622A0 = side 1 / 2 whose 10609A0 / 1061550 is 1: portrait object FFD5C5F0 (x Dh / 153h), portrait_anim_proc, text FFA749B0 (FFA74AD0 below 2) with 10622F0 / 1062300; EXGPC
+FFA8AEA0 unref_vs_battle_objs code # two objects FFD5D6A0 at y A5h / C8h, images FFD5E720 / FFD5E790; process_die
+FFAE75C0 unref_react_anim_1c code # char_anim 1Ch, then anim +20h (4 frames), 8 frames, JR FFAF2300 (a reaction's end)
+FFAF1FE0 unref_anim_backward code # char_anim A9 played from its last frame back to the first, A0 frames a step; EXGPC
+FFAFEF50 unref_move_alt_anim code # move_begin, char_anim_alt, anim_play_action, then attack_check A11 for A10 frames (C: hit)
+FFB04F60 unref_palette_vs_same code # obj_set_palette(char_long FFB048E0), FFB04C20 when the opponent is the same char
+FFB24EF0 unref_cpu_stance_wait code # cpu_stance; A10 frames of anim_tick_stub / face_opponent; cpu_return
+FFB5D500 unref_partner_drop_in code # unhittable, move_to_opponent, stand_on_floor, 61h toward the far edge, camera_follow (as opponent), hud_redraw, 20h frames, sound char + 28h, JA level_attacker_drop
+FFB5F860 unref_victory_anim_d code # char_sound 1, camera_follow, char_anim Dh at 5 frames a step, JR FFB5FE30
+FFB60B90 unref_ejb_boxes3 code # three boxes (box_obj_create E0Eh, FF0001h) at x 1, C8h, 18Fh via FFB60C30
+FFB60D70 unref_ejb_grid code # 11 boxes 707h (10330h) 19h apart, then 11 boxes B0Bh (1000001h) 28h apart: a grid; RETS
+FFB68C40 unref_streaks_screen code # display_reset_hud, display_start_effc, frame_task_on, streaks_backdrop, objects_reset, streaks_title, palette_fade_b, 1Eh frames; EXGPC (seen: moves/unref_streaks_screen: the red-arch backdrop stays)
+FFB76660 unref_sound_send_wait code # sound_send(A3 = 0), a frame; EXGPC
+FFB78020 unref_octopus_bookkeeping code # vram_clear, menu_title "OCTOPUS BOOKKEEPING" (FFB89460), menu_layout FFB8AD40: hours on, hours played with 1 / 2 players, total plays, 1 / 2 player continues (seen: moves/unref_octopus_bookkeeping)
+FFB7A7A0 unref_audit_line_a090 code # text_block_load FFB8A090, audit_line_print(10BA530, FFB89F90)
+FFB7A890 unref_stat_20_21_sum code # A2 = cmos_stat 20h + cmos_stat 21h
+FFB92240 unref_coin_meter2_tick code # DIP bit 14 (dsw_read_bits): 10BA8B0 + 1 and coin_meter_proc (meter 2), else unref_coin_meter_tick's meter 1
+FFB98490 unref_credit_status code # A2: 3 in free play (adj 12h), else bit 0 credits >= adj 0Bh, bit 1 >= adj 0Ch (0 with no credit)
+FFBBC220 unref_menu_text_box code # menu_box at x +120h of A13 (D10185h, 808h), text block FFDE26B0, text_print_2 at +130h; RETS

@@ -1,0 +1,3 @@
+# test_menu_2_pages.txt to 690 (the test menu); at 750 the menu process (106DF80, id 800Dh) enters unref_octopus_bookkeeping through a --ja stub (tools/proc_jump.py): the OCTOPUS BOOKKEEPING page
+600 FFFF FFFF FFEF
+606 FFFF FFFF FFFF

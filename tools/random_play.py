@@ -11,8 +11,11 @@ direction (or none) and 0-2 random buttons, held 2-12 frames, then released
 1-6 frames (seeded by SEED: the same arguments give the same script). Every
 20 frames P1's health (1060A60) is poked back to full (A6h), so the human
 never loses: rounds end by time-out (or by the random moves) and the tower
-goes on. --boss N pokes p2_char (10615E0) = N (hex) at 2381, so the CPU opponent is
-Motaro (18h), Shao Kahn (19h) or any fighter 00-17h (session 78's trick). --skill N pokes
+goes on. --boss N makes the CPU opponent Motaro (18h), Shao Kahn (19h) or any fighter
+00-17h: at 2100 the tower's opponent list (10622B0, set at 1815-1896) is pointed at a
+word N in the ROM's tower lists (FFA879A0-FFA88960), so the first fight is N and the
+next ones the words after it. 16h / 17h are in no list: p2_char (10615E0) = N at 2381
+then (session 78's trick; it only takes when the fight starts after 2381). --skill N pokes
 cpu_skill (1062270) = N every 300 frames (each match sets it again): a
 skilled CPU answers more often (cpu_answer_pick's roll). Writes
 OUTDIR/rand_NN_KK_SEED.txt and .pokes (with _bossN / _skillN added; default
@@ -63,12 +66,22 @@ def main():
         f.writelines(lines)
     pokes = open(f"build/specials/{base}.pokes").read().strip()
     if boss:
-        pokes += f",10615E0={boss}@2381"
+        pokes += boss_pokes(int(boss, 16))
     if skill:
         pokes += "".join(f",1062270={skill}@{f}" for f in range(2450, frames, 300))
     pokes += "".join(f",{HEALTH:X}=A6@{f}" for f in range(START, frames, 20))
     with open(os.path.join(outdir, name + ".pokes"), "w") as f:
         f.write(pokes + "\n")
+
+
+def boss_pokes(n):
+    """Pokes making the tower's first CPU opponent fighter n (see the docstring)."""
+    prog = open("build/umk3_l12_prog.bin", "rb").read()
+    for a in range(0xFFA879A0, 0xFFA88960, 0x10):
+        o = (a - 0xFF800000) // 8
+        if prog[o] | prog[o + 1] << 8 == n:
+            return f",10622B0={a & 0xFFFF:X}@2100,10622C0={a >> 16:X}@2100"
+    return f",10615E0={n:X}@2381"
 
 
 if __name__ == "__main__":

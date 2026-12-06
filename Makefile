@@ -225,7 +225,8 @@ cpuvs: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin buil
 		echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(CPUVS)/$$b.txt --poke $$(cat $(CPUVS)/$$b.pokes) --watch 106D390 --pcs $(CPUVS)/$$b.pcs --jumps $(CPUVS)/$$b.jumps > $(CPUVS)/$$b.log 2>&1"; \
 		case $$b in ??_00|??_01) for boss in 18 19; do \
 			d=$(CPUVS)/boss$$boss; python3 -I tools/move_script.py repeat1p $$b $$b 2480 80 12 $$d; \
-			echo "$$(cat $(SPECIALS)/$$b.pokes),10615E0=$$boss@2381" > $$d/$$b.pokes; \
+			l=7A10; [ $$boss = 18 ] && l=7A00; \
+			echo "$$(cat $(SPECIALS)/$$b.pokes),10622B0=$$l@2100,10622C0=FFA8@2100" > $$d/$$b.pokes; \
 			echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$d/$$b.txt --poke $$(cat $$d/$$b.pokes) --watch 106D390 --pcs $$d/$$b.pcs --jumps $$d/$$b.jumps > $$d/$$b.log 2>&1"; \
 		done;; esac; \
 		d=$(CPUVS)/skill9; mkdir -p $$d; cp $(CPUVS)/$$b.txt $$d/; \
