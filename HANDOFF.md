@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 62, 2026-12-05; session 62 pushed)
-- Decomp: 957 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 63, 2026-12-05; session 63 pushed)
+- Decomp: 961 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1291,5 +1291,18 @@ interpreted steps); 1.6M slices.
   FFA575F0, FF81BA30, FFA9EDA0) are continuations inside larger routines;
   they need the routine read as a whole.
 - Named 956 -> 957. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 63 (2026-12-05): kode entry loop, fade
+- kombat_kode_entry's pieces: kode_entry_rows (a digit row per locked
+  hidden), kode_entry_loop (FF98C1E0: digits each frame while
+  kode_entry_timer lives, then kode_digits_match per row), kode_unlock
+  (CMOS slot 1Fh / 20h / 21h = EDB0h, sound 24CCh).
+- fade_in_screen (FF96C630) / fade_proc: 105D7E0 (the backdrop colour
+  word, see screen_flash) stepped over 20h frames.
+- FF9AB260 is a continuation inside credits_screen ("PLAYER 2 / PREPARE
+  FOR YOUR NEXT CHALLENGE", "START BUTTON RESETS TIMER"); left unnamed.
+- Named 957 -> 961. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

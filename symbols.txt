@@ -1474,3 +1474,15 @@ FFA5FF90 subzero_db_lp       # Sub-Zero D B +LP (LP list FF9E52B0, stub FF9D7550
 FF9D5840 subzero_slide_check # his LP / BL / LK handlers first: LP+BL+LK held exactly (30020h) -> stub FF9D7750 =
                              # move_table_2 10h (move_slide); not seen (the test input only blocked)
 FFB34F90 cpu_vs_subzero_dblp # cpu_react answer to 202h, Sub-Zero D B +LP (session 61 make specials 04_01)
+
+# Session 63: the kode entry screen's loop (from the executed-code ranking).
+FF98BEB0 kode_entry_rows     # (in kombat_kode_entry) a kode_digits_row for each locked hidden (Mileena, Ermac,
+                             # classic Sub-Zero; A9 / A10 / A11 = their rows), then frame task on, fade in (FF96C630)
+FF98C1E0 kode_entry_loop     # clear the press-frame words, then each frame kode_digits_input on the three rows while
+                             # kode_entry_timer (process 23h) lives; then kode_digits_match against each row's code
+                             # (B00BDEEh / B00BE8Eh / B00BF2Eh + the obfuscation word): kode_unlock
+FF98C800 kode_unlock         # A0 = CMOS slot (1Fh Mileena, 20h Ermac, 21h classic Sub-Zero) = EDB0h (adj_set,
+                             # adj_fix_checksum), sound 24CCh, then the hidden's char (A14 11h / 14h / 15h)
+FF96C630 fade_in_screen      # palettes (FF96D030 / FF96D140, table FF96EBC0), frame task on, process 101h FF96E7A0
+                             # (fade_proc): 105D7E0 stepped from its colour over 20h frames (A9 = 800h of 10000h)
+FF96E7A0 fade_proc           # each frame 105D7E0 = FF96E990(A10, A8), A8 += A9 up to 10000h
