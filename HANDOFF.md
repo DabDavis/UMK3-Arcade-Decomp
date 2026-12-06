@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 68, 2026-12-05; session 67 pushed a2aedea)
-- Decomp: 1034 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 69, 2026-12-05; session 68 pushed 5e50e8e)
+- Decomp: 1046 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1386,5 +1386,19 @@ interpreted steps); 1.6M slices.
   bg_block_obj with A8 stepping through bg_block_flags (1063359...). bg_cull
   freeing nothing there (the view hardly moves); not seen run.
 - Named 1023 -> 1034 (plus 3 data symbols). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 69 (2026-12-05): the MIDWAY PRESENTS picture
+- FF802000 / FF802E50 (ranked high) are a decompressor: LZ77 with a 32 KB
+  window at 1000000 and canonical Huffman codes for the length and the
+  distance's high bits (like PKWARE implode). Its one user is
+  midway_presents (attract): bitmap_show(0) decodes bitmap_table's one
+  picture (FFE78000) row by row, bottom first, straight into VRAM
+  (bitmap_row; bitmap_row_2x doubles it). A coin / service switch while
+  decoding sets bitmap_skipped and stops.
+- Seen: 60M boot run, midway_presents and bitmap_show at frame 623, rows
+  out in frames 624-631; --snap: black at 600, "MIDWAY PRESENTS" at 640.
+- Named 1034 -> 1046 (plus 2 data symbols). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

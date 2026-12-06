@@ -1616,3 +1616,27 @@ FF966600 bg_clear            # empty bg_obj_lists, clear bg_block_flags, every b
 0105DB10 bg_obj_lists        # 8 object lists (20h bits apart, layer 0 at 105DBF0 just below obj_list0)
 01063340 bg_block_flags      # 8 x C80h bits: a byte per block, bit 7 = has an object
 01069760 bg_module_lists     # 8 longs: the layers' module lists
+
+# Session 68b: the compressed full-screen picture ("MIDWAY PRESENTS", attract, decoded frames 624-631
+# of the 60M boot run). LZ77 with a 32 KB window at 1000000 (mask 1007FFF) and canonical Huffman
+# tables for the distance's high bits and the length (PKWARE-implode-like); rows go straight to VRAM.
+FF9BFEC0 midway_presents     # attract page: bitmap_skipped = 0, midway_presents_show; skipped: display back, else
+                             # sound 38h, wait 100h, sound_call 79h, wait 140h
+FF9C01F0 midway_presents_show # display_start_effc, video_reset?, FF9C2120, bitmap_show(0), display_start_fffc
+FF96B1F0 bitmap_show         # A0 = picture (bitmap_table, 30h bits each: word video mode 0-2 -> VIDEO_CONTROL bits 8-9,
+                             # long data): bitmap_header, bitmap_palette, then bitmap_decode bottom row first; A9 = 0:
+                             # bitmap_row, else bitmap_row_2x. Lockup 7 on a bad header / no palette
+FF96B5E0 bitmap_table        # one entry: mode 1, FFE78000
+FF96BA90 bitmap_header       # bytes: width -> B9, height -> B3, A4, colours -> A7
+FF96B9D0 bitmap_palette      # palette_get for the colours (A8 - 10h) -> B4; A8 past them
+FF802710 bitmap_decode       # huff_build the length and distance tables (10B2E90, 10B4E90; lockup 9 if bad), clear the
+                             # window, lz_decode, rows out through B10 as each B9 bytes are ready
+FF8025E0 bitmap_tables       # B0 / B1 = the two code tables, then lz_window
+FF802640 lz_window           # A0 = 1007FFF mask, A6 = 1000000 window, B7 / B8 blitter
+FF802000 huff_build          # canonical codes from a length-count list at A8 into table A7 (counts must sum: Z on success)
+FF803340 huff_get            # read bits from A8 until a code in table A5 matches: A7 = the symbol
+FF802E50 lz_decode           # bit 1: literal byte; bit 0: 6 low distance bits + huff_get high, huff_get length (+2, 3Fh
+                             # = one more byte); a coin or service switch (IN2) sets bitmap_skipped and stops
+FF8034C0 bitmap_row          # copy B9 bytes from the window to the VRAM row A10, A10 -= 1000h (one row up)
+FF803600 bitmap_row_2x       # each byte doubled across, two rows
+010632F0 bitmap_skipped      # word: the picture was cut short by a coin
