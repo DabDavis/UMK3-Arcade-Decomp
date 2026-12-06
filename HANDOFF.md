@@ -2,7 +2,7 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 60, 2026-12-05; session 60 pushed)
+## Start here (state after session 61, 2026-12-05; session 61 pushed)
 - Decomp: 956 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
@@ -1264,8 +1264,19 @@ interpreted steps); 1.6M slices.
   right. The slide test input only blocked (not seen).
 - Fix: session 57's move_table_2 indices were decimal; now hex like
   session 58's (e.g. jade_df_lk 18h, sheeva_stomp 14h).
-- Possible tools/moves.py improvement: read the list a "custom code"
-  handler loads into A14 before special_move_scan.
+- (Done in session 61: tools/moves.py reads that list.)
 - Named 954 -> 956. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
+
+## Session 61 (2026-12-05): moves.py reads Sub-Zero's LP list
+- tools/moves.py: a handler "CALLR check; MOVI list,A14" (no JRC) is now
+  read as its list (Sub-Zero's LP, after subzero_slide_check). The only
+  change in build/umk3_l12.moves.txt: Sub-Zero's LP list with D B +LP and
+  D F +LP. No other custom-code handler loads a list (checked all).
+- make specials rerun (~4 minutes): build/specials now has 04_01 D B +LP
+  and 04_02 D F +LP (later Sub-Zero runs renumbered); the report says both
+  ran, D F +LP attack 13h. build/pcs/specials.* updated. Note:
+  build/tmp/move_actions.txt is from the old numbering (rerun the --watch
+  loop of session 41b to refresh it).
+- No symbol changes (956).

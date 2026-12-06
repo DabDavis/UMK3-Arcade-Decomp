@@ -25,7 +25,9 @@ Printed oldest first, with left/right as B/F for the facing-right copy.
 
 Handlers that are custom code are shown as such; when they start with an
 inline check (MOVI mask,A0; MOVI mask,A1; MOVI sequence,A11; CALLR
-match_input_seq) that sequence is printed too.
+match_input_seq) that sequence is printed too. A handler that runs a check
+first (CALLR check, maybe JRC elsewhere, then MOVI list,A14) is read as that
+list, noted "after the check".
 """
 import struct
 import sys
@@ -106,6 +108,11 @@ def main():
                     # (Shang Tsung's LP/BL/D: a held-button morph first).
                     if w(h) == 0x0D3F and w(h + 48) == 0x09EE:
                         lst = movi_target(h + 48)
+                        pre_note = f" (after the check {callr_target(h):08X})"
+                    # CALLR check; MOVI list,A14 (Sub-Zero's LP: the check jumps away itself
+                    # when it starts the slide, else returns).
+                    elif w(h) == 0x0D3F and w(h + 32) == 0x09EE:
+                        lst = movi_target(h + 32)
                         pre_note = f" (after the check {callr_target(h):08X})"
                 if lst is None:
                     regs, a = {}, h
