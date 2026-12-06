@@ -1172,8 +1172,37 @@ FFA613A0 char_anim_alt_jmp
 FFB71630 text_block_load     # A8 -> block: load A11, A10, A9, A5, A1, A0 from it; A8 is left on the string
 FFB71690 text_block_print    # text_block_load, then text_print
 FFB71510 text_block_next     # A8 past a string: align to 16 bits, load the next block and run its draw routine
-FFB6C200 text_print          # text_reset, then call the block's draw routine (A1) with A1 / A3 saved
-FFB6E210 text_reset          # 10BA390 = 0
+FFB6C200 text_print          # text_format, then call the block's draw routine (A1) with A1 / A3 saved
+FFB6E210 text_format         # sprintf: text_format_depth = 0, then text_format_nested
+FFB6E250 text_format_nested  # format string A8 with the argument list A6 (read *A6+) into buffer
+                             # text_format_bufs + depth*320h (up to 5 deep); returns A8 = the buffer,
+                             # A3 = the argument pointer after. %[-^+,#0][width][h|l|L](d u x X b c s p):
+                             # - left, ^ centre, + sign, ',' thousands, 0 zero pad; default size 16 bits,
+                             # h 8, l/L 32; %b = BCD (nibbles >9 print as space); %s / %p (pointer to a
+                             # string pointer) format recursively. Bytes 1-1Fh are control codes copied
+                             # with their argument bytes (fmt_getc); \a..\p put codes 1-8 with an argument
+                             # from the list (\* = through a pointer), \n = 0Dh (new line), \u = 0Ah,
+                             # \v = 0Bh. Bytes 80h+ expand to the string at text_macro_strings.
+FFB6F7B0 fmt_flags           # A4 bits: 0 '-', 1 '^', 2 '+', 3 ',', 4 '#' (5 '0', 6 signed, 7 upper case)
+FFB6FAA0 fmt_width           # '0' sets A4 bit 5; decimal width -> A3
+FFB6FC50 fmt_size            # A2 = 10h, h -> 8, l / L -> 20h
+FFB6FDA0 fmt_getc            # next byte of A8 -> A0 (Z if 0); C for a control code 1-1Fh, A1 = its argument bytes (table FFB6FEE0)
+FFB6FFE0 fmt_next            # fmt_getc, stepping over control codes and their arguments
+FFB70080 fmt_arg             # next argument from *A6+ (a pointer) read at size A2
+FFB70180 fmt_ctrl_arg        # put control code A0 and an A2-bit argument from the list (A3: through a pointer)
+FFB70590 num_to_str          # A8 -> decimal string with ',' every 3 digits (A8 = num_str_buf)
+FFB70650 fmt_decimal         # A8 (A4 flags, A3 width) -> decimal string in num_str_buf, A8 = it
+FFB70AA0 hex_to_str          # A8 -> upper-case hex string (A8 = num_str_buf)
+FFB70B60 fmt_hex
+FFB710B0 fmt_bcd             # A8 as BCD digits (a nibble >9 prints as space)
+FFB702B0 text_line_width     # width A7 of string A8 in font A11 up to its end or a new line (0Dh); code 6 sets the spacing A10
+FFB6F490 text_justify        # A14 bits 0-1: 1 = centre (A9 -= half of text_line_width), 2 = right (all of it)
+FFB6F5B0 font_spacing        # A6 = space width / line height for font A11: half the width and 1.5x the height of its 'H'
+FFB9A300 text_macro          # byte A0 80h+n (n <= 40h) -> A8 = the string pointer from text_macro_strings, else 0
+FFB9A410 text_macro_strings  # longs, string pointers for bytes 80h+
+010BA390 text_format_depth   # word: text_format nesting (0-4)
+010B93F0 text_format_bufs    # 5 x 320h-bit (100 byte) output buffers
+010B9210 num_str_buf         # number strings from fmt_decimal / fmt_hex / fmt_bcd
 FFB6C2E0 text_draw_0         # draw routines: object flags 8008h, A14 = 0 / 1 / 2 (layout mode, not checked)
 FFB6C330 text_draw_1
 FFB6C380 text_draw_2

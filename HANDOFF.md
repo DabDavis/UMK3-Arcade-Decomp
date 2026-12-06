@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 66, 2026-12-05; session 66 pushed)
-- Decomp: 1006 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 67, 2026-12-05; session 66 pushed)
+- Decomp: 1023 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1351,5 +1351,22 @@ interpreted steps); 1.6M slices.
   palette flashes. Seen created at frame 2630 of make specials 10_03 (the
   projectile miss itself not seen: nothing was thrown at her).
 - Named 1000 -> 1006. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 67 (2026-12-05): the text formatter
+- FFB6E250 (top of the executed-code ranking) is a printf: text_format
+  (was text_reset; FFB6E210 clears text_format_depth and falls into it) /
+  text_format_nested. Format A8, arguments read from *A6+, output in one of
+  5 buffers of 100 bytes (text_format_bufs 10B93F0, depth 10BA390), A8 =
+  the result. %[-^+,#0][width][h|l|L] with d u x X b(BCD) c s p; s and p
+  recurse. Bytes 1-1Fh are text control codes with 2 / 4 argument bytes
+  (table FFB6FEE0); \a..\p insert codes 1-8 with an argument from the
+  list, \n = 0Dh new line. Bytes 80h+ expand to text_macro_strings
+  (FFB9A410).
+- Helpers fmt_* (flags, width, size, getc, next, arg, decimal, hex, bcd),
+  num_to_str / hex_to_str (into num_str_buf 10B9210), text_line_width,
+  text_justify (A14 1 = centre, 2 = right), font_spacing.
+- Named 1006 -> 1023 (plus 5 data symbols). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
