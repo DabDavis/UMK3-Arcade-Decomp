@@ -2,15 +2,15 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 81, 2026-12-06; session 81 pushed 91141ea)
+## Start here (state after session 82, 2026-12-06; session 81 pushed 91141ea)
 - Decomp: all functions have names, counted as flow.funcs names not of the
   form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  Executed by some run: 51003 of 53761 listed instructions
+  Executed by some run: 51016 of 53761 listed instructions
   (tools/unexecuted.py; traces in build/pcs from `make pcs`, `make specials`,
   `make finishers`, `make treasures`, `make kodes`, `make cpuvs`, `make
-  random`). tools/table_runs.py lists pointer tables / switch_inline cases
+  random`, `make kombo_runs`). tools/table_runs.py lists pointer tables / switch_inline cases
   no run reached.
   Register jumps: 0 unknown (tools/jumps_read.txt). `ADDR NAME data` in
   symbols.txt keeps flow.py from decoding data as code. Dead code: unref_*
@@ -39,15 +39,16 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
      cornered CPU, boss skill paths). Mostly done: coin / credit / pricing
      (session 81), switch_inline cases (tools/table_runs.py --switches).
      Not reachable: RAM-test failure paths, crumble_kahn_anim, the cases
-     listed in session 81.
+     listed in session 81. More random play adds almost nothing (session
+     82: 32 runs, +4): only targeted scripts still pay.
   2. Weak names and comments ending in "..." (~200 lines).
-  3. Kombo strings: tools/kombos.py lists them; a scripted one needs each
-     press to land in its step's window (moves/sheeva_kombo, moves/kano_kombo
-     show timing).
-  4. Pointer tables with entries no run reached: tools/table_runs.py TABLE
-     COUNT (reaction_table FFAD5C40 7Bh, block_reactions FFAEF440 18h,
-     misc_proc_table FFB3B760 35h, anim commands FF9BA690 0Ah ...).
-- Gotchas: --watch takes absolute addresses only; bot runs play differently
+  3. Kombo strings: done (session 82: make kombo_runs plays all 89, the
+     step window and the input gotcha are in session 82; P2 checked once).
+  4. Pointer tables: all entries run except react_liukang_lk_hold (can
+     never run, session 81), block_react_10 (in no attack list) and
+     anim_cmd_flip_y (tools/table_runs.py TABLE COUNT).
+- Gotchas: in input scripts a button released for one frame is not seen as
+  released (release 2+ frames between presses; session 82); --watch takes absolute addresses only; bot runs play differently
   under --recomp and the interpreter, and all their rounds end on time;
   /tmp is small, use build/tmp; shell heredocs holding Makefile `$$(...)`
   text get blocked by the safety check: edit the Makefile with the editor.
@@ -2121,3 +2122,69 @@ interpreted steps); 1.6M slices.
 - Checked again after the new labels: make recomp, 60M recompiled =
   interpreted (FF805C80, 171054732, 84407), abcheck 130M identical (97.8%),
   flow problems 0.
+
+## Session 82 (2026-12-06): every kombo string played (tools/kombo_runs.py)
+- tools/kombo_runs.py / `make kombo_runs` (build/kombo, merged into
+  build/pcs/kombo_runs.{pcs,jumps}; ~40 minutes on 8 cores): plays each string
+  tools/kombos.py lists for every make specials fighter (00-15h; 16h / 17h
+  share Scorpion's / Kano's roots) against an idle P2: walk in 2600-2660,
+  the opener (close HP, or LK for close_kick) at 2662, then one press per
+  step. build/kombo/report.txt: hits / expected, damage per hit (P2 health
+  1061610), hit and press frames. Result: 87 of 89 strings land every
+  hit (2-7 hits, 22-70 damage; Sheeva's 7-hit HP string is the most); the
+  other two are Mileena's (below). Coverage +13 (51016 of 53761).
+- How the kombo loop (FF9F7340) takes a step, found while writing it: the
+  step's animation plays, then close_hp_buttons runs once a frame for the
+  window (record +00h low byte, 9 in every record) at FF9F7610 (`--at
+  FF9F7610` shows the window). One press anywhere from the previous step's
+  start (kombo_press_clear) to the window's end is taken. Input gotcha: a
+  button released for only one frame is not seen as released (watch
+  hp_press_frame 1062450: press 1 / release 1 sets it once, press 1 /
+  release 2 every time), so one-frame mashing is a hold and only its first
+  press (before the step started) counts. A step with a stick condition needs the stick held before the
+  press frame (2 frames; changing it on the press frame fails). The tool
+  reads each window from the run that ends one step earlier and presses at
+  its first frame.
+- kombo_cond_df (was air_input_check, FF9F84B0): kombo condition 2 is a
+  stick sequence check, match_input_seq FF9E6B00 = Nightwolf D F +HP's
+  sequence (down, then toward). Nightwolf's HP HP LP D F +HP ender
+  (close_hp_special) and Mileena's ... HK HK D F +LK both work with D, D+F,
+  F before the press. match_input_seq: stick sequences have a mirrored copy
+  60h on, taken when the process at *A13(290h) has its opponent to the left
+  (kombo_cond_df stores A13 there first).
+- Mileena's two strings stop at the step after D F +LK: its condition 7 is
+  close_hp_cond_never (CLRC). Condition 8 (close_hp_half_dmg) is in no
+  string. tools/kombos.py prints condition 5 as "h3:" (half damage from the
+  victim's third hit) and 8 as "h:".
+- Damage per hit matches build/umk3_l12.attacks.txt's kombo table (dmg
+  column; close HP 16, close kick 18, kombo hits 3 / 7 / 10) except: from an
+  "h3:" step on (close_hp_half_dmg_3, with 3+ hits) every hit is halved
+  (Kabal's 3s become 1s, his B+HK 10 -> 5); desc 4 enders (Jax's B+HP,
+  Sub-Zero's B+HK) come out halved without it (7 -> 3); Nightwolf's D F +HP
+  ender does 9.
+- tools/random_play.py --level N (pokes cpu_level 1062FB0 every 300 frames
+  from 2100). 32 runs (Motaro / Kahn at levels 0-3, skill 9 CPUs at levels
+  2/3; build/tmp/r82.sh, not in the Makefile) added only 4 instructions:
+  random play is saturated.
+- Looked at, left: react_subzero_df_hp's Kabal branch (FFAEDAF0: a frozen
+  Kabal in one of four frames FF8D4940-4A00 gets char_anim_alt 1; they are
+  frames of Kabal's char anim 4Ah (script FF8D4540, his table FF8C5BE0); no
+  code loads 4Ah with a MOVI, and it is not his crouch or block).
+- kombo_press_clear (was close_hp_cpu_state, FF9F80C0): clears this side's
+  second press-frame copies (1062590, 20h per button, P2 +10h; the
+  button_frame_ptrs +20h words) at each kombo step start. close_hp_buttons
+  takes a record when its button's copy is nonzero and at most one other
+  button (besides the last step's) was pressed since, then its condition.
+- crouch_attack_end: recovers 8 frames after a miss, 10h after a hit
+  (do_attack's C), then crouch frames (+220h) + 26h.
+- kombo_loop (FF9F7340, was loc_): a CPU fighter there sleeps 4 frames per
+  step, then with cpu_skill >= 2 takes the node's first record (so the CPU
+  only ever does each fighter's first-listed string), below 2 it stops.
+- Checked after the new labels: make recomp, 60M recompiled = interpreted
+  (FF805C80, 171054732, 84407), abcheck 130M identical (97.8%), flow
+  problems 0, 3253 functions all named.
+- As P2 (facing left; build/tmp only: base 00_00 with p2_char 10615E0=3@2381,
+  P2 walking in on 2L): Nightwolf's HP HP LP D F +HP lands all 4 with D then
+  toward (screen left) and stops at 3 with D then screen right: the
+  mirrored sequence works. P2's LP / LK / RN are IN1 bits 4 / 5 / 6
+  (move_script.py codes now takes 2LP 2LK 2RN).

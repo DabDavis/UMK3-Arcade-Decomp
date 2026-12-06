@@ -16,7 +16,7 @@ base's pokes; default OUTDIR build/moves2).
 
 codes: from frame T0, each CODE is pressed for 2 frames then released for 2.
   A CODE is keys joined by "+": U D B F HP BL HK LP LK RN (P1; B = left) and
-  2U 2D 2L 2R 2HP 2BL 2HK (P2, IN0 bits 8-14). "wN" waits N frames, "hN:CODE"
+  2U 2D 2L 2R 2HP 2BL 2HK (P2, IN0 bits 8-14), 2LP 2LK 2RN (P2, IN1 bits 4-6). "wN" waits N frames, "hN:CODE"
   holds CODE N frames, a trailing "!" keeps it held into the next code
   (e.g. "h12:D!;D+HK" = a crouching HK).
 repeat: the base's own move (its lines from 2620 on) N times, from T0, EVERY
@@ -36,7 +36,7 @@ import sys
 
 IN0 = {"U": 0, "D": 1, "B": 2, "F": 3, "HP": 4, "BL": 5, "HK": 6,
        "2U": 8, "2D": 9, "2L": 10, "2R": 11, "2HP": 12, "2BL": 13, "2HK": 14}
-IN1 = {"LP": 0, "LK": 1, "RN": 2}
+IN1 = {"LP": 0, "LK": 1, "RN": 2, "2LP": 4, "2LK": 5, "2RN": 6}
 RELEASED = "FFFF FFFF FFFF"
 
 

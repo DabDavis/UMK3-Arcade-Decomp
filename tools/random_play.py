@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Random-input 1 player games against the CPU, for coverage of the CPU's answers.
 
-Usage: random_play.py BASE SEED FRAMES [OUTDIR] [--boss N] [--skill N]
+Usage: random_play.py BASE SEED FRAMES [OUTDIR] [--boss N] [--skill N] [--level N]
 
 BASE is a make specials script name (build/specials/NN_KK: P1 = character NN);
 its coin-up and picker lines are kept with P2's coin and start dropped
@@ -17,8 +17,10 @@ word N in the ROM's tower lists (FFA879A0-FFA88960), so the first fight is N and
 next ones the words after it. 16h / 17h are in no list: p2_char (10615E0) = N at 2381
 then (session 78's trick; it only takes when the fight starts after 2381). --skill N pokes
 cpu_skill (1062270) = N every 300 frames (each match sets it again): a
-skilled CPU answers more often (cpu_answer_pick's roll). Writes
-OUTDIR/rand_NN_KK_SEED.txt and .pokes (with _bossN / _skillN added; default
+skilled CPU answers more often (cpu_answer_pick's roll). --level N pokes
+cpu_level (1062FB0, 0 Novice .. 3 Grand Master) every 300 frames from 2100:
+the boss tables (motaro_far_table ...) pick by it (session 82). Writes
+OUTDIR/rand_NN_KK_SEED.txt and .pokes (with _bossN / _skillN / _levelN added; default
 outdir build/rand).
 """
 import os
@@ -37,12 +39,12 @@ START = 2420
 def main():
     args = sys.argv[1:]
     opt = {}
-    for o in ("--boss", "--skill"):
+    for o in ("--boss", "--skill", "--level"):
         if o in args:
             i = args.index(o)
             opt[o] = args[i + 1]
             del args[i:i + 2]
-    boss, skill = opt.get("--boss"), opt.get("--skill")
+    boss, skill, level = opt.get("--boss"), opt.get("--skill"), opt.get("--level")
     base, seed, frames = args[0], int(args[1]), int(args[2])
     outdir = args[3] if len(args) > 3 else "build/rand"
     rng = random.Random(seed)
@@ -56,7 +58,8 @@ def main():
         lines.append(f"{t} {word(keys)}\n")
         lines.append(f"{t + hold} {word([])}\n")
         t += hold + rng.randint(1, 6)
-    extra = (f"_boss{boss}" if boss else "") + (f"_skill{skill}" if skill else "")
+    extra = ((f"_boss{boss}" if boss else "") + (f"_skill{skill}" if skill else "")
+             + (f"_level{level}" if level else ""))
     name = f"rand_{base}_{seed}" + extra
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, name + ".txt"), "w") as f:
@@ -69,6 +72,8 @@ def main():
         pokes += boss_pokes(int(boss, 16))
     if skill:
         pokes += "".join(f",1062270={skill}@{f}" for f in range(2450, frames, 300))
+    if level:
+        pokes += "".join(f",1062FB0={level}@{f}" for f in range(2100, frames, 300))
     pokes += "".join(f",{HEALTH:X}=A6@{f}" for f in range(START, frames, 20))
     with open(os.path.join(outdir, name + ".pokes"), "w") as f:
         f.write(pokes + "\n")

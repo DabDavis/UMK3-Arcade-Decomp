@@ -14,11 +14,15 @@ bit 15 of a record's first word marks the last one. A record:
   +30h  the animation when the string ends here
   +40h  high byte: the attack descriptor (combo_descs FFAFE240 index; tools/
         attacks.py's kombo table gives its hit reaction); low byte: a stick
-        condition (FF9F8230 table: 1 back, 2 air_input_check, 3 toward,
-        4 down, 5 close_hp_half_dmg_3, 6 up, 7 never, 8 close_hp_half_dmg)
+        condition (FF9F8230 table: 1 back, 2 kombo_cond_df, 3 toward,
+        4 down, 5 close_hp_half_dmg_3, 6 up, 7 never, 8 close_hp_half_dmg);
+        printed B+ DF+ F+ D+ U+ never+ before the button, "h3:" for 5 (half
+        damage once the victim took 3 hits; no stick) and "h:" for 8 (always
+        half; no string uses it)
   +50h  long: the next node, or (positive) the frames to wait at the end
 Found for react_kombo_19 (session 79): Sheeva's HP HP LP F+HP (tools/inputs/
 moves/sheeva_kombo); a press 2 frames before the window's last frame works.
+tools/kombo_runs.py (make kombo_runs, session 82) plays every string.
 """
 import struct
 import sys
@@ -26,7 +30,7 @@ import sys
 ROM_BASE = 0xFF800000
 ROOTS = ((0xFF9F2BA0, "close HP"), (0xFF9F2EA0, "close kick"))   # kombo_roots_hp, kombo_roots_kick
 BUTTONS = ["HP", "LP", "BL", "HK", "LK", "RN"]
-COND = {0: "", 1: "B+", 2: "air?+", 3: "F+", 4: "D+", 5: "", 6: "U+", 7: "never+", 8: ""}
+COND = {0: "", 1: "B+", 2: "DF+", 3: "F+", 4: "D+", 5: "h3:", 6: "U+", 7: "never+", 8: "h:"}
 CHARS = ("Kano Sonya Jax Nightwolf Sub-Zero Stryker Sindel Sektor Cyrax Kung-Lao Kabal "
          "Sheeva Shang-Tsung Liu-Kang Smoke Kitana Jade Mileena Scorpion Reptile Ermac "
          "Classic-Sub-Zero Human-Smoke Noob-Saibot Motaro Shao-Kahn").split()

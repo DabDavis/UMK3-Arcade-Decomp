@@ -110,7 +110,8 @@ FF9CCEC0 special_move_scan    # A14 = move list (each handler sets it): entries 
                               # +70h action routine, +90h input sequence (match_input_seq); first match runs
 FF9CD0B0 match_input_seq      # A11 = sequence: frame window, then input codes until 0 (0-5 buttons from
                               # press_hist, 6+ stick from stick_hist, by the first code); C set if all
-                              # seen within the window
+                              # seen within the window; stick sequences have a mirrored copy 60h on, taken
+                              # when the process at *A13(290h) has its opponent to the left (opp_is_right)
 FF9D6FA0 move_buttons_ok      # A0/A1 = P1/P2 mask: Z set when this side (A8) holds nothing outside it
 FF9D7060 held_buttons_of_a8   # A2 = buttons held by A8's side (187FF80 inverted, masked)
 FF9D88A0 press_hist_of_a8     # A7 = ring pointer, A6 = ring, for the side whose object is A8
@@ -2126,7 +2127,7 @@ FFACB230 jump_punch          # (seen UF+HP, 3610) action 201h, attack 0Ch (angle
 FFACBF70 jump_attack_air     # the air part: anim, each frame anim_tick + attack_check until landing (ground_y): stop,
                              # set_on_ground, action 50Ah, fighter_air_wait
 FF820420 stand_up            # action 301h (crouch -> stand), char_anim 4 played at rate 2 (seen after the crouch normals)
-FF820C80 crouch_attack_end   # action 60Bh, recover 8 frames (10h when ...)
+FF820C80 crouch_attack_end   # action 60Bh, recover 8 frames (10h when do_attack's C says it hit), anim_play_action0, crouch frames (+220h) + 26h
 FFACA240 turn_around         # (when not facing_opponent) stop, set_handler_p, char_anim 3 played at the char's rate (table FFACA4D0)
 FF9B1B00 back_to_wall        # C when the edge behind this fighter (away from the opponent) is < 68h away (A0 = 4.0)
 FFAE9F70 corner_pushback     # (reactions) this side back_to_wall and hit_count >= A1: the attacker resumes at
@@ -2694,7 +2695,12 @@ FF9A9C20 kode_battle_motaro_go
 FFAB3140 jax_backbreaker_hit # (jax_ffbb_hplplk) anim 3Fh, attack 13h ...
 FFA59400 cyrax_parts_proc    # (cyrax_fatality_b) Cyrax's pieces: alt anims 7 segment 2.., palette FFB048E0
 FFA59900 cyrax_part_fly      # a piece of cyrax_parts_proc (FFA59F60 table by A11)
-FF9F7B10 close_hp_buttons    # (close_hp) for each button in A11's list, its frame (button_frame_ptrs) for this side
+FF9F7340 kombo_loop          # (close_hp / close_kick after a hit, A11 = the char's kombo root) action 116h; per step: kombo_press_clear,
+                             # a human (proc +210h bit 0) gets the step's animation then its window (record +00h low byte) of
+                             # close_hp_buttons calls (FF9F7610); a CPU sleeps 4 frames, then with cpu_skill >= 2 takes the node's
+                             # first record (so a CPU's kombo is the first listed string), else ends; the record's anim, combo_descs
+                             # attack (attack_check_desc), next node or end (FF9F7A40/7A90: the ending anim) (session 82)
+FF9F7B10 close_hp_buttons    # (kombo loop, each frame of a step's window) tries the node's records in order: the record's button pressed since kombo_press_clear (second press-frame copy nonzero), at most one other button (besides the last step's, A10) pressed since, then its kombo_conds check; C + A11 = the record taken (tools/kombo_runs.py, session 82)
 FF9D8D90 shang_morph_15      # A9 = 15h, shang_morph
 # Session 75: blood_effect kinds (table FFB0E0F0), named by who uses them
 FFB10A00 blood_roundhouse    # 0: react_roundhouse
@@ -2790,7 +2796,7 @@ FFB7EFB0 menu_cursor_place   # cursor at menu_item_xy of item +1E0h
 FFB91220 cmos_factory_reset  # adjustments and audits set to defaults (pages 1408000 / 1408B20), streak_table_defaults
                              # (test menu, diag_ram_clear, FFBB8770)
 FFA45BD0 shang_friend_piece  # shang_friendship: a piece at random speed 4.0..8.0, lands on floor_y with sound 71h
-FF9F80C0 close_hp_cpu_state  # 1062590 by side (close_hp, FFACB7C0)
+FF9F80C0 kombo_press_clear   # (was close_hp_cpu_state) clears this side's second press-frame copies (1062590 + 20h per button HP LP BL HK LK RN, P2 +10h; button_frame_ptrs +20h): the kombo loop at each step start, so close_hp_buttons sees only presses since; also jump_attack_cpu_wait
 FF810470 stage_by_chars      # round_setup (not 2 humans): the stage from pairs (FF8107C0: char, stage) matching p1/p2 char,
                              # with Ermac (14h), Mileena (11h) and classic Sub-Zero (15h) only while not unlocked
 FF9AE380 mode_boxes_create   # mode select: box objects (box_obj_create) per entry, side = proc +290h
@@ -2807,7 +2813,7 @@ FF9D8350 finisher_input_go   # a finisher's input seen: only in finish-him (roun
 FFB99180 audit_time_tick     # (main loop) frames_pending added to 10BA8F0; every 37h (55 frames, about a second):
                              # audits 46h and 45h + 1 (power-on / total time), and 24h (one player) or 25h (two)
 FFA92C40 vs_fighters_show    # vs_screen: sound 451h, freeze, both fighters' pictures (vs_fighter_obj), 1Dh frames
-FFACB7C0 jump_attack_cpu_wait # (jump_up_kick, jump_punch) stop, close_hp_cpu_state, 4 frames, opponent grounded ...
+FFACB7C0 jump_attack_cpu_wait # (jump_up_kick, jump_punch) stop, kombo_press_clear, 4 frames, opponent grounded ...
 FFA00A00 reptile_fat_anim    # reptile fatalities: alt anim, anim_play_n 50002h
 FFB67E90 grid_cursor_loop    # moves a box over a grid of cells with A13's stick (+2D0h port) until a button of +310h:
                              # A11 = cell, A9 = box xy; stick repeat 8 frames; A6 = 4 masks (up/down/left/right: bit n set =
@@ -3487,7 +3493,7 @@ FF8252B0 human_kunglao_du    # human input: set_handler_p, kunglao_du_attack
 FFB32350 cpu_move_2_A        # cpu_move_2 0Ah (char_jump_inline entry)
 FFB32020 cpu_move_1_4        # move_dispatch_1 4 (char_jump_inline entry)
 FFB310A0 cpu_ans_sweep_far   # cpu_vs_stryker_dblp answer: cpu_try_sweep, then within B0h FFB31B70 else FFB26250
-FF9F84B0 air_input_check     # air_routine = A13 itself ..., match_input_seq FF9E6B00 (mask 10h / 1000h)
+FF9F84B0 kombo_cond_df       # kombo step condition 2 (was air_input_check): match_input_seq FF9E6B00 (Nightwolf D F +HP's sequence: down, then toward (match_input_seq takes the mirrored half 60h on when *A13(290h)'s opponent is to the left, so +290h is first set to A13 itself); mask 10h / 1000h), so the step needs D, F with its button: Nightwolf's HP HP LP D F +HP ender (close_hp_special) and Mileena's ... HK HK D F +LK (tools/kombo_runs.py, session 82)
 FF9D7470 move_1_1            # move_dispatch_1 1
 FF9D7490 move_1_0            # move_dispatch_1 0 (process entry)
 FFB34820 cpu_move_1_1        # move_dispatch_1 1 through the process stack, then FFB3A090
@@ -4113,12 +4119,12 @@ FF95BC40 unref_portal_block_zoom # (was graveyard_scale_obj; process 100h from u
 FF972E30 babality_demo_victim # (was design_team_stance) babality_demo's victim script (FF99BE70 in its demo data): fighter_stance, 20h frames of anim_tick, then JA babality_victim (ran in make treasures tr_18)
 FF9B95F0 ascr_nudge_28_d8    # the attached object (A13 +190h) nudged (28h, -28h)
 FF9F0EE0 pre_smoke_range     # pre_smoke_ff_lk: range A0h .. 150h, then FF9F1020
-FF9F8330 close_hp_cond_never # close_hp_buttons condition: CLRC
-FF9F8350 close_hp_half_dmg   # close_hp_buttons condition: flags_set_half_damage on the opponent
+FF9F8330 close_hp_cond_never # close_hp_buttons condition: CLRC (condition 7: only the step after Mileena's D F +LK, so those two strings stop there; make kombo_runs)
+FF9F8350 close_hp_half_dmg   # close_hp_buttons condition: flags_set_half_damage on the opponent (condition 8: no kombo string uses it, never run)
 FF9F2BA0 kombo_roots_hp      # long per char id: the first kombo node after close_hp (tools/kombos.py)
 FF9F2EA0 kombo_roots_kick    # long per char id: the first kombo node after close_kick
 FF9F8230 kombo_conds         # kombo step condition (record +40h low byte) - 1 -> its check: stick_back_held,
-                             # air_input_check, stick_toward_held, down_held, close_hp_half_dmg_3, stick_up_held,
+                             # kombo_cond_df, stick_toward_held, down_held, close_hp_half_dmg_3, stick_up_held,
                              # close_hp_cond_never, close_hp_half_dmg (tools/kombos.py)
 FF9F83C0 close_hp_half_dmg_3 # kombo step condition 5 (kombo_conds): opponent proc +390h >= 3: flags_set_half_damage on
                              # the opponent; C always

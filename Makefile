@@ -190,6 +190,16 @@ specials_blocked: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_s
 	done | xargs -P8 -I{} sh -c '{}'
 	$(call merge_traces,$(SPECIALS_BL),specials_blocked)
 
+# Every kombo string tools/kombos.py lists, played against an idle P2 (tools/kombo_runs.py:
+# the press times found step by step from the hits; build/kombo/report.txt gives the
+# hits per string). ~40 minutes on 8 cores (session 82).
+KOMBO = build/kombo
+kombo_runs: interp build/umk3_l12.kombos.txt build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	python3 -I tools/kombo_runs.py build/umk3_l12.kombos.txt $(KOMBO)
+	mkdir -p build/pcs
+	sort -u $(KOMBO)/*.pcs > build/pcs/kombo_runs.pcs
+	cat $(KOMBO)/*.jumps | awk '{c[$$1" "$$2] += $$3} END {for (k in c) print k, c[k]}' | sort > build/pcs/kombo_runs.jumps
+
 # Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
 # one run each that wins two rounds by poking P2's health (animalities: three, with a
 # mercy in between), then does the move in the finish-him phase at the pre-check's distance (tools/specials.py finishers).
@@ -333,4 +343,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks kombos pcs specials specials_blocked finishers treasures kodes cpuvs random
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks kombos pcs specials specials_blocked kombo_runs finishers treasures kodes cpuvs random
