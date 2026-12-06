@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 73, 2026-12-05; session 72 pushed a05f611)
-- Decomp: 1086 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 74, 2026-12-05; session 73 pushed c856b77, session 74 not pushed)
+- Decomp: 1400 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1463,5 +1463,37 @@ interpreted steps); 1.6M slices.
   P1 LP pressed at 2300 and 2320 and up+LP at 2340 (a scratch copy of the
   input), vs_kode_digits[0] went 0 -> 1 -> 2 -> 1 at 2302 / 2322 / 2342.
 - Named 1083 -> 1086 (plus 1 table). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 74 (2026-12-05): a long naming pass (45 minutes)
+- First part: the CPU's round opening, the react_XX reaction entries,
+  more moves / combo / CPU helpers from the executed-code ranking. The
+  --watch on P1's action (1073BA0) fixed two old names: B+HK is 105h (the
+  roundhouse: cpu_vs_sweep -> cpu_vs_roundhouse) and B+LK is 10Dh (sweep);
+  crouch LP / HK / LK are 108h / 106h / 107h.
+- Then: CMOS counters (cmos_stat_get / _set / _addr / _checksum_ok), the
+  credits CMOS block (coin_cmos_checksum ..., credits_set,
+  credits_take_start / _continue, credits_text), str_copy, the continue
+  countdown (continue_countdown, digits every 96 frames), air throws
+  (air_throw_table: Kano, Cyrax, Smoke, Scorpion / human Smoke, Motaro,
+  Kahn; never reached in the traces), victory poses (victory_pose_table),
+  the picker skipping locked hidden fighters (picker_move_to), the stage
+  order (stage_next, stage_index), the palette write queue
+  (pal_queue_add / _flush), the run meter (player .D0 run_meter, .120
+  run_rest, run_meter_use / _tick), block_count (.388) and
+  block_react_begin, the corner push-back (corner_pushback), jump attacks
+  (jump_up_kick / jump_kick / jump_punch / jump_attack_air), the CPU's
+  hold-range logic (cpu_hold_range ...), mercy_round, diag drawing
+  (diag_line / diag_box / diag_fill_rect).
+- Seen: human_lp / throw_try at the first LP (2700), round_start_reset
+  2455, fight_start 2552; game_vars_reset -> stage_next -> stage 0Ch at
+  frame 911; F+RN from 2620 (a scratch input): run_meter 30h -> 0 by 2669,
+  run_rest 28h every frame, refill from ~2740; U+HK / UF+HP / UF+HK give
+  10Bh / 201h / 200h; block_react_begin in the attract demo (7103, 7113
+  ...); cpu_projectile_track each frame 1689-1697 in attract.
+- Not runtime-checked: the air throws, the credits/CMOS helpers, diag
+  drawing, most fatality-side helpers.
+- Named 1086 -> 1400. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

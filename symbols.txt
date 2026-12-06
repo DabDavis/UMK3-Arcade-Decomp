@@ -27,7 +27,7 @@
 #  (coin_start loses on: 5 -> 3 -> 0Bh -> 13h -> 1; the test button gives 8, the test menu)
 #  1 attract   2 fight   3 credits/continue ("KREDITS REQUIRED")   4 fighter select
 #  5 round result ("<NAME> WINS")   6 round setup   7 round intro ("ROUND 1", "FIGHT!")
-#  8 test menu / diagnostics   9 versus screen? (2-player, before the fight)
+#  8 test menu / diagnostics   9 versus screen (2-player, before the fight; vs_screen)
 #  0Ah winning streak / enter initials   0Bh game over   0Ch "SYSTEM LOCK UP" screen
 #  0Dh choose your destiny (also the tournament bracket)   11h stage fatality (seen: make finishers, set by FFADF350)
 #  12h the hidden realm message   13h ultimate kombat kode entry   14h mode select
@@ -43,6 +43,9 @@ struct player p1=10609A0 p2=1061550
 .90  char                   # character id (list below)
 .C0  health                 # A6h full; filled 2 per frame at round start; damage_player subtracts
 .F0  wins                   # rounds won this fight (mercy takes one back)
+.D0  run_meter              # (seen: F+RN from frame 2620: 30h -> 0 by 2669; refills from ~2740, 28h after release) 30h full (bars_reset); running uses it (run_meter_use), it refills 1 per frame after
+                            # run_rest; kode_unlimited_run keeps it
+.120 run_rest               # frames before the run meter refills (28h after each use)
 .A0  xvel_want  long  # 16.16 walking speed (3.8000h forward, -2.4000h back, seen); the
                            # fighter push pass (FF96F5A0) copies it into obj xvel. set_xvel_want
 .130 press_hist             # button presses, ring of 2A0h bits: +0 write pointer, then 20 longs
@@ -175,12 +178,15 @@ struct proc reg=A13
 .1F0 action                 # word: what the fighter is doing; opp_action. Seen on P1 with input scripts
                             # (build/tmp/acts.txt): 0 walking, 303h stance, 302h/301h crouch down/up,
                             # 700h block, 701h crouch block, 30Ah jump up, 308h angled jump, 304h land,
-                            # 101h HP 102h LP 103h HK 104h LK 105h sweep, 60Bh kick recovery; 503h hit
+                            # 101h HP 102h LP 103h HK 104h LK 105h roundhouse (B+HK), 10Dh sweep (B+LK), 10Eh uppercut,
+                            # 108h / 106h / 107h crouch LP / HK / LK (two_player_normals, session 74), 60Bh kick recovery; 503h hit
                             # (hit_react_begin), other 5xxh reactions; 6xxh specials and the like
 .200 ground_y               # word: ypos when standing (fighter_grounded, height_above_ground)
 .370 hit_damage             # word: damage taken in this run of hits (seen: 1Ah added at FF9AF3A0,
                             # cleared by combo_end when the victim recovers)
 .390 hit_count              # byte: +1 per reaction (react_common); combo_end shows it when 2+
+.388 block_count            # byte: +1 per blocked hit (block_react_begin), 0 with hit_count; block reactions compare it
+                           # (FFAEAF50: 6 or 4, FFAEAF80: 5 or 3 while not holding back)
 .160 last_opp_action        # word: cpu_react's last opponent action
 .190 attached_obj long      # an object the fighter owns (e.g. a projectile; delete_attached_obj)
 .230 shake_obj  long       # obj_shake's object
@@ -820,7 +826,7 @@ FFA81D90 tower_screen
 FFA826A0 tower_climb         # cpu_level picks the tower: table FFA82F70, 40h bits per tower
 FF9B8550 process_idle        # sleep 40h, forever (processes parked here; opp_proc +E0h tested against it)
 # Reactions seen on P1 in the boss fights (reaction_table index; hit_reactions = index - 2).
-FFAE9090 react_0C            # action 507h, half damage, boss override 8; Kahn skips it (kahn_no_override)
+FFAE9090 react_0C            # hit reaction 0Ah (angled jump kick): action 507h, half damage, boss override 8; Kahn skips it (kahn_no_override)
 FFAE7EB0 react_63            # blood x2, big shake; Motaro's 30h-damage hit (dx ~40h)
 FFAE7720 react_65            # boss override 1, air: react_63
 FFAE7A80 react_67            # blood x2, knocked back 6.0 up -6
@@ -1084,7 +1090,7 @@ FFB38620 cpu_vs_hp           # opponent action 101h
 FFB38650 cpu_vs_lp           # 102h
 FFB388B0 cpu_vs_hk           # 103h
 FFB388E0 cpu_vs_lk           # 104h
-FFB38760 cpu_vs_sweep        # 105h
+FFB38760 cpu_vs_roundhouse   # 105h (B+HK; was cpu_vs_sweep: 105h is the roundhouse, session 74)
 FFB37C40 cpu_vs_crouch_attack # 106h-108h
 FFB37D20 cpu_vs_close_attack # 109h close_kick, 10Ah close_hp
 FFB2DEA0 cpu_vs_jump_in      # 308h (angled jump)
@@ -1714,3 +1720,379 @@ FFA93C30 vs_kode_step        # icon A0 (A8): if its button was pressed (vs_kode_
                              # 0-9, into vs_kode_digits and 1062590, image from digit_images
 FFA941D0 vs_kode_buttons     # 6 pointers to the press words: P1 LP, BL, LK, P2 LP, BL, LK
 FFA93FC0 kode_step_dir       # A3 = 1, or -1 while IN0 bit A4 (P1 up 0, P2 up 8) is held; also the kode entry screen's
+
+# Session 74: CPU round opening, and more from the executed-code ranking.
+FFB20D80 cpu_round_open      # after wait_fight_start: jump_inline_table by char: cpu_think, except Smoke (0Eh) and Reptile (13h)
+FFB3A3C0 cpu_smoke_open      # 300 per mille: smoke_uu_rnbl (move_table_1 8h, his invisibility), else cpu_think
+FFB3A4D0 cpu_reptile_open    # 300 per mille: reptile_ud_hk (move_table_1 1Bh, his invisibility), else cpu_think
+FFB2BB30 cpu_proc_init       # proc +210h bit 0 off, 1062AD0 = 2
+FF9B09B0 wait_fight_start    # fighter_stance, then anim_tick each frame until fight_live (also the human fighters' procs)
+01062150 fight_live          # word: set when the fight starts (0 before; human Smoke's code clears it)
+FFA83070 tower_title         # sound 91h, "CHOOSE YOUR DESTINY" (text_style_c)
+FFA83190 tower_screen_build  # the 4 towers in background layers 8-Bh (x 70h / 110h / 1C0h / 280h), frame_hook =
+                             # tower_project, the selector objects, process FFA74BE0
+FFA83A10 tower_column        # A10 fighter icons (from the drawn line-up 1062F90 + A14) chained into layer list A1
+FFA86040 tower_project       # tower screen frame_hook: camera 1062ED0 / 1062F10 += speeds 1062EF0 / 1062F30, scale
+                             # 1062EB0, then each entry of the list at 1062F70 placed and scaled (perspective)
+FFAAF8B0 sektor_missile_proc # sektor_fdb_hp's homing missile (attack 12h): forward 6.0, then phases from FFAAFF90 (routine,
+                             # frames): FFAB0A30, FFAB0920, then homing_steer; ends after 80h frames or a finisher
+FFAB0050 homing_steer        # each frame: velocity turned toward the opponent (+40h y) and kept at speed 5 (approx_dist);
+                             # within 0Ah: end
+FF9B9740 approx_dist         # A14 = max(|A7|, |A14|) + min / 2
+FFA18800 subzero_fatality_b_run # after the opening anim: opponent held at floor_y - 120h, shake A0010h, sound 87h, opponent
+                             # process FFA197C0, then both fighters jitter +3 / -3 every 3 frames (fatb_jitter x6)
+FFA19560 fatb_jitter         # anim_step, both_nudge_x(+3), 3 frames, both_nudge_x(-3), 3 frames, back to the caller (A10)
+FFA196F0 both_nudge_x        # A0's x and the opponent's x += A2
+FFAB0610 missile_marker      # object proc +2D0h (anim every 5 frames) kept on the opponent (obj_align_to, nudge -10h / +20h)
+FFAB0810 missile_trail       # every other frame spawn_misc_proc(4) (a puff behind it)
+FFAB1300 missile_face        # image by the velocity's angle (sector from |yvel| vs |xvel| * 1.5 / 3.5), flipped by xvel's sign
+FFAB0920 missile_rise        # phase 2: yvel -= the phase word
+FFA2CB50 animality_table     # long per char (move_animality: char_jump); 14h-17h share animality_none
+FFA36780 kano_animality
+FFA37690 sonya_animality
+FFA37F00 jax_animality
+FFA38A10 nightwolf_animality
+FFA35F90 subzero_animality
+FFA35660 stryker_animality
+FFA34B00 sindel_animality
+FFA32EC0 sektor_animality
+FFA30BB0 cyrax_animality
+FFA314D0 kunglao_animality
+FFA32910 kabal_animality
+FFA32210 sheeva_animality
+FFA31EB0 shang_animality
+FFA31AE0 liukang_animality
+FFA34330 smoke_animality     # not reached in make finishers
+FFA2FF20 kitana_animality
+FFA2F370 jade_animality
+FFA2CEC0 mileena_animality   # not reached in make finishers
+FFA2DA40 scorpion_animality
+FFA2E8D0 reptile_animality
+FFA2CE50 animality_none       # 40h frames, then on (FFA3ED70)
+FFA3F850 friendship_table    # long per char (move_friendship: char_jump); 14h-17h share friendship_none
+FFA42210 kano_friendship
+FFA42280 sonya_friendship
+FFA428B0 jax_friendship
+FFA42AD0 nightwolf_friendship
+FFA433B0 subzero_friendship
+FFA43460 stryker_friendship
+FFA43DD0 sindel_friendship
+FFA44320 sektor_friendship
+FFA44750 cyrax_friendship
+FFA44840 kunglao_friendship
+FFA45490 kabal_friendship
+FFA45580 sheeva_friendship
+FFA456D0 shang_friendship
+FFA45EA0 liukang_friendship
+FFA46390 smoke_friendship
+FFA41950 kitana_friendship
+FFA413A0 jade_friendship
+FFA3FB50 mileena_friendship   # not reached in make finishers
+FFA3FE60 scorpion_friendship
+FFA3FF40 reptile_friendship
+FFA418B0 friendship_none
+FFAC1550 babality_run        # move_table_1 18h (move_babality): babality_begin, the opponent runs babality_victim, 50h frames,
+                             # finisher_end, fighter_palette
+FFAC16A0 babality_begin      # finisher_begin(5), char_anim_at 0, 20h frames
+FFAC1840 babality_victim     # the opponent's process during a babality (also FF972F00)
+FFAC4230 move_hk             # move_table_1 10h: action 103h (then 117h)
+FFAC3FE0 move_lk             # move_table_1 11h: action 104h, attack 1
+FFAC32E0 move_sweep          # move_table_1 12h: action 10Dh, attack 4
+FFAC3510 move_crouch_lp      # move_table_1 13h: action 108h, attack 5
+FFAC36D0 move_crouch_hk      # move_table_1 14h: action 106h, attack 6
+FFAC3850 move_crouch_lk      # move_table_1 15h: action 107h, attack 7
+FFAC39A0 move_uppercut       # move_table_1 16h: action 10Eh, attack 8
+FFAC2EA0 move_roundhouse     # move_table_1 17h: action 105h, attack 0Dh
+FFA67C20 fighter_select      # game_state 4 (from FF8098F0): stage_bg_setup FF958900, chars and partners cleared, the
+                             # portrait grid (table FFA69E80), the title by play_mode, sound 32h, picker_start, then
+                             # wait while the picker processes Bh-Eh live (timer 140h; 3C0h when play_mode != 0),
+                             # picker_force on each, p1_state / p2_state 1 for a picked char, game_state 0Dh
+FFA69170 picker_start        # switch on play_mode: the normal pickers, team_select's team_picker x4, tournament_select
+FFA727C0 picker_force        # A0 = picker id: if it lives, point it at FFA6CD30 (pick now)
+FFA68CF0 portrait_setup      # a grid portrait's palette / flags
+FFACD130 realm_game_start    # hidden_realm after the message: sound 25h, realm_stars, realm_enemies_left = 2Ch, both ships' state cleared
+# Session 74: every reaction_table entry named react_XX by its first index (hit reactions are XX - 2;
+# attack descriptors pick them). "ran" = reached in the make pcs traces (build/tmp/allpcs.txt).
+FFADA000 react_unused        # process_idle: 37 of the 123 entries
+FFAED050 react_00
+FFAED1A0 react_01
+FFADCB60 react_high_kick     # reaction_table 02h = hit reaction 0 (attacks.txt: high kick), ran
+FFADD070 react_low_kick      # reaction_table 03h = hit reaction 1 (attacks.txt: low kick), ran
+FFAE97D0 react_high_punch    # reaction_table 04h = hit reaction 2 (attacks.txt: high punch), ran
+FFAE9A50 react_low_punch     # reaction_table 05h = hit reaction 3 (attacks.txt: low punch), ran
+FFAE8BB0 react_sweep         # reaction_table 06h = hit reaction 4 (attacks.txt: sweep), ran
+FFADD2D0 react_crouch_lp     # reaction_table 07h = hit reaction 5 (attacks.txt: crouch lp)
+FFADD7E0 react_crouch_hk     # reaction_table 08h = hit reaction 6 (attacks.txt: crouch hk)
+FFADDB10 react_crouch_lk     # reaction_table 09h = hit reaction 7 (attacks.txt: crouch lk)
+FFADED20 react_uppercut      # reaction_table 0Ah = hit reaction 8 (attacks.txt: uppercut), ran
+FFAE85A0 react_f_lk          # reaction_table 0Bh = hit reaction 9 (attacks.txt: F+LK), ran
+FFAE8860 react_jump_punch    # reaction_table 0Dh = hit reaction B (attacks.txt: jump punches / jump-up kick), ran
+FFAEA780 react_roundhouse    # reaction_table 0Eh = hit reaction C (attacks.txt: roundhouse)
+FFAE6A20 react_10          # ran
+FFAE64E0 react_11          # ran
+FFAE6200 react_12          # ran
+FFAE66E0 react_13          # ran
+FFAE6B20 react_14          # ran
+FFAE6E20 react_15          # ran
+FFAE71B0 react_16          # ran
+FFADE750 react_17          # ran
+FFAE65E0 react_18
+FFADE410 react_19
+FFADA000 react_1A
+FFAEA520 react_1C          # ran
+FFAECA40 react_1D          # ran
+FFAEACC0 react_1E          # ran
+FFAEAA50 react_1F
+FFAECB60 react_20          # ran
+FFAED550 react_25          # ran
+FFADC410 react_26          # ran
+FFAECD30 react_2A          # ran
+FFAEA2C0 react_2B          # ran
+FFADC690 react_2D          # ran
+FFAED730 react_2E          # ran
+FFADA820 react_2F          # ran
+FFAECCC0 react_33          # ran
+FFADA580 react_34          # ran
+FFAE8AB0 react_35          # ran
+FFAD7E30 react_36          # ran
+FFADB3A0 react_3E          # ran
+FFADDE40 react_3F          # ran
+FFADE180 react_40
+FFADA100 react_41          # ran
+FFAEE020 react_47          # ran
+FFAE91D0 react_48
+FFADEA10 react_49
+FFAEC880 react_4C          # ran
+FFAEC180 react_4D          # ran
+FFAE84E0 react_4E          # ran
+FFADA340 react_4F          # ran
+FFADC930 react_52          # ran
+FFAECA30 react_53          # ran
+FFAEC9E0 react_57          # ran
+FFADB290 react_58
+FFADB030 react_59          # ran
+FFADACF0 react_5D          # ran
+FFAECA90 react_5E          # ran
+FFAE7120 react_62          # ran
+FFAED2F0 react_66          # ran
+FFAD9DC0 react_68          # ran
+FFAD9780 react_69
+FFAD95A0 react_6A          # ran
+FFAEA060 react_6B          # ran
+FFAD8D20 react_6C
+FFAD8AB0 react_6D
+FFAECAE0 react_6E
+FFAD9330 react_73          # ran
+FFAD91D0 react_74          # ran
+FFAD9040 react_75          # ran
+FFAD8EB0 react_76          # ran
+FFADA0E0 react_77          # ran
+FFAD8250 react_78          # ran
+FFAD7410 react_7A          # ran
+FFB295B0 opp_attacking       # C when the opponent's action is 1xxh (normals) or 2xxh
+FFB27590 cpu_block           # (from FFAF0A60) opponent attacking: action 700h, cpu_block_hold 80h frames; else crouch / stand
+                             # anim with cpu_react each frame
+FFB274D0 cpu_block_hold      # wait while opp_attacking, at most A10 frames, then cpu_return
+FF9B48E0 fighter_fall        # airborne until the ground: A1 yvel, A0 anim rate, A6 air routine (each frame), A10 gravity;
+                             # landing: fighter_stop, set_on_ground, hit_count 0. Flags bit 1 off: A0 / A1 / A6 = 16h keep
+FF9B4E90 at_ground           # C when ypos + obj +130h >= ground_y
+FFA89470 vs_screen           # after fighter select / a match: one human -> tower_screen; else game_state 9: match_count stats
+                             # (cmos 28h), the VS screen's processes and vs_kode_icons, stage_bg_setup FF9587A0
+FFA86430 tower_item_place    # tower_project's per-entry placement (by the camera 1062ED0)
+FFB46C70 combo_display       # misc process 0Dh from combo_end: kills the old one (id 117h), the hit count (combo_number,
+                             # label FFD3AC10), and process 117h combo_damage_display
+FFB46F20 combo_damage_display # the damage figure (combo_number, label FFD3ACA0)
+FFB47150 combo_number        # A1 (capped 99) as two digit objects (A6 font) beside the label image A5 at A4
+FFB28580 cpu_try_sweep       # attack_test(4): would hit -> cpu_sweep, else FFB29B50
+FFB285D0 cpu_try_uppercut    # attack_test(8): would hit -> cpu_uppercut
+FFB26550 cpu_sweep           # do_move_sweep
+FFB26670 cpu_uppercut        # do_move_uppercut
+FFB3A000 attack_test_jmp
+FF9D7300 do_move_hk          # move_dispatch_1 stubs for move_table_1 10h-17h
+FF9D72D0 do_move_lk
+FF9D72B0 do_move_sweep
+FF9D7290 do_move_crouch_lp
+FF9D7270 do_move_crouch_hk
+FF9D7250 do_move_crouch_lk
+FF9D7230 do_move_uppercut
+FF9D7210 do_move_roundhouse
+FFAB4A20 projectile_fly      # A6 = 0, then projectile_fly_with
+FFAB4A30 projectile_fly_with # projectile loop: A6 (per-frame routine) in proc +230h, attack A11 saved; each frame anim_tick,
+                             # A6, off screen -> projectile_end, hit tests (Motaro: FFAB4C40 ...)
+FFA4E420 anim_play_5         # anim_play with A0 = 5, back to the popped A11 (friendship code)
+FF9B2370 box_obj_create      # an object of the solid image FF9B24D0 with palette A0 (+150h) and size A3 (+120h)
+FFA3EA40 animality_morph     # every animality: (not in attract) 20h frames, palette_temp, anim_step, 10h frames, sound 27h, ...
+FFB90260 cmos_stat_get       # A0 = counter -> A1 (a bad checksum sets 10BA590)
+FFB8FDF0 cmos_stat_addr      # A7 = 1400000 + A0 * 60h (CMOS page 40h)
+FFB8FEF0 cmos_stat_checksum_ok # Z when a counter's 4 bytes sum to NOT its check word
+FFB95540 str_copy            # zero-ended string A8 -> A7
+FFB95480 num_str_copy        # num_to_str(A0), then str_copy to A7
+FF9BD500 obj_left_x          # A2 = the smallest xpos - part x offset (+50h) over the blit parts
+FF9BD670 obj_right_x         # A3 = the largest xpos - part x offset + part width (+20h) over the blit parts
+FFB29850 opp_attack_test     # attack_test of the opponent's current attack (proc +350h) as the opponent: C = it would hit
+FF9AB260 continue_countdown  # credits_screen after its texts: the backdrop's layer lists 0 / 2 slide down and 1 / 3 up
+                             # (continue_slide_down / _up, frame_hook continue_slide_hook, 41h frames), sound 3 / 4,
+                             # shake, then 9 -> 0: countdown_digit every 30h x 2 frames (a button press: 5), a new
+                             # credit restarts it. Seen coin_start.txt: slide ends 6032, digits every 96 frames
+FF9ACEC0 continue_slide_down # objects of a list: y offset, yvel +3.0
+FF9ACE60 continue_slide_up   # yvel -3.0
+FF9AD020 continue_slide_hook # frame_hook: count hp_press_frame (used as a timer) down, then 1062170 = 1
+FF9AD400 countdown_digit     # the countdown object's image = digit A11
+FF9ABF60 obj_list1_merge     # obj_list1's objects into obj_list0 (FF9B6DD0)
+FF9BD380 obj_bottom_y        # A1 = the largest ypos - part y offset (+60h) + part height (+30h) over the blit parts
+FF9A0990 match_wins_show     # for each playing side (state 1): its match wins (p1/p2_match_wins) on the HUD (FF9A0D10)
+FFAB6100 air_throw           # (never reached in the make pcs traces) char_jump(air_throw_table); started by the BL handlers in the air (smoke_bl: both airborne,
+                             # x and y distance < 58h, opponent not a boss / not in 507h)
+FFAB61C0 air_throw_table     # long per char: only Kano, Cyrax, Smoke, Scorpion and human Smoke (+ Motaro / Kahn); others FF9B8550
+FFAB8B20 kano_air_throw
+FFAB82E0 cyrax_air_throw
+FFAB77C0 smoke_air_throw
+FFAB87C0 scorpion_air_throw  # also human Smoke's
+FFAB7E00 motaro_air_throw    # the boss entries (not seen)
+FFAB9810 kahn_air_throw
+FFB5E460 victory_pose        # the round's winner (round_end_p1_won / _p2_won when it is this side; the ends of the
+                             # finishers): flags, move_begin, Shang Tsung -> FFB5EA00, else char_jump(victory_pose_table)
+FFB5E6C0 victory_pose_table  # long per char: chars 0-6 their own, the rest victory_pose_default
+FFB5F8D0 victory_pose_default # char_anim 0Dh at rate 5
+FFB5F820 kano_victory        # anim rate 4, then the default anim
+FFB5EEF0 sonya_victory
+FFB5EDF0 jax_victory
+FFB5EBA0 nightwolf_victory
+FFB5F550 stryker_victory
+FFB5F1A0 sindel_victory
+FFB5E590 victory_pose_ending # (from FF995400, the ending) stop, on the ground, proc +210h bit 4, then the table
+FFB98B60 credits_take_start  # credits -= adjustment 0Bh (not below 0, credits_set), 10BA8E0 += it, FFB94E90, FF81D4C0,
+                             # cmos_stat_inc(2Ah) (mode_pick_*)
+FFB98D60 credits_take_continue # the same with adjustment 0Ch
+FFB99060 credits_set         # credits = A1 - A0 (0 if below), CMOS byte 1401AA0, FFB980E0
+FFB97B00 credits_get_checked # coin_cmos_check, then credits_get
+FFBBB4A0 adj_num_str         # A0 = adjustment -> num_to_str of its value (A2), A8 kept
+FFACEEE0 realm_obj_off_top   # an object with ypos <= 0 is removed (A0 = 0)
+FFA16FC0 spawn_misc_19       # spawn_misc_proc(19h)
+FFB51040 obj_move_set        # A0 xvel / A1 yvel (0Dh = keep), A3 anim rate, A2 -> A11
+FF825520 throw_try           # a human's close throw: not a boss, not kode_no_throws, opponent grounded, close, facing,
+                             # opponent not landing (304h), edges (< 70h no), and the opponent not holding back (stick_back_held as it); else CLRC
+FF824760 human_lp            # the LP press handler (stop, set_handler_p, throw_try first, then action 102h)
+FF814600 round_start_reset   # round_num + 1, 1062410 (wraps at 4), FF816DD0, every press / stick / release history
+                             # emptied (hist_clear), ...
+FF814C40 hist_clear          # input history ring at A0: write pointer -> its first entry, 28h longs cleared
+FF80D840 fight_start         # fight_live = 1; (not attract) game_state 2, timer 99 (timer_ones / ...), play_mode checks
+FF9490E0 camera_y_track      # vertical view: from the fighters' heights vs floor_y / 105F470: shake_y, scroll_yvel (+-1.8000)
+FF9B10B0 opp_blocks          # C = the opponent blocks this hit: never with kode_no_blocking; action 700h / 701h (standing /
+                             # crouching block) checks, else a grounded opponent without flags bit 2 may auto-block (FF823120)
+FFA83C10 tower_pick_wait     # the tower screen's pick: the playing side's buttons (P1 70070h at IN0/IN1, P2 707000h), 1C0h frames
+FFB21E50 cpu_hold_range      # cpu_wait_until(cpu_hold_range_test, 80h frames), then cpu_hold_range_end
+FFB21FF0 cpu_hold_range_test # C (stop waiting) when near an edge (< 50h) or x distance outside D0h..100h
+FFB21F10 cpu_hold_range_end  # distance < 88h cpu_run_in, < D0h cpu_walk_out_to_range, > 100h cpu_walk_in_to_range, else cpu_think
+FFB22110 cpu_walk_in_to_range # walk forward (cpu_react each frame) until distance <= D0h, then cpu_hold_range
+FFB222A0 cpu_walk_out_to_range # walk back until far enough / cornered, then cpu_hold_range
+FFB24A00 cpu_walk_back_until # walk back up to A10 frames: cornered -> cpu_cornered, the test A11 C -> cpu_return
+FFB335C0 own_projectile_proc # A0 = the active process with id 07xxh (P1) / 08xxh (P2), this side's projectile, or 0 (Z)
+FFB330C0 cpu_wait_projectile # (crouch-crouch / projectile follow-ups) up to 20h frames until this side's projectile
+                             # process exists or the opponent leaves the basic actions (0, 604h, > FFh)
+FFB33300 cpu_projectile_track # (seen in attract, frames 1689-1697) each frame: the projectile's point vs this fighter's x; once past, its proc action = 505h
+FFA6F370 picker_move_to      # the picker's next slot from a direction table (A2: FFA6EDB0 up, FFA6EF10 down, FFA6F070 left,
+                             # FFA6F1D0 right; A3 / A4 the cursor's x / y step); a locked hidden fighter's slot (8 Mileena,
+                             # 9 Ermac, 0Ah classic Sub-Zero while not *_unlocked) is stepped over
+FFA6F330 picker_move         # picker_move_to, then back to the picker loop (FFA6C770)
+FFA69D60 picker_slot_of      # A0 = the slot number whose char (table FFA69E80, 60h per slot, +40h) is A0
+FFB74CA0 volume_send         # volume_adjust: sound_send 55AAh, then A10 << 8 | ~A10 (the volume 0-FFh and its check);
+                             # the bar object's height (+130h) and y follow it
+FFB4F410 pieces_spray        # (misc procs) list at A11: count (0 = end), x / y offset from A9, ..., image(s): count pieces
+                             # (two per entry when its bit 0) by pieces_spawn, then the next entry
+FFB4F610 pieces_spawn        # one piece object at A2/A3 with a random x and y velocity, process 114h (FFB4FA20) moves it
+FFB47730 combo_digit         # an object at A4/A5 showing digit A3 (images FFB64F70; > 9 none)
+FF823120 bl_held             # C = this side's BL button is held (IN0 bit 5 for P1, bit 13 for P2); opp_blocks asks it of the opponent
+FF810E00 stage_next          # (seen: game_vars_reset at frame 911 of two_player_normals -> stage 0Ch) stage_index + 1 through the stage order (FF811070; FF811060 = two more in front of it while
+                             # all three hidden fighters are unlocked), wrapping at its end: stage = the entry
+01063170 stage_index         # the place in stage_next's order (FFFFh = before the first)
+FF813FA0 game_vars_reset     # stage_index -1, stage_next, match_count 1, then round / match / per-side state cleared
+FF9A22C0 wins_icons_show     # the HUD's round-win icons from p1_wins / p2_wins (FFD3AA60 images)
+FF96BB30 fade_out_wait       # process 101h fade_out_proc (step 400h), FF96D2F0, then sleep A10 frames
+FF96E630 fade_out_proc       # each frame 105D7E0 = FF96E990(start, A8), A8 from 10000h down by A9 to 0
+FF826D50 stick_back_held     # C = the stick is held away from the opponent (left when the opponent is to the right)
+FF826DB0 stick_right_held    # C = stick right held
+FF9AF3D0 hit_count_dec       # this proc's hit_count - 1 (not below 0)
+FF9AF410 opp_hit_count_dec   # the opponent's hit_count - 1
+FF9AF4C0 opp_hit_count_inc   # the opponent's hit_count + 1
+FF9B2D00 process_must_exist  # process_find(A0, all bits) or fatal_mk_lock 4
+FF968150 pal_queue_add       # palette write queued: A0 source colours, A1 palette RAM place (colour index), A2 count; ring
+                             # 1069860..106A060, write pointer 106A080, read pointer 106A060
+FF968290 pal_queue_flush     # (display_irq) every queued entry copied into palette RAM 1880000
+FF9680B0 pal_queue_clear     # both pointers to the ring start
+FF9B9360 opp_char_anim_alt   # char_anim_alt as the opponent
+FF9C0E30 hud_hide_all        # FF9C0E80, then hud_hide
+FFA11D80 finisher_obj_palette # palette for an extra finisher object from fighter A10: Jax / Kung Lao against themselves
+                             # (and A10 not P1's side) the second palette FFA14010 / FFA14C10, else by char (table FFA121B0, FFA120E0)
+FFAA81E0 move_begin_air_flip # move_begin_air, then flipped when A10 != 0 (like move_begin_action_flip)
+FFAA6970 subzero_iceball_fly # the iceball object's flight: anim, projectile_hit_box 13h each 3 frames, on a hit sound and
+                             # subzero_iceball_hit
+FFAD7B10 react_pop_up        # (reaction steps, FFAD6B60..) yvel -4.0, gravity, sleep A10, char_anim_skip 1Eh, one step
+FFAD7CA0 react_drop_land     # gravity 8.0 until ypos reaches ground_y, then fighter_stop, set_on_ground
+FFB94E90 credits_text        # the credits line into text_format_bufs: "FREE  PLAY" (FFB95B80), else "KREDITS: " + credits,
+                             # with adjustment 0Ah more (coin units, FFB97CC0) ...
+FFB903A0 cmos_stat_set       # counter A0 = A1 (cmos_stat_addr, cmos_write_long), then its check word
+FFB904A0 cmos_stats_clear    # counters A0..A1 = 0
+FFB98300 cmos_page_40        # cmos_page 40h (the counters' and credits' page)
+FFB97F10 coin_cmos_checksum  # A1 = NOT the sum of the 7 bytes at 1401AA0 (credits ...); Z when it equals the byte at 1401B10
+FFB980E0 coin_cmos_checksum_write # 1401B10 = coin_cmos_checksum
+FFB983A0 coin_cmos_checksum_spoil # 1401B10 = coin_cmos_checksum + 1 (bad on purpose: the next check clears them)
+FFB981C0 coin_cmos_check     # a bad checksum: the 7 bytes cleared, checksum rewritten
+FFB72F90 diag_screen_init    # test-menu screens (volume_adjust ...): video_reset?, frame task on, palette FFB91990, hud_hide,
+                             # stage 0
+FFBB8270 adj1_apply          # adj_get(1), then FFBB8330 with it
+FFB6BD10 cmos_page_0_ret     # cmos_page_0 then nop_a0_2 (next to the "THIS IS MORTAL KOMBAT III ... MIDWAY" string)
+FFAEB960 block_react_begin   # (seen in attract at frames 7103, 7113, 7127 ..., with block_count_inc) the start of the block_reactions entries: react_common, hit_count 0, block_count + 1,
+                             # FFAEECD0 per-char hook (all 0), dark_flash; A5 grounded jump, A7 check, A6 ...
+FF9AF220 hit_count_clear     # hit_count = 0
+FFAEBD20 block_count_inc     # block_count + 1
+FFB9DB70 diag_fill_rect      # B6 link (no RAM): A0 x + 38h (XY low half), then diag_fill_rect_at
+FFB9DB90 diag_fill_rect_at   # FILL XY: A0 = top-left, A1 = size, A2 = colour
+FFB9DC50 diag_line           # B6 link: a line from A0 to A1 (+38h x each) in colour A2 by DRAV steps (horizontal or vertical)
+FFBA4BD0 diag_box            # the four sides of the box at A10 (+10h corner, +30h w, +40h h) by diag_line, colour 202h
+FFB7D910 diag_menu_pick      # test-menu choice: process AC1h (FFB7DBD0) runs the cursor; wait until process AC2h appears, take
+                             # its results (+100h A8, +110h A9, +290h A10), kill it
+FF80DF30 mercy_round         # (process entry set by mercy) fight_live 0, kode_battle_on 0, match wins, a side at 0 health gets
+                             # 5 and the other side's wins = 1 (mercy_health), timer, HUD (wins_icons_show, match_wins_show),
+                             # misc proc 1Dh, game_state 7
+FF80E690 mercy_health        # health *A5 == 0: it becomes 5 and wins *A6 = 1
+FFB746C0 volume_adjust_bar   # the volume bar box (D0Dh), adjustment 0Fh (the volume) -> volume_send
+FFA68620 fighter_select_wait # picker_start, then every 3 frames until the pickers (process ids 0Bh-0Eh) are all gone; time out
+                             # after 140h checks (3C0h when play_mode != 0): picker_force on each; then 1Ch frames and the chars
+FFB7B040 coin_bookkeeping_screen # (runs in the test_menu_1 trace: "coin bookkeeping") text blocks FFB8A090 / FFB8A150 (by
+                             # 10BA520), the counters with adjustments 9 and 1 (adj1_apply)
+FF9B1550 opp_is_human        # C = the opponent's proc +210h bit 0 (set by human_fighter_proc)
+FF821E00 run_meter_empty     # (not with kode_unlimited_run) run_rest 28h, run_meter 0
+FF821EC0 run_meter_use       # (not with kode_unlimited_run) run_rest 28h, run_meter - 1 (not below 0)
+FF821FA0 run_meter_ptrs      # A5 = &run_meter, A6 = &run_rest of A8's side
+FF8191E0 run_meter_tick      # (each frame, both sides) run_rest counts down, else run_meter + 1 up to 30h; then bar_follow
+FF8192B0 bar_follow          # a bar's shown value *A1 steps toward its real value *A0 (health: p1/p2_health -> 105EC90 / 105EBD0)
+FF9A3090 bars_reset          # health A6h (real and shown), run meters 30h
+FF99DDB0 round_winner_char_mode # switch on play_mode: 0 and 2 round_winner_char2 (morphed Shang = 0Ch), 1 round_winner_char
+FF99E210 stage_sound_send    # (round_result; likely the stage music) unless finisher_kind is FFFFh: sound_send of the stage's word (table FF813480)
+FF9B50B0 side_wins           # A0 = wins of A8's side (Z when none)
+FF9B5180 opp_wins            # side_wins of the opponent
+FF9B9210 opp_char_anim_a11   # opp_char_anim with A11 as the anim number; A10 = the opponent's object
+FF9B9400 opp_char_long       # char_long as the opponent
+FF9B94A0 opp_char_word       # char_word as the opponent
+FF9BB380 opp_char_anim_at    # char_anim_at as the opponent
+FF9B31A0 stage_obj_alloc     # (level_change pieces) obj_alloc (none: fatal_mk_lock 5), palette from A5 ...
+FFB041B0 flags_200_by_char   # object flags bit 9: set for chars 0Bh+ (Sheeva on), cleared below (FF9B00D0)
+FF9B00D0 flags_clr_200
+FFB02670 char_palette_obj    # char_long (A0 = per-char table) -> palette_get -> the object's palette
+FFB4FBC0 piece_fall          # each frame: anim_tick, yvel + gravity, until at_ground (then 0Ah ...)
+FF9B4F60 opp_health          # side_health of the opponent
+FFB1C1D0 cpu_far_ahead       # C: this side has a round and the opponent none, own health >= the opponent's, which is <= 53h
+FFB1C390 cpu_far_behind      # the opponent's version (call_as_opponent FFB1C3F0, with FFB1C4F0)
+FFACA970 jump_up_kick        # (seen U+HK, frame 3540) action 10Bh, attack 0Ah (jump-up kick), then jump_attack_air (human FF8253B0, CPU FFB26510)
+FFACADB0 jump_kick           # (seen UF+HK, 3680) action 200h, attack 0Bh (angled jump kick), anim 19h (human handler FF8264C0, CPU)
+FFACB230 jump_punch          # (seen UF+HP, 3610) action 201h, attack 0Ch (angled jump punch)
+FFACBF70 jump_attack_air     # the air part: anim, each frame anim_tick + attack_check until landing (ground_y): stop,
+                             # set_on_ground, action 50Ah, fighter_air_wait
+FF820420 stand_up            # action 301h (crouch -> stand), char_anim 4 played at rate 2 (seen after the crouch normals)
+FF820C80 crouch_attack_end   # action 60Bh, recover 8 frames (10h when ...)
+FFACA240 turn_around         # (when not facing_opponent) stop, set_handler_p, char_anim 3 played at the char's rate (table FFACA4D0)
+FF9B1B00 back_to_wall        # C when the edge behind this fighter (away from the opponent) is < 68h away (A0 = 4.0)
+FFAE9F70 corner_pushback     # (reactions) this side back_to_wall and hit_count >= A1: the attacker resumes at
+                             # corner_pushback_hop
+FFAEB310 corner_pushback_hop # the attacker: a small jump back (or set_xvel_back 7.0 / 3.8 on the ground), anim 1Eh
