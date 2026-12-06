@@ -1,0 +1,7 @@
+# three coins with adjustment 11h (maximum credits) = 1: select_mode_price draws MAXIMUM CREDITS !
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+960  FFFF FFFF FFFE
+966  FFFF FFFF FFFF

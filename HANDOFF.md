@@ -2,14 +2,16 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 79, 2026-12-06; session 78 pushed 38ce19e)
+## Start here (state after session 81, 2026-12-06; session 80 pushed 95d519f)
 - Decomp: all functions have names, counted as flow.funcs names not of the
   form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  ~51900 of 53277 listed instructions reached from vectors + run traces
-  (build/pcs: `make pcs`, `make specials`, `make finishers`, `make treasures`,
-  `make kodes`, `make cpuvs`, `make random`). Executed by some run: ~49900.
+  Executed by some run: 51003 of 53761 listed instructions
+  (tools/unexecuted.py; traces in build/pcs from `make pcs`, `make specials`,
+  `make finishers`, `make treasures`, `make kodes`, `make cpuvs`, `make
+  random`). tools/table_runs.py lists pointer tables / switch_inline cases
+  no run reached.
   Register jumps: 0 unknown (tools/jumps_read.txt). `ADDR NAME data` in
   symbols.txt keeps flow.py from decoding data as code. Dead code: unref_*
   (tools/dead_refs.py finds never-run functions called only from unref_ code).
@@ -31,13 +33,20 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
 - Next, in order of value:
   1. Unexecuted code by function (tools/unexecuted.py $(find build -name
      '*.pcs' -not -path '*/tmp/*') ranks them):
-     coin / credit / pricing paths (custom coinage: tools/cmos_adj.py +
-     --dsw), picker_move_to's locked-hidden-fighter skips, menu_cursor_proc,
-     text formatter branches no string uses, crumble_kahn_anim (depends on
-     Kahn's process state when the fight ends), CPU answers still gated.
+     situational branches of moves (near a wall, blocked, missed: make
+     specials_blocked, moves/jax_gotcha_wall show the way), menu_cursor_proc,
+     text formatter branches no string uses, CPU answers still gated (a
+     cornered CPU, boss skill paths). Mostly done: coin / credit / pricing
+     (session 81), switch_inline cases (tools/table_runs.py --switches).
+     Not reachable: RAM-test failure paths, crumble_kahn_anim, the cases
+     listed in session 81.
   2. Weak names and comments ending in "..." (~200 lines).
   3. Kombo strings: tools/kombos.py lists them; a scripted one needs each
-     press to land in its step's window (moves/sheeva_kombo shows timing).
+     press to land in its step's window (moves/sheeva_kombo, moves/kano_kombo
+     show timing).
+  4. Pointer tables with entries no run reached: tools/table_runs.py TABLE
+     COUNT (reaction_table FFAD5C40 7Bh, block_reactions FFAEF440 18h,
+     misc_proc_table FFB3B760 35h, anim commands FF9BA690 0Ah ...).
 - Gotchas: --watch takes absolute addresses only; bot runs play differently
   under --recomp and the interpreter, and all their rounds end on time;
   /tmp is small, use build/tmp; shell heredocs holding Makefile `$$(...)`
@@ -2001,3 +2010,114 @@ interpreted steps); 1.6M slices.
 - moves/unref_streaks_screen: runs to its EXGPC, red-arch streaks backdrop.
 - Not done: run the remaining orphans (
   unref_partner_drop_in in 2 on 2); unref_tower_screen_body still hangs.
+
+## Session 81 (2026-12-06): pricing text, continue, old winner display, block names
+- select_mode_price (select screen after a coin in attract): adjustment 11h
+  (maximum credits) set and credits >= it: "MAXIMUM CREDITS !"
+  (moves/select_max_credits, adj 11h = 1). Else, with CMOS word 1408AE0 =
+  EABCh, the operator's custom message: 3 lines of 12h chars at adjustment
+  bytes 78h / 8Ah / 9Ch (1408780 / 14088A0 / 14089C0, read by custom_msg_read,
+  counted by custom_msg_count, drawn by custom_msg_line). No code writes
+  EABCh (custom_msg_off clears it in audits_clear_all): the editor was left
+  out. moves/select_custom_msg pokes three lines (they overlap the coinage
+  text). Renamed from cmos_adj_read / adj_free_play_count / adj_screen_text /
+  adj_1408ae0_clear.
+- Custom coinage (moves/coinage_units: adjustments 6 = units a credit,
+  7 = units for a bonus credit, 8 = minimum units): one coin shows
+  "KREDITS:  1/2" (credits_text's fraction, adjustment 0Ah).
+- tools/inputs/continue.txt (make pcs): coin_start loses; two coins and START
+  on the credits screen (game_state 3, start_continue_normal /
+  credits_short_continue) go back to mode select, where P1 must START again
+  (JOIN IN) before HP picks; then UP + START on the starting square = random
+  select in a 1-player game (random_select_normal; Sonya).
+- tools/inputs/picker_locked.txt (make pcs): the picker hopping over the 3
+  locked hidden squares (right across, up over).
+- unref_level_arrive (was unref_partner_drop_in; moves/unref_level_arrive):
+  an older start of level_attacker_drop: the fighter goes next to the
+  opponent, name call, then leaps up from the bottom of the screen and lands.
+- unref_winner_medal (was unref_select_side_portrait;
+  moves/unref_winner_medal): a spinning dragon medallion by the round
+  winner's bar and "n WINS" ("CHAMPION" below 2).
+- Block reactions were named on the assumption index = hit reaction; the
+  attack lists' blk column (build/umk3_l12.attacks.txt) gives the real use:
+  0 block_special, 1/8 block_jump_attack (also roundhouse), 2 block_uppercut
+  (moves/block_uppercut, was never run), 3 block_sweep, 6 block_kick, 7
+  block_close_hp (and F+LK), 0Ah block_crouch_low, 0Bh block_crouch_hk, 0Fh /
+  12h block_kombo_b / _a, 11h block_high_punch, 15h block_boss, 17h
+  block_low_punch; 10h is in no attack list. Hit reactions were checked and
+  match the hit column.
+- crouch_time_inc (was proc_220_inc): proc +220h counts crouching frames,
+  nothing reads it. cpu_vs_10D / 10E -> cpu_vs_sweep / cpu_vs_uppercut.
+- Looked at, left: diag_test_start's unexecuted code is RAM-test failure
+  paths; picker_fighter_proc's same-char palette check reads obj +1C0h = 2,
+  never true for the select-screen figures; round_end 4 is never stored;
+  hud_bars_blink_wait's process is created each round but never runs;
+  sound_slot_play's sound lists are never started.
+- Treasure 4's random-prize demos: fatality_demo_4-6, animality_demo_1-3
+  and babality_demo (never picked: random(0Bh) - 1 stops one entry short)
+  run when the game flow process (106DF80) is woken at each on the
+  treasures screen (frame 14450 of tr_04's input, proc_jump --ja). make
+  treasures now runs them as tr_12-18 (1.5G steps each). The babality demo
+  works: "BABALITY DEMONSTRATION ONE", Kano and Sonya as babies.
+- moves/kano_kombo: HP HP D+LP close up -> combo_descs 6 -> hit reaction
+  16h, react_kombo_18 (never run before). moves/liukang_bike: the bicycle
+  kick lands; react_liukang_lk_hold (hit reaction 56h) can never run: the
+  air routine replaces the victim's entry with liukang_lk_hold_hit.
+- tools/table_runs.py TABLE COUNT: a ROM pointer table's entries, run or
+  NOT RUN by the traces; --switches: every executed switch_inline's cases
+  no run reached. Left after this session: start_press_10 (game_state 10h,
+  never stored, like 0Fh), start_continue_2on2 / mode_select_2on2 /
+  mode_confirm_2on2 (play_mode 1 at a continue: P2 continuing after
+  two_on_two.txt's 2 on 2 took case 0, play_mode already cleared).
+- tools/inputs/two_on_two_double_ko.txt (+ .pokes, make pcs): both healths
+  0 in a 2 on 2 -> team_round_draw -> game over at once, no partners.
+  tools/inputs/tournament_ko.txt (+ .pokes, make pcs): the left fighter KOd
+  in match 1 (tournament_second_wins), a double KO in match 2
+  (tournament_round_draw: game over for the whole tournament).
+- tools/inputs/coin_bill.txt (make pcs): the bill validator (slot 5, 4
+  units) and a coin held too long (coin_debounce: bad, state 4).
+- moves/realm_win: the realm shooter won (realm_enemies_left poked to 1):
+  realm_win, then a reset to the boot screen.
+- unref_credits_line_proc / unref_credits_line (were credits_screen_proc /
+  _text): a "KREDITS: n" line low on the screen that redraws on a credit
+  change; its only "ref" (FFD4E300) is image data. credits_text_pick is
+  only called for a side in state 2, so credits_text_join ("PRESS START TO
+  JOIN IN") and credits_text_insert ("INSERT KOIN TO JOIN IN"; were _start /
+  _free) never run. babality_demo_victim (was design_team_stance).
+- Renamed start_side_2 / start_side_3 and cases: start_continue (_normal,
+  _2on2), start_random_select, random_select_normal / _2on2. Player state
+  documented: 0 out, 1 playing, 2 lost (may continue), 3 joined / picking,
+  4 picked.
+- Careful: merge_traces deletes the per-run .pcs files; to add a run to a
+  merged set (treasures, specials ...) rerun its make target, do not
+  re-merge by hand (session 81 lost and rebuilt build/pcs/treasures.pcs).
+- Checked: make recomp, 60M recompiled = interpreted (FF805C80, 171054732,
+  84407), abcheck 130M two_player_normals identical (97.8%). flow problems 0.
+- moves/jax_gotcha_wall: jax_gotcha_wall (was jax_slam_wall): the gotcha
+  grab with the opponent within 40h of a wall: Jax steps back 8 frames
+  first (P2 walks into the right corner while Jax walks up).
+- tools/move_script.py block NAME BASE [WALK]: the base with P2 holding BL
+  from 2590 (and P1 walking in WALK frames first); `make specials_blocked`
+  runs every make specials script that way with WALK 70
+  (build/pcs/specials_blocked.*) for the specials' blocked branches.
+  Without the walk-in most moves miss from the round-start distance (only
+  +4 instructions; with it +14: the CPU-vs runs had blocked most moves).
+- The "Toasty" face: misc 34h toasty_popup (was level_fall_debris; image
+  FFCE4DD0 slides in at the bottom right, sound A11). Three ways in:
+  reaction_fx_proc's 4% roll after a kombo / uppercut reaction (sound 1Bh);
+  misc 17h toasty_popup_wait (was level_fall_debris_2) from
+  react_subzero_df_hp when the frozen victim's health is <= 8 (sound 1Ch;
+  moves/subzero_frost_toasty); and a check at the end of
+  stage_fatality_lair (Scorpion's Lair): both RUNs held 20h frames after
+  the victim lands -> sound 66h, then both HPs -> the face with sound 1Dh
+  (moves/lair_toasty). Nothing else tests both HPs (ANDI 1010h); the only
+  other 440000h test (either RUN held) speeds up the kode entry timer.
+- game_over (FF8137E0, was a loc_ inside human_side): game_state 0Bh; with
+  all three hidden fighters unlocked it shows "GAME OVER" over the portal
+  for 140h frames instead of game_over_kode (whose own unlock checks repeat
+  game_over's): tools/inputs/game_over_unlocked.txt (+ .pokes, make pcs).
+- The last three mechanical names: unref_ejb_box, text_draw_30001_dup,
+  unref_sabotage_sleep. flow.funcs: 3253 functions, all named.
+- Checked again after the new labels: make recomp, 60M recompiled =
+  interpreted (FF805C80, 171054732, 84407), abcheck 130M identical (97.8%),
+  flow problems 0.

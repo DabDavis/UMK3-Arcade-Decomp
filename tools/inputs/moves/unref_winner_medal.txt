@@ -1,0 +1,12 @@
+# coin_start.txt to 2500; round_end = 1 (P1 won) and p1_match_wins = 3 at 2599; at 2600 process 106DF80 enters unref_winner_medal (--ja stub): a spinning dragon medallion (FFD5C5F0, portrait_anim_proc) at P1's bar and "3 WINS"
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF

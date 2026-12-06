@@ -1,0 +1,18 @@
+# coin_start.txt (loses, game over at 7024) with the three hidden fighters' unlock flags poked to 1 at 7000 (game_over_unlocked.pokes):
+# game_over shows "GAME OVER" over the portal instead of the kode entry screen, attract at 7415 (session 81). 420M steps.
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF
+2500 FFFF FFFF FFFF
+2520 FFEF FFFF FFFF
+2526 FFFF FFFF FFFF
+2560 FFFF FFFE FFFF
+2566 FFFF FFFF FFFF

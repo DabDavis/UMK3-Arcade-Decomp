@@ -1,0 +1,10 @@
+# custom coinage (adjustments 6 = 2 units a credit, 7 = 3 units a bonus credit, 8 = 2 units minimum; 2 = 1 unit for slot 1 and 0Ah = 1 already in the CMOS):
+# coin at 900: "KREDITS:  1/2" on the select screen (credits_text's fraction); 1000: 1 credit; 1200: 3 (the bonus, coin_total_add)
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+1000 FFFF FFFF FFFE
+1006 FFFF FFFF FFFF
+1100 FFFF FFFF FFFE
+1106 FFFF FFFF FFFF
+1200 FFFF FFFF FFFE
+1206 FFFF FFFF FFFF

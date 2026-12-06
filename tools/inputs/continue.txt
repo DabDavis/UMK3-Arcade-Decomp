@@ -1,0 +1,32 @@
+# Continue after losing (session 81): coin_start.txt loses (credits screen, game_state 3, from 5957); two coins at 6100 / 6130, START at 6200
+# (start_side_2_normal: credits_short_continue) goes back to mode select, where P1 has to START again (6400, JOIN IN), HP picks
+# the mode (6500); at 6800 in fighter select UP + START on the starting square: random select in a 1-player game
+# (start_side_3_normal, random_select_proc). 330M steps.
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF
+2500 FFFF FFFF FFFF
+2520 FFEF FFFF FFFF
+2526 FFFF FFFF FFFF
+2560 FFFF FFFE FFFF
+2566 FFFF FFFF FFFF
+6100 FFFF FFFF FFFE
+6106 FFFF FFFF FFFF
+6130 FFFF FFFF FFFE
+6136 FFFF FFFF FFFF
+6200 FFFF FFFF FFFB
+6206 FFFF FFFF FFFF
+6400 FFFF FFFF FFFB
+6406 FFFF FFFF FFFF
+6500 FFEF FFFF FFFF
+6506 FFFF FFFF FFFF
+6800 FFFE FFFF FFFB
+6806 FFFF FFFF FFFF

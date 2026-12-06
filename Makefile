@@ -117,6 +117,12 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 60000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/volume_buttons.txt --pcs build/pcs/volume_buttons.pcs --jumps build/pcs/volume_buttons.jumps > /dev/null & \
 	$(RUN) 60000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/system_report.txt --poke $$(cat tools/inputs/system_report.pokes) --pcs build/pcs/system_report.pcs --jumps build/pcs/system_report.jumps > /dev/null & \
 	$(RUN) 120000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/random_select_2on2.txt --pcs build/pcs/random_select_2on2.pcs --jumps build/pcs/random_select_2on2.jumps > /dev/null & \
+	$(RUN) 330000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/continue.txt --pcs build/pcs/continue.pcs --jumps build/pcs/continue.jumps > /dev/null & \
+	$(RUN) 80000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/picker_locked.txt --pcs build/pcs/picker_locked.pcs --jumps build/pcs/picker_locked.jumps > /dev/null & \
+	$(RUN) 60000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_bill.txt --pcs build/pcs/coin_bill.pcs --jumps build/pcs/coin_bill.jumps > /dev/null & \
+	$(RUN) 400000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two_double_ko.txt --poke $$(cat tools/inputs/two_on_two_double_ko.pokes) --pcs build/pcs/two_on_two_double_ko.pcs --jumps build/pcs/two_on_two_double_ko.jumps > /dev/null & \
+	$(RUN) 450000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament_ko.txt --poke $$(cat tools/inputs/tournament_ko.pokes) --pcs build/pcs/tournament_ko.pcs --jumps build/pcs/tournament_ko.jumps > /dev/null & \
+	$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/game_over_unlocked.txt --poke $$(cat tools/inputs/game_over_unlocked.pokes) --pcs build/pcs/game_over_unlocked.pcs --jumps build/pcs/game_over_unlocked.jumps > /dev/null & \
 	for k in mileena ermac classic_subzero; do \
 		$(RUN) 500000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/kode_entry_$$k.txt \
 			--pcs build/pcs/kode_entry_$$k.pcs --jumps build/pcs/kode_entry_$$k.jumps > /dev/null & \
@@ -173,6 +179,17 @@ specials: interp build/umk3_l12.moves.txt build/mame/cmos.bin build/umk3_l12_gfx
 	python3 -I tools/specials.py report $(SPECIALS) > build/umk3_l12.specials.txt
 	$(call merge_traces,$(SPECIALS),specials)
 
+# make specials' scripts again with P2 holding block from 2590 and P1 walking in for 70 frames first (tools/move_script.py block):
+# the specials' blocked branches. Needs make specials' scripts. ~5 minutes on 8 cores.
+SPECIALS_BL = build/specials_bl
+specials_blocked: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	mkdir -p $(SPECIALS_BL)
+	for m in $(SPECIALS)/??_??.moves; do k=$$(basename $$m .moves); \
+		python3 -I tools/move_script.py block $$k $$k 70 $(SPECIALS_BL); \
+		echo "$(RUN) 150800000 $(DEV) --cmos build/mame/cmos.bin --inputs $(SPECIALS_BL)/$$k.txt --poke $$(cat $(SPECIALS_BL)/$$k.pokes) --pcs $(SPECIALS_BL)/$$k.pcs --jumps $(SPECIALS_BL)/$$k.jumps > $(SPECIALS_BL)/$$k.log 2>&1"; \
+	done | xargs -P8 -I{} sh -c '{}'
+	$(call merge_traces,$(SPECIALS_BL),specials_blocked)
+
 # Finishers (fatalities, stage fatalities, animalities, friendships, babalities):
 # one run each that wins two rounds by poking P2's health (animalities: three, with a
 # mercy in between), then does the move in the finish-him phase at the pre-check's distance (tools/specials.py finishers).
@@ -196,7 +213,9 @@ finishers: interp build/umk3_l12.moves.txt build/umk3_l12.flow.asm build/mame/cm
 # The treasures of Shao Kahn after the tournament (all 0Bh unlocked): one run per treasure
 # 1-0Bh (0, the ending, is in make pcs). tools/inputs/tournament.txt up to frame 14100 (its
 # right+HP hold leaves the cursor on treasure 3), then left/right presses every 40 frames to
-# treasure N, and HP. ~10 minutes on 8 cores.
+# treasure N, and HP. ~10 minutes on 8 cores. tr_12-18: the demos only treasure 4's random prize
+# picks (fatality_demo_4-6, animality_demo_1-3) or never picks (babality_demo): the game flow
+# process (106DF80) sent to each at 14450 on the treasures screen (tools/proc_jump.py --ja).
 TREASURES = build/treasures
 treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	mkdir -p $(TREASURES)
@@ -208,6 +227,10 @@ treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin 
 			print t+60, "FFEF FFFF FFFF"; print t+70, "FFFF FFFF FFFF"}' tools/inputs/tournament.txt > $$f; \
 		echo "$(RUN) 1200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$f --watch 1060960 --pcs $${f%.txt}.pcs --jumps $${f%.txt}.jumps > $${f%.txt}.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
+	awk '/^#/ || $$1+0 <= 14100' $(TREASURES)/tr_04.txt > $(TREASURES)/demo_base.txt
+	for d in FF971770:12 FF971820:13 FF9718D0:14 FF971980:15 FF971A30:16 FF971AD0:17 FF971B70:18; do \
+		echo "$(RUN) 1500000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(TREASURES)/demo_base.txt --poke $$(python3 tools/proc_jump.py --ja 106DF80 $${d%%:*} 14450) --pcs $(TREASURES)/tr_$${d##*:}.pcs --jumps $(TREASURES)/tr_$${d##*:}.jumps > $(TREASURES)/tr_$${d##*:}.log 2>&1"; \
+	done | xargs -P7 -I{} sh -c '{}'
 	$(call merge_traces,$(TREASURES),treasures)
 
 # The CPU's answers to the specials (cpu_react's cpu_vs_* handlers): each make specials
@@ -310,4 +333,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks kombos pcs specials finishers treasures kodes cpuvs random
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks kombos pcs specials specials_blocked finishers treasures kodes cpuvs random

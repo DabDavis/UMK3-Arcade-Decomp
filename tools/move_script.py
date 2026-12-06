@@ -5,6 +5,7 @@ two-player setups), built on make specials' per-fighter scripts.
 Usage: move_script.py codes NAME BASE T0 "CODE;CODE;..."  [OUTDIR]
        move_script.py close NAME BASE WALK                 [OUTDIR]
        move_script.py repeat NAME BASE T0 EVERY N           [OUTDIR]
+       move_script.py block NAME BASE [WALK]                [OUTDIR]
        (codes1p / close1p / repeat1p: the same with P2's coin and start dropped: a 1 player
        game against the CPU, the fight starting at 2417)
 
@@ -22,6 +23,10 @@ repeat: the base's own move (its lines from 2620 on) N times, from T0, EVERY
   frames apart (repeat1p with make cpuvs: the CPU's answer to every special).
 close: P1 walks forward WALK frames from 2600, then does the base's own move
   (its lines from 2620 on, shifted).
+block: the base, but P2 holds BL from 2590 on (IN0 bit 13 kept down in
+  every later line): each special against a blocking opponent (make
+  specials_blocked, session 81). With WALK (> 0), P1 first walks forward
+  WALK frames from 2600 and the move is shifted as in close.
 
 tools/inputs/moves holds the scripts kept (make pcs runs them); see HANDOFF
 session 78 for what each showed.
@@ -104,6 +109,20 @@ def main():
                 p = line.split()
                 out.append(f"{int(p[0]) - 2620 + t0 + i * every} {' '.join(p[1:])}\n")
         outdir = sys.argv[7] if len(sys.argv) > 7 else "build/moves2"
+    elif mode == "block":
+        bl = 1 << IN0["2BL"]
+        args = sys.argv[4:]
+        walk = int(args.pop(0)) if args and args[0].isdigit() else 0
+        out = pre + [f"2590 {0xFFFF & ~bl:04X} FFFF FFFF\n"]
+        shift = 0
+        if walk:
+            shift = walk + 4 - 20
+            out += [f"2600 {0xFFFF & ~bl & ~(1 << IN0['F']):04X} FFFF FFFF\n",
+                    f"{2600 + walk} {0xFFFF & ~bl:04X} FFFF FFFF\n"]
+        for line in post:
+            p = line.split()
+            out.append(f"{int(p[0]) + shift} {int(p[1], 16) & ~bl:04X} {' '.join(p[2:])}\n")
+        outdir = args[0] if args else "build/moves2"
     else:
         sys.exit(__doc__)
     os.makedirs(outdir, exist_ok=True)

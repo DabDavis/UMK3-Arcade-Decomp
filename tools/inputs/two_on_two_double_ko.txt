@@ -1,0 +1,25 @@
+# 2 on 2 as tools/inputs/two_on_two.txt up to its team select (frames < 1400), then nobody moves; both healths poked to 0 at 4500
+# (two_on_two_double_ko.pokes, the first fight is on from 4410): round_outcome A11 = 2, team_fighter_down case 2, team_round_draw
+# -> straight to game over (0Bh) and the kode screen, no partners (session 81). 400M steps.
+700  FFFF FFFF FFFE
+706  FFFF FFFF FFFF
+716  FFFF FFFF FFFE
+722  FFFF FFFF FFFF
+732  FFFF FFFF FFFE
+738  FFFF FFFF FFFF
+748  FFFF FFFF FFFE
+754  FFFF FFFF FFFF
+764  FFFF FFFF FFFD
+770  FFFF FFFF FFFF
+780  FFFF FFFF FFFD
+786  FFFF FFFF FFFF
+796  FFFF FFFF FFFD
+802  FFFF FFFF FFFF
+812  FFFF FFFF FFFD
+818  FFFF FFFF FFFF
+980 FFF7 FFFF FFFF
+992 FFFF FFFF FFFF
+1040 FFFF FFFF FFFB
+1046 FFFF FFFF FFFF
+1100 FFFF FFFF FFDF
+1106 FFFF FFFF FFFF

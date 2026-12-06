@@ -1,0 +1,8 @@
+# The bill validator (coin slot 5, IN2 bit 15) at 900: coin_bill, adjustment 18h = 4 units -> 2 credits, the select screen;
+# coin 1 held 80 frames from 1100: coin_debounce calls it bad (state 4, marked 8 at 1145); the right slot at 1300 (adjustment 4 = 0 units: ignored). Session 81. 60M steps.
+900  FFFF FFFF 7FFF
+906  FFFF FFFF FFFF
+1100 FFFF FFFF FFFE
+1180 FFFF FFFF FFFF
+1300 FFFF FFFF FFFD
+1306 FFFF FFFF FFFF

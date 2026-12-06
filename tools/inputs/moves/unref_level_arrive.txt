@@ -1,0 +1,12 @@
+# coin_start.txt to 2500 (Kitana vs CPU Reptile); at 2600 P1's process (106D1A0) enters unref_level_arrive through a --ja stub (tools/proc_jump.py): unhittable, next to the opponent, the name call, then level_attacker_drop (leaps up from the screen bottom and lands)
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2400 FFF7 FFFF FFFF

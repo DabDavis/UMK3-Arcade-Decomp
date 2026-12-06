@@ -1,0 +1,7 @@
+# three coins; CMOS adjustment bytes 78h-ADh = three 18-character message lines, 1408AE0 = EABCh: select_mode_price draws them (custom_msg_line) under the coinage text
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+960  FFFF FFFF FFFE
+966  FFFF FFFF FFFF
