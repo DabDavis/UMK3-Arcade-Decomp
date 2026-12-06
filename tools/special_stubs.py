@@ -27,6 +27,12 @@ for m in sorted(glob.glob('build/specials/??_??.moves')):
     p=open(m).read().split(); stub=p[1]; inp=' '.join(p[2:])
     i=pos.get(stub)
     if i is None: continue
+    if 'match_input_seq' in asm[order[i+3]]:
+        # inline check: the move starts at the A7 stub it loads (MOVI trc_/ptr_X,A7)
+        for j in range(i+4,i+30):
+            mm=re.match(r'MOVI\s+(?:trc|ptr)_([0-9A-F]{8}),A7',asm[order[j]])
+            if mm and mm.group(1) in pos: i=pos[mm.group(1)]; break
+        else: continue
     a0=asm[order[i]]; nx=asm[order[i+1]]
     mm=re.match(r'(MOVK|MOVI)\s+([0-9A-F]+)h,A0',a0)
     if a0.startswith('CLR    A0'): idx=0

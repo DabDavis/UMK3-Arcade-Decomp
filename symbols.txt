@@ -1416,7 +1416,8 @@ FFA58560 sonya_kitana_207    # Sonya F B +HP and Kitana D B +HP: action 207h (12
 FFA5F720 jax_ff_hklk         # Jax F F +HK+LK: action 205h (3)
 
 # Session 58: special-move handlers in move_table_1 / _3 matched to make specials inputs (build/tmp/stubs.py:
-# stub MOVK/MOVI/CLR A0 + JR to FF9D74A0 / FF9D79C0 / FF9D8100 -> table entry). Actions from the --watch runs.
+# stub MOVK/MOVI/CLR A0 + JR to FF9D74A0 / FF9D79C0 / FF9D8100 -> table entry; inline match_input_seq checks
+# followed to the A7 stub they load: session 59). Actions from the --watch runs.
 FFA4E930 kano_fdf_hklk       # Kano F D F +HK+LK (move_table_2 1Ch), actions 21A 62D
 FFA9E7F0 smoke_bb_lp         # Smoke B B +LP (move_table_3 1Eh), actions 1D 604
 FFA9E830 scorpion_bb_lp      # Scorpion B B +LP (move_table_3 24h), actions 1D 604
@@ -1457,3 +1458,14 @@ FFAC8480 kunglao_fdf_rn      # Kunglao F D F +RN (move_table_1 0h), actions 119
 FFAC89A0 sindel_fff_hp       # Sindel F F F +HP (move_table_1 1h), actions 10F
 FFAC9580 nightwolf_df_hp     # Nightwolf D F +HP (move_table_1 2h), actions 115 61C
 FFAC99D0 nightwolf_bbb_hk    # Nightwolf B B B +HK (move_table_1 4h), actions 402 60E
+FFA58CF0 cyrax_fd_bl         # Cyrax F D +BL (move_table_2 Ah), actions 20A
+FFA5B190 kunglao_ud_hk       # Kunglao U D +HK (move_table_2 7h), actions 30A 20C
+FFA5B7E0 kunglao_du          # Kunglao D U +U+HP+LP+BL+HK+LK (move_table_2 6h), actions 206
+FFA5C290 sindel_bbf_hk       # Sindel B B F +HK (move_table_2 5h), actions 203 203
+FFA5DB40 sonya_bbd_hk        # Sonya B B D +HK (move_table_2 1h), actions 204 611
+FFAAC680 kunglao_bf_lp       # Kunglao B F +LP (move_table_3 Eh), actions C
+FFAAD4E0 sindel_df_lk        # Sindel D F +LK (move_table_3 Dh), actions -
+FFAAF520 sektor_fdb_hp       # Sektor F D B +HP (move_table_3 Ah), actions 8 604
+FFAAF5F0 sektor_ff_lp        # Sektor F F +LP (move_table_3 9h), actions 9 604
+FFAB2070 subzero_df_hp       # Subzero D F +HP (move_table_3 5h), actions 6
+FFAB37F0 sonya_df_lp         # Sonya D F +LP (move_table_3 1h), actions 2 604

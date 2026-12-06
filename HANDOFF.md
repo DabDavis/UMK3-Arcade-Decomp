@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 58, 2026-12-05; session 58 pushed)
-- Decomp: 943 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 59, 2026-12-05; session 59 pushed)
+- Decomp: 954 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1235,5 +1235,19 @@ interpreted steps); 1.6M slices.
   (shang_morph), the inline-sequence stubs (MOVI n,A0; MOVI x,A1;
   MOVI table,A11) and the throw stub.
 - Named 903 -> 943. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 59 (2026-12-05): the inline-check specials
+- tools/special_stubs.py now also follows the stubs that check the input
+  inline (MOVI A0 / A1 / A11 table, CALLR match_input_seq, then extra
+  checks) to the A7 stub they load, and from there to the table entry.
+  11 more handlers named, among them sonya_bbd_hk, sindel_bbf_hk,
+  kunglao_du, kunglao_ud_hk, cyrax_fd_bl, sektor_fdb_hp, subzero_df_hp
+  (move_table_3 5; subzero_iceball from session 40 is entry 0Ch, which
+  no make specials input reached).
+- Still not covered: Shang's morph stubs (all go to shang_morph) and the
+  throw stub.
+- Named 943 -> 954. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
