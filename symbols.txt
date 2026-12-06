@@ -1705,3 +1705,12 @@ FFB7F880 menu_item_text      # text_print_2 of an item's string at its place (y 
 FFBB8480 to_bcd              # A0 -> BCD (99999999 above 5F5E0FFh)
 FFBC1250 num_str_capped      # min(A0, A1) -> to_bcd -> decimal string without leading zeros in num_str_buf2
 010BB240 num_str_buf2
+
+# Session 73: the VS screen's kode icons.
+FFA934C0 vs_kode_icons       # process: a bar (FFD5D610) at y E9h and 6 icons on it (obj pointers in proc +230h..+2D0h);
+                             # not in attract. Each frame clear the press words (lp_press_frame.., 5 longs), then
+                             # vs_kode_step for P1 LP / BL / LK and P2 LP / BL / LK (stick up held: backwards)
+FFA93C30 vs_kode_step        # icon A0 (A8): if its button was pressed (vs_kode_buttons), digit (obj +20h) += A3, wrapping
+                             # 0-9, into vs_kode_digits and 1062590, image from digit_images
+FFA941D0 vs_kode_buttons     # 6 pointers to the press words: P1 LP, BL, LK, P2 LP, BL, LK
+FFA93FC0 kode_step_dir       # A3 = 1, or -1 while IN0 bit A4 (P1 up 0, P2 up 8) is held; also the kode entry screen's

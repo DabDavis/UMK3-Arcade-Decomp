@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 72, 2026-12-05; session 71 pushed acbd40e)
-- Decomp: 1083 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 73, 2026-12-05; session 72 pushed a05f611)
+- Decomp: 1086 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1450,5 +1450,18 @@ interpreted steps); 1.6M slices.
 - Next in the ranking: FF9AB260 (inside credits_screen, see session 63),
   FFA934C0, FFB20D80 (CPU opponent), FFA83190, FFAB0050, FFA18800.
 - Named 1076 -> 1083 (plus 1 data symbol). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 73 (2026-12-05): the VS screen's kode icons
+- FFA934C0 (ranked high) is vs_kode_icons: the process that puts the bar
+  and the 6 kode icons under the VS screen and, each frame, steps an icon
+  for each press of P1 LP / BL / LK and P2 LP / BL / LK (vs_kode_step;
+  stick up held: backwards, kode_step_dir), wrapping 0-9, into
+  vs_kode_digits (which vs_kode_check reads at the screen's end).
+- Seen: two_player_normals has the VS screen from frame 2238 to 2455; with
+  P1 LP pressed at 2300 and 2320 and up+LP at 2340 (a scratch copy of the
+  input), vs_kode_digits[0] went 0 -> 1 -> 2 -> 1 at 2302 / 2322 / 2342.
+- Named 1083 -> 1086 (plus 1 table). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
