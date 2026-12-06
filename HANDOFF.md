@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 63, 2026-12-05; session 63 pushed)
-- Decomp: 961 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 64, 2026-12-05; session 64 pushed)
+- Decomp: 997 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1304,5 +1304,26 @@ interpreted steps); 1.6M slices.
 - FF9AB260 is a continuation inside credits_screen ("PLAYER 2 / PREPARE
   FOR YOUR NEXT CHALLENGE", "START BUTTON RESETS TIMER"); left unnamed.
 - Named 957 -> 961. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 64 (2026-12-05): switch events, Liu Kang's held LK
+- Switch changes are queued (105B970 read pointer, up to 105BB10) and the
+  loop at FF818C50 makes a process per event from switch_event_table
+  (FF819430: word process id, long routine).
+- Buttons and the stick: 32 stubs <side>_<press|release>_<button>
+  (p1_press_hp ... p2_release_lk; stick events are press_up/down/left/
+  right) set A0 button, A1 ring, A2 side, A3 press, into button_event
+  (FF81BAF0): button_gate_p1/p2 (on only in game_state 2 with the player
+  playing; in kode entry 13h or game_state 9 it only sets the button's
+  word for kode_entry_loop), input_hist_push, then on a press the side's
+  handler table (player +50h, set_side_handler) and the press-frame
+  words, then the char's button_press_moves / button_release_moves
+  handler. p1_press_bl / p2_press_bl check ejb_code_p1/p2 first in
+  attract.
+- liukang_lk_hold FFA57360 (^LK after LK held 80h+ frames, move_table_2
+  0Dh, action 20Dh) and its air routine liukang_lk_hold_air FFA575F0
+  (ranked high from the CPU Liu Kang in attract_long / bot_tower3).
+- Named 961 -> 997. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

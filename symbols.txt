@@ -1486,3 +1486,53 @@ FF98C800 kode_unlock         # A0 = CMOS slot (1Fh Mileena, 20h Ermac, 21h class
 FF96C630 fade_in_screen      # palettes (FF96D030 / FF96D140, table FF96EBC0), frame task on, process 101h FF96E7A0
                              # (fade_proc): 105D7E0 stepped from its colour over 20h frames (A9 = 800h of 10000h)
 FF96E7A0 fade_proc           # each frame 105D7E0 = FF96E990(A10, A8), A8 += A9 up to 10000h
+
+# Session 64: switch events. Each switch change the game queues (105B970 read pointer, up to 105BB10) becomes a
+# process from switch_event_table; buttons and the stick go through button_event.
+FF819430 switch_event_table  # per event number, 30h bits: word process id, long routine (0 = none); read by the loop at FF818C50
+FF81BAF0 button_event        # A0 button (0-5, stick 6 up 7 down 8 left 9 right), A1 the side's ring (press / stick /
+                             # release_hist), A2 side (0 P1), A3 1 press / 0 release. Gate (button_gate_p1/p2), input_hist_push,
+                             # opponent fields; on a press: the side's handler table (player +50h, set_side_handler) entry for
+                             # the button -> process_set_entry of the fighter, and the button's press-frame words = frame_count;
+                             # then the char's button_press_moves / button_release_moves handler
+FF81C720 button_gate_p1      # goes on only while P1 is playing (state 1) and game_state is 2 (the fight); in kode entry
+                             # (13h) or game_state 9 it sets the button's word through button_frame_ptrs (the words
+                             # kode_entry_loop clears) to 1 and the event dies; else it dies
+FF81C6D0 button_gate_p2      # the same for P2
+FF81ADD0 p1_press_hp         # button_event stub
+FF81AE30 p1_press_lp         # button_event stub
+FF81AE80 p1_press_bl         # button_event stub (in attract, game_state 1: ejb_code_p1 first)
+FF81AF50 p1_press_hk         # button_event stub
+FF81AFA0 p1_press_lk         # button_event stub
+FF81AFF0 p1_press_up         # button_event stub
+FF81B050 p1_press_down       # button_event stub
+FF81B0B0 p1_press_left       # button_event stub
+FF81B110 p1_press_right      # button_event stub
+FF81B170 p2_press_hp         # button_event stub
+FF81B1D0 p2_press_lp         # button_event stub
+FF81B220 p2_press_bl         # button_event stub (in attract, game_state 1: ejb_code_p2 first)
+FF81B2F0 p2_press_hk         # button_event stub
+FF81B340 p2_press_lk         # button_event stub
+FF81B390 p2_press_up         # button_event stub
+FF81B3F0 p2_press_down       # button_event stub
+FF81B450 p2_press_right      # button_event stub
+FF81B4B0 p2_press_left       # button_event stub
+FF81B510 p1_press_rn         # button_event stub
+FF81B560 p2_press_rn         # button_event stub
+FF81B610 p1_release_hp       # button_event stub
+FF81B670 p1_release_lp       # button_event stub
+FF81B6D0 p1_release_bl       # button_event stub
+FF81B730 p1_release_hk       # button_event stub
+FF81B790 p1_release_lk       # button_event stub
+FF81B7F0 p1_release_rn       # button_event stub
+FF81B850 p2_release_rn       # button_event stub
+FF81B8B0 p2_release_hp       # button_event stub
+FF81B910 p2_release_lp       # button_event stub
+FF81B970 p2_release_bl       # button_event stub
+FF81B9D0 p2_release_hk       # button_event stub
+FF81BA30 p2_release_lk       # button_event stub
+FFA57360 liukang_lk_hold     # Liu Kang ^LK (release list FF9EBB40, pre FF9F1F60: LK held 80h+ frames, opponent not in
+                             # action 600h; stub FF9D76C0 -> move_table_2 0Dh): action 20Dh, xvel back -9.0, fighter_jump with
+FFA575F0 liukang_lk_hold_air # the per-frame air routine: after 6 frames attack_check 12h each frame; on a hit
+                             # fighter_stop, dark_flash, opponent's entry FFA584C0. Ran in traced runs (the CPU Liu Kang; make specials
+                             # cannot hold a button)
