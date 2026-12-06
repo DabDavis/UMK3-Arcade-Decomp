@@ -1098,7 +1098,7 @@ FFB1B760 kahn_vs_0xx         # 0-2Ah except 14h (FFB1B6D0)
 # P1's action (proc 10739B0 + 1F0h): projectiles are 0xxh (then 604h), other specials 2xxh or 1xxh.
 # Named by character and input (the moves' usual names are not checked here).
 FFB317E0 cpu_vs_projectile   # 1 Kano DB HP+LK, 2 Sonya DF LP, 3 Jax BF HP, 5 Nightwolf DB LP, 9 Sektor FF LP, E Kabal BB HP,
-                             # 10 Shang BB HP, 13 Liu Kang FF HP, 17 Sheeva DF HP, 1B Sindel FF LP, 1D Smoke/Scorpion BB LP,
+                             # 10 Shang BB HP, 13 Liu Kang FF HP, 17 Sheeva DF HP, 1A Sub-Zero DF LP, 1B Sindel FF LP, 1D Smoke/Scorpion BB LP,
                              # 1E Kitana FF HP+LP, 20 Jade BF HP (and others), 23 Reptile FF HP; also 24, 27
 FFB31780 cpu_vs_jax_ffbb     # 4: Jax F F B B HP
 FFB31240 cpu_vs_subzero_dfhp # 6
@@ -1473,3 +1473,4 @@ FFAB37F0 sonya_df_lp         # Sonya D F +LP (move_table_3 1h), actions 2 604
 FFA5FF90 subzero_db_lp       # Sub-Zero D B +LP (LP list FF9E52B0, stub FF9D7550 -> move_table_2 4): action 202h (seen)
 FF9D5840 subzero_slide_check # his LP / BL / LK handlers first: LP+BL+LK held exactly (30020h) -> stub FF9D7750 =
                              # move_table_2 10h (move_slide); not seen (the test input only blocked)
+FFB34F90 cpu_vs_subzero_dblp # cpu_react answer to 202h, Sub-Zero D B +LP (session 61 make specials 04_01)

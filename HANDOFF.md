@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 61, 2026-12-05; session 61 pushed)
-- Decomp: 956 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 62, 2026-12-05; session 62 pushed)
+- Decomp: 957 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1276,7 +1276,20 @@ interpreted steps); 1.6M slices.
   D F +LP. No other custom-code handler loads a list (checked all).
 - make specials rerun (~4 minutes): build/specials now has 04_01 D B +LP
   and 04_02 D F +LP (later Sub-Zero runs renumbered); the report says both
-  ran, D F +LP attack 13h. build/pcs/specials.* updated. Note:
-  build/tmp/move_actions.txt is from the old numbering (rerun the --watch
-  loop of session 41b to refresh it).
+  ran, D F +LP attack 13h. build/pcs/specials.* updated. (build/tmp/move_actions.txt was refreshed in
+  session 62.)
 - No symbol changes (956).
+
+## Session 62 (2026-12-05): action list refreshed, tools/move_actions.py
+- Reran the --watch 1073BA0 loop over all 111 make specials runs (~3
+  minutes on 8 cores) and kept the parser as tools/move_actions.py (its
+  docstring has the loop). build/tmp/move_actions.txt is current again;
+  Sub-Zero: D F +HP 6, D B +LP 202h 304h, D F +LP 1Ah.
+- So cpu_vs_projectile also answers Sub-Zero's iceball (1Ah), and
+  FFB34F90 (the answer to 202h) is cpu_vs_subzero_dblp.
+- The executed-code ranking's next entries (FF98C1E0, FF9AB260,
+  FFA575F0, FF81BA30, FFA9EDA0) are continuations inside larger routines;
+  they need the routine read as a whole.
+- Named 956 -> 957. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
