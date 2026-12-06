@@ -22,10 +22,10 @@ FFAC7A10 FFAC6F10
 # cpu_air_nightwolf_cb, cpu_air_kano_cb (cpu_air_kano and cpu_air_sonya).
 FFB24980 FFB2FA40 FFB2FD60 FFB30380
 
-# initials_end_check: the END square pops the return address and jumps to A1,
+# initials_rubout: the rub-out square pops the return address and jumps to A1,
 # set by the letter steps before it: back to the first letter (FFB67360) or
 # the second (FFB67430). For the first letter A1 is whatever
-# initials_grid_draw left there.
+# initials_take_letter left there.
 FFB67E70 FFB67360 FFB67430
 
 # menu_screen (a yes/no screen): JUMP A0 = A9 its callers pass, the action
@@ -33,7 +33,7 @@ FFB67E70 FFB67360 FFB67430
 # audits_clear_yes, high_scores_reset_yes.
 FFB82B90 FFB77950 FFB7BC10 FFB7BAF0 FFB7BD70 FFB7BED0
 
-# sabotage_same_char: MOVI FF2B71E0h + ADDI 556660h = FF80D840 (fight_start).
+# unref_sabotage_same_char: MOVI FF2B71E0h + ADDI 556660h = FF80D840 (fight_start).
 FFB8E780 FF80D840
 
 # diag_test_start returns with EXGPC SP: the diagnostics call with SP as the

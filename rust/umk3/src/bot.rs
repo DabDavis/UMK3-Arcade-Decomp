@@ -96,7 +96,7 @@ pub struct Bot {
     plan_kind: &'static [Step],
     /// Towers to move right on "choose your destiny" (game_state 0Dh).
     tower: u64,
-    /// Frame game_state 0Dh started.
+    /// Frame the current game_state started (choose your destiny 0Dh, the 0Bh wait).
     destiny_start: u64,
 }
 
@@ -161,6 +161,9 @@ impl Bot {
         }
         let p1 = match state {
             2 => self.fight(bus, frame),
+            // State 0Bh is also Shao Kahn's defeat (kahn_crumble): a start there cuts
+            // the ending short, so wait 1800 frames in it first (session 79).
+            0xB if frame < self.destiny_start + 1800 => Pad(0),
             // Attract, credits, game over: coin, then start.
             1 | 3 | 0xB => match frame % 120 {
                 0..6 => Pad(Pad::COIN),

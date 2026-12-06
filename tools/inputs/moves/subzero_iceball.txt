@@ -1,5 +1,5 @@
-# Human Smoke: pick Smoke (P1), hold left + HP + HK + BL + RN through the round start (frames 2200-2700).
-# The fighter becomes human Smoke at frame 2505 (watch 1060A30: 0E -> 16).
+# Sub-Zero (P1) D F +LP at frame 2620 (make specials 04_00 with LP for HP): the iceball, action 1Ah at 2630.
+# Pokes in moves/subzero_iceball.pokes (the kode unlock flags, like make specials).
 900  FFFF FFFF FFFE
 906  FFFF FFFF FFFF
 930  FFFF FFFF FFFE
@@ -26,11 +26,11 @@
 1344 FFFF FFFF FFFF
 1360 FFFD FFFF FFFF
 1364 FFFF FFFF FFFF
-1380 FFFD FFFF FFFF
-1384 FFFF FFFF FFFF
-1400 FFFD FFFF FFFF
-1404 FFFF FFFF FFFF
-1440 FFEF FFFF FFFF
-1446 FFFF FFFF FFFF
-2200 FF8B FFFB FFFF
-2700 FFFF FFFF FFFF
+1400 FFEF FFFF FFFF
+1406 FFFF FFFF FFFF
+2620 FFFD FFFF FFFF
+2622 FFFF FFFF FFFF
+2624 FFF7 FFFF FFFF
+2626 FFFF FFFF FFFF
+2628 FFFF FFFE FFFF
+2634 FFFF FFFF FFFF

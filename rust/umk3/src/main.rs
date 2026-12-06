@@ -69,7 +69,7 @@ struct Opts<'a> {
     /// --pic FILE: the security PIC's program (U64 dump, tools/prep_pic.py);
     /// runs the PIC instead of simulating its replies.
     pic: Option<&'a str>,
-    /// --watch A[+N][,B..]: RAM words (bit addresses, hex; +N: N words) whose changes `run`
+    /// --watch A[+N][,B..]: RAM or CMOS words (bit addresses, hex; +N: N words) whose changes `run`
     /// logs with the writing instruction (forces the interpreter).
     watch: Option<&'a str>,
     /// --procs F[,F..]: `run` lists the active processes at these frames.
@@ -77,7 +77,7 @@ struct Opts<'a> {
     /// --at A[,B..]: `run` logs each time execution reaches these addresses
     /// (forces the interpreter).
     at: Option<&'a str>,
-    /// --poke A=V@F[,..]: `run` writes RAM word A (bit address, hex) = V (hex)
+    /// --poke A=V@F[,..]: `run` writes RAM or CMOS word A (bit address, hex) = V (hex)
     /// once frame F (decimal) is reached (forces the interpreter). A may be
     /// [P]+OFF: OFF bits past the long stored at P, read at that frame.
     poke: Option<&'a str>,
@@ -87,6 +87,9 @@ struct Opts<'a> {
     /// --jumps FILE: `run` writes the targets of the register jumps it saw
     /// (JUMP/CALL Rn, EXGPC): SITE TARGET COUNT per line (forces the interpreter).
     jumps: Option<&'a str>,
+    /// --dsw HEX: the DIP switch word (port 187FFA0, active low) instead of
+    /// wolfunit::DSW_DEFAULT (MAME's defaults, FD7Dh).
+    dsw: Option<u16>,
     /// --nvram FILE: CMOS kept between sessions: loaded from FILE if it
     /// exists (else from --cmos), written back while running and at exit.
     nvram: Option<&'a str>,
@@ -154,6 +157,9 @@ impl Frame {
 fn load(prog: &str, o: &Opts) -> (Cpu, Wolf) {
     let image = std::fs::read(prog).unwrap_or_else(|e| panic!("{prog}: {e}"));
     let mut bus = Wolf::new(&image);
+    if let Some(d) = o.dsw {
+        bus.ports[2] = d;
+    }
     if let Some(path) = o.gfx {
         bus.gfx = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     }
@@ -465,8 +471,16 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     });
     pokes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
     let rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
-    let widx: Vec<usize> = watch.iter().map(|&a| ((a - 0x0100_0000) >> 4) as usize).collect();
-    let mut wold: Vec<u16> = widx.iter().map(|&i| m.bus.ram[i]).collect();
+    // (CMOS?, word index): CMOS 1400000-145FFFF, else RAM.
+    let widx: Vec<(bool, usize)> = watch
+        .iter()
+        .map(|&a| match a {
+            0x0140_0000..=0x0145_ffff => (true, ((a - 0x0140_0000) >> 4) as usize),
+            _ => (false, ((a - 0x0100_0000) >> 4) as usize),
+        })
+        .collect();
+    let wread = |bus: &Wolf, (c, i): (bool, usize)| if c { bus.cmos[i] } else { bus.ram[i] };
+    let mut wold: Vec<u16> = widx.iter().map(|&w| wread(&m.bus, w)).collect();
     let mut proc_frames: Vec<u64> = o.procs.map_or(vec![], |v| v.split(',').map(|f| f.parse().expect("--procs F[,F..]")).collect());
     proc_frames.sort_unstable();
     proc_frames.reverse();
@@ -483,7 +497,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         }
         if at.contains(&pc) {
             let r = &m.cpu.regs;
-            println!("at {pc:08X} from {:08X} frame {} a0 {:08X} a8 {:08X} a10 {:08X} a13 {:08X}", m.cpu.ppc, m.frame.count, r[0], r[8], r[10], r[13]);
+            println!("at {pc:08X} from {:08X} frame {} a0 {:08X} a8 {:08X} a10 {:08X} a13 {:08X} a3 {:08X} a11 {:08X} a14 {:08X}", m.cpu.ppc, m.frame.count, r[0], r[8], r[10], r[13], r[3], r[11], r[14]);
         }
         match m.advance(o, rc.as_ref(), steps - n) {
             Ok(k) => {
@@ -505,15 +519,19 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
                         let i = ((ptr - 0x0100_0000) >> 4) as usize;
                         (m.bus.ram[i] as u32 | (m.bus.ram[i + 1] as u32) << 16).wrapping_add(a)
                     } & !15;
-                    m.bus.ram[((a - 0x0100_0000) >> 4) as usize] = v;
+                    // CMOS (1400000-145FFFF) directly, without the write-enable latch.
+                    match a {
+                        0x0140_0000..=0x0145_ffff => m.bus.cmos[((a - 0x0140_0000) >> 4) as usize] = v,
+                        _ => m.bus.ram[((a - 0x0100_0000) >> 4) as usize] = v,
+                    }
                     println!("poke {a:08X}={v:04X} frame {f}");
                 }
                 if proc_frames.last().is_some_and(|&f| m.frame.count >= f) {
                     proc_frames.pop();
                     list_processes(&mut m.bus, m.frame.count);
                 }
-                for (j, &i) in widx.iter().enumerate() {
-                    let v = m.bus.ram[i];
+                for (j, &w) in widx.iter().enumerate() {
+                    let v = wread(&m.bus, w);
                     if v != wold[j] {
                         // Return address of the innermost CALL: the long at SP.
                         let sp = m.cpu.regs[15] as u32;
@@ -956,6 +974,7 @@ fn main() -> ExitCode {
         poke: opt("--poke"),
         pcs: opt("--pcs"),
         jumps: opt("--jumps"),
+        dsw: opt("--dsw").map(|v| u16::from_str_radix(v.trim_start_matches("0x"), 16).expect("--dsw HEX")),
     };
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
@@ -969,7 +988,7 @@ fn main() -> ExitCode {
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
-                 \x20      (--snd F: sound ROM image; run also takes --bot [--tower N], --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT)"
+                 \x20      (--snd F: sound ROM image; run also takes --bot [--tower N], --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT, --dsw HEX)"
             );
             ExitCode::FAILURE
         }

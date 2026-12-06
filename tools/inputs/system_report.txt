@@ -1,0 +1,5 @@
+# Attract with CMOS adjustment 22h = EDB0h (an error logged by crash_vector_report) and the adjustment checksum
+# (1408B00/B10 = FDC5h for build/mame/cmos.bin) poked at frame 10 (tools/inputs/system_report.pokes):
+# attract_crash_check -> system_report ("SYSTEM REPORT: OFFSET - 0 HEX ...", text_format's %x). No inputs.
+# For make pcs (coverage).
+100 FFFF FFFF FFFF

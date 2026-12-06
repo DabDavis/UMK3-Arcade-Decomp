@@ -2,24 +2,26 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 78, 2026-12-06; session 77 pushed 91b064e)
-- Decomp: all 3217 functions have names, counted as flow.funcs names not of
-  the form prefix_XXXXXXXX:
+## Start here (state after session 79, 2026-12-06; session 78 pushed 38ce19e)
+- Decomp: all functions have names, counted as flow.funcs names not of the
+  form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  50348 of 53253 listed instructions reached from vectors + run traces
-  (build/pcs, `make pcs`: attract, cold boot, coin_start, the four bot towers,
-  2 on 2, the tournament, the EJB menu items, the test menu and (session 77)
-  each game adjustment item, diag_menu_N each diagnostic test; `make
-  finishers` the stage fatalities on four stages; `make treasures` and `make kodes` add the
-  treasures and the 48 VS kodes). Register jumps: 0 unknown (the last 15 are
-  read by hand in tools/jumps_read.txt or seen in the test_adjust runs).
-  `ADDR NAME data` in symbols.txt keeps flow.py from decoding a known data
-  block as code (session 77: 14 of them).
-- Tools: `umk3 run` with --watch/--at/--poke/--procs/--pcs/--jumps/--snap,
-  input scripts (tools/inputs, incl. two_on_two, tournament, ejb_menu_N; build/specials, build/finishers), `make specials`,
-  `make finishers`, `make treasures`, `make kodes` (tools/kodes.py), and `run --bot [--tower N]` (bot.rs: plays P1 through whole towers, N = 0 Novice .. 3;
-  UMK3_BOTLOG=1). Session notes below say what each run showed.
+  ~51900 of 53277 listed instructions reached from vectors + run traces
+  (build/pcs: `make pcs`, `make specials`, `make finishers`, `make treasures`,
+  `make kodes`, `make cpuvs`, `make random`). Executed by some run: ~49900.
+  Register jumps: 0 unknown (tools/jumps_read.txt). `ADDR NAME data` in
+  symbols.txt keeps flow.py from decoding data as code. Dead code: unref_*
+  (tools/dead_refs.py finds never-run functions called only from unref_ code).
+- Tools: `umk3 run` with --watch (RAM or CMOS) / --at (prints a0 a8 a10 a13
+  a3 a11 a14) / --poke (RAM or CMOS) / --dsw HEX (DIP word) / --procs / --pcs
+  / --jumps / --snap (the directory must exist), --bot [--tower N]; input
+  scripts in tools/inputs (moves/ via tools/move_script.py), random games
+  (tools/random_play.py --boss N --skill N), CMOS adjustments
+  (tools/cmos_adj.py), kombo strings (tools/kombos.py, make kombos).
+  Useful pokes: p1_char 1060A30, p2_char 10615E0 (@2381 for the CPU's
+  fighter), healths 1060A60 / 1061610, cpu_skill 1062270, random_seed
+  105B950/960, kode unlocks 10621E0/10621F0/1062200.
 - Checks after any change that adds labels or touches the emulator:
   `make recomp`, then 60M with `--cmos build/mame/cmos.bin --gfx --snd --pic`
   recompiled and interpreted must give `PC=FF805C80 cycles=171054732
@@ -27,24 +29,21 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
   130000000 ... --inputs tools/inputs/two_player_normals.txt` must say
   identical (97.8% recompiled).
 - Next, in order of value:
-  1. Weak names left: cpu_vs_NNN / motaro_vs_NNN / kahn_vs_NNN (the CPU's
-     answer to opponent action NNN: no MOVI xxxh,A1 sets a 22xh / 23xh action
-     (move_begin_action's ids stop at 21Ah), so those cpu_react slots may be
-     unused; the 12xh / 6xxh ones are unread), react_62 /
-     react_63 / react_65-67 (boss hits), the _cb / _ans / _opp callbacks, and
-     comments that end in "...".
-  2. Boss code: the reaction overrides other than boss_react_hit, Kahn's 12h
-     entry FFB1FB20.
-  3. The CPU opponent (FFB20CB0-FFB3Axxx): cpu_think's branches, the
-     per-character answers.
-  4. Optional bot work (only if tower testing needs it): pre-emptive block vs
-     the CPU's 116h walk-in strings, projectile answers, choosing the
-     fighter/tower.
-- Gotchas: --watch takes absolute addresses only (P1's object was 1030450,
-  P1 proc 10739B0, P2 proc 10740A0 in the scripted fights); bot runs play
-  differently under --recomp and the interpreter; /tmp is small, use
-  build/tmp. In the attract demo the fighters' processes are elsewhere
-  (0106D1A0, 0106D890, 0106A800; action at +1F0h, attack at +350h).
+  1. Unexecuted code by function (tools/unexecuted.py $(find build -name
+     '*.pcs' -not -path '*/tmp/*') ranks them):
+     coin / credit / pricing paths (custom coinage: tools/cmos_adj.py +
+     --dsw), picker_move_to's locked-hidden-fighter skips, menu_cursor_proc,
+     text formatter branches no string uses, crumble_kahn_anim (depends on
+     Kahn's process state when the fight ends), CPU answers still gated.
+  2. Weak names and comments ending in "..." (~200 lines).
+  3. Kombo strings: tools/kombos.py lists them; a scripted one needs each
+     press to land in its step's window (moves/sheeva_kombo shows timing).
+- Gotchas: --watch takes absolute addresses only; bot runs play differently
+  under --recomp and the interpreter, and all their rounds end on time;
+  /tmp is small, use build/tmp; shell heredocs holding Makefile `$$(...)`
+  text get blocked by the safety check: edit the Makefile with the editor.
+  In the attract demo the fighters' processes are elsewhere (0106D1A0,
+  0106D890, 0106A800; action at +1F0h, attack at +350h).
 
 # History
 
@@ -1555,7 +1554,7 @@ interpreted steps); 1.6M slices.
   reached, most-run first), then the untraced sub_, ptr_ and dptr_ ones.
 - Tables walked for names: move_dispatch_1/2/3 stubs (do_<handler>, e.g.
   do_kano_cannonball; move_table_2 0Bh and move_table_3 8 have handlers but
-  no stub: move2_0B_air, move3_08_proj), Shang Tsung's morph stubs
+  no stub: move2_0B_air, move3_08_proj; session 79: unref_ prefixed), Shang Tsung's morph stubs
   (shang_morph_<char>), the button-press move lists (<char>_<button>,
   <char>_up / _down for the stick), misc_proc_table kinds 07h-32h
   (misc_NN_*; 32h is throw_praise, "OUTSTANDING THROW !"), the cpu_vs_*
@@ -1588,7 +1587,7 @@ interpreted steps); 1.6M slices.
   holds 11 sites: uppercut_camera_proc's CALL A5 (MOVI'd before each path),
   fighter_fall's CALL A6 (all callers clear A6), jax_slam_wall's CALL A10
   (jax_ff_lplk_cb), cpu_walk_turn's CALL A11 (cpu_air_*_cb), initials_end_check,
-  menu_screen's yes actions, sabotage_same_char (MOVI + ADDI = fight_start), two
+  menu_screen's yes actions, unref_sabotage_same_char (MOVI + ADDI = fight_start), two
   diagnostic returns (EXGPC SP: the diagnostics use SP as a link register; B6
   saved in RAM). tools/inputs/test_adjust_1..5.txt (in make pcs) pick each game
   adjustment item: test_adjust_menu's JUMP A0 and adj_item_draw's JUMP A0 seen;
@@ -1724,7 +1723,7 @@ interpreted steps); 1.6M slices.
   (in make pcs).
 - unref_tower_screen FFA704F0 `code`: its first instruction jumps to its own
   return; the body (unref_tower_screen_body, decoded now) is an older tower
-  screen / scroll (tower_screen_b, tower_scroll_up/_wait).
+  screen / scroll (unref_tower_screen_b, unref_tower_scroll_up/_wait).
 - smoke_animality: in the animality table, but no kind 4/5 move in Smoke's
   lists.
 - Bosses as P2: p2_char (10615E0) poked to 18h / 19h at 2450 gives an idle
@@ -1762,3 +1761,138 @@ interpreted steps); 1.6M slices.
   not), cyrax_hk_vs_607 / cyrax_fall_loop, smoke_animality, fmt_hex /
   fmt_bcd, the diag_* tests not in diag_menu_N, Motaro's jump-attack and
   Sheeva answers (jump kicks / Sheeva D U against a CPU Motaro).
+
+
+## Session 79 (2026-12-06): runs for unreached code (reached 50348 -> 51957; executed ~49855 of 53277)
+- Picking targets: build/tmp/s79/unr.py [PCS...] ranks functions by unreached
+  instructions (all build/**/*.pcs); build/tmp/s79/fn.py NAME [PCS...] prints a
+  function with * on unreached lines; build/tmp/s79/mv.sh NAME... runs
+  tools/inputs/moves/NAME into build/pcs/moves_NAME.*.
+- `run --poke` now also writes CMOS (1400000-145FFFF; the CMOS counters are
+  1400000 + n * 60h, a long as 4 bytes, one per word: the low byte at +30h).
+- Enter initials (EJB menu item 5): tools/inputs/ejb_menu_5_letters.txt (stick
+  every way, three letters end it) and ejb_menu_5_rubout.txt. The grid cursor
+  is grid_cursor_loop (was initials_box_proc: edges stop the box, a button
+  returns A11), initials_take_letter (was initials_grid_draw), cell 1Ah is the
+  rub-out square drawn as '-' (initials_rubout, was initials_end_check: there
+  is no END square).
+- moves/close_jax_fflplk: Jax's gotcha grab connecting, LP mashed (jax_lp_mash).
+- moves/cpu_finish_*: a 1 player game with the human idle; the CPU (Jade)
+  wins and cpu_finish_him -> cpu_finisher_pick runs because CMOS counter 2Bh
+  (1401050) is poked to 9; counter 30h (1401230) = C7h gives the
+  babality / friendship turn; random_seed (105B950/960) poked at 5993 picks
+  the branch: fatal_a, fatal_b, animality, friendship, babality all seen.
+- moves/throw_praise: kode_flags = 2 (kode 010010) poked after round_setup, a
+  throw -> "WELL DONE THROW !".
+- moves/vs_battle_42 / _999 / _100: match_count poked before the 2 player VS
+  screen: vs_battle_number (was vs_match_count) "BATTLE n"; 100 -> the hidden
+  realm via match_100_check.
+- moves/sindel_fly: Sindel's levitation steered.
+- moves/cyrax_bombs: hold LK 60 frames (the low kick must end; release_check
+  wants LK pressed 10h+ frames before), then F F +HK (far bomb) / B B +HK
+  (close bomb) with LK held. Names fixed: cyrax_hk_vs_607 -> cyrax_ff_hk (the
+  607h test skips an already-bombed opponent), old cyrax_ff_hk ->
+  cyrax_bb_hk, do_* likewise, cyrax_fall_loop -> cyrax_bomb_bounce,
+  react_cyrax_fall_kick -> react_cyrax_bomb (attack 15h, the blast).
+- human_smoke.txt and subzero_iceball.txt moved to tools/inputs/moves (with
+  .pokes) so make pcs runs them (they were not run by any target).
+- bot.rs: game_state 0Bh is also Kahn's defeat; the bot coined up and pressed
+  START there, cutting kahn_crumble short (the bot_tower runs never reached
+  past its third step). It now waits 1800 frames in 0Bh first; bot_tower2
+  then plays the crumble through to the treasures (78993).
+- Test menu: test_menu_8 (EXIT TEST MENU), test_menu_2_pages (audit pages),
+  test_util_0..6 (each UTILITIES item with YES: clear credits ... full factory
+  restore), test_adjust_N now also move the stick (adj_value_up / _down),
+  diag_sub_4_1..4 (green, blue, colour bars, crosshatch), diag_sub_3_1 (play
+  sounds). All in make pcs.
+- tools/inputs/system_report.txt (+ .pokes): CMOS adjustment 22h = EDB0h
+  (what crash_vector_report logs) with the adjustment checksum fixed
+  (1408B00 = NOT(sum of the B0h adjustment bytes from 1408000), here FDC5h)
+  -> attract_crash_check -> system_report "SYSTEM REPORT: OFFSET - 0 HEX ..."
+  (fmt_hex's first run). The other formatter branches (%b, %s, %u, \a-\i
+  control args) are library code no string uses.
+- unref_ejb_endings_menu FFB85750 `code`: a "CHARACTER ENDINGS" menu nothing
+  points to; its items are the ejb_cast_<char> handlers.
+- unref_ prefixes: unref_move3_08_proj(_proc), unref_move2_0B_air (Sindel's
+  levitation begun in the air), unref_realm_spawner_proc.
+- tools/random_play.py + `make random` (new, ~7 min): random-input 1 player
+  games (P1 health poked full every 20 frames, rounds end by time-out), every
+  fighter seed 1, two seed 2, six against a CPU Motaro / Kahn (--boss); merged
+  into build/pcs/random.*. 24 games gave +369 executed instructions, the
+  boss ones +37; a two-player random variant gave only +10 (not kept).
+  New labels from them named: jax_grab_victim, cpu_crouch_block_upper,
+  text_draw_30002, adj_value_print_bcd.
+- tools/inputs/challenger.txt (+ .pokes): P2 coins and presses START during
+  a 1 player fight -> start_press_fight, mode select "PLAYER 1 PLAYS FREE",
+  the fighter select, a 2 player fight. tools/inputs/volume_buttons.txt: the
+  cabinet volume buttons in attract -> VOLUME ADJUST. Both in make pcs.
+- Checked after the --poke / bot changes: make recomp, 60M recompiled =
+  interpreted (PC FF805C80, cycles 171054732, blits 84407), abcheck 130M
+  two_player_normals identical (97.8%).
+- cpu_skill (1062270, 0-9; each match sets it): a higher skill makes
+  cpu_answer_pick's random roll pass more often. moves/cpu_sindel_ans
+  (cpu_sindel with skill 9 and random_seed pokes) runs
+  cpu_vs_sindel_air_dflk_ans. random_play.py --skill N pokes it every 300
+  frames; `make random` now also runs 6 games with --skill 9 (+35).
+- tools/dead_refs.py PCS...: never-run functions whose every caller is inside
+  an unref_ function (to a fixpoint). 35 renamed unref_: the tower screen
+  helpers (unref_tower_screen_b, _wait_button, _scroll_up ...), the
+  unref_ejb_endings_menu items (unref_ejb_cast_<char>), the unref_sabotage
+  cases, unref_realm_burst_*, unref_move_to_opp_*, unref_obj_at_a10_plus,
+  unref_flags_set_1_list. It prints nothing now.
+- Bosses: p1_char is 1060A30 (p2_char 10615E0 - BB0h, like the health
+  words). moves/kahn_vs_motaro: P1 poked to Motaro, the CPU to Kahn, P1 idle
+  with health held -> Kahn's charge (override 6) -> motaro_react_knock.
+  moves/jade_kahn: Jade's shadow kick (override 3) on a poked Kahn ->
+  kahn_react_shadow_kick. moves/kahn_collapse: finishers 05_02 with P2 poked
+  to Kahn -> fighter_collapse -> kahn_collapse. Sonya's D F +LP (override
+  6) is a projectile Motaro deflects. Kahn vs Kahn, Motaro vs Motaro and P1
+  Kahn vs CPU Motaro add nothing.
+- graveyard_obj_a / graveyard_scale_obj / scale_center_pos: named from an
+  object script at ~FF958100 that nothing found points to; never run.
+- Emulator: `--dsw HEX` sets the DIP switch word (port 187FFA0, active low,
+  default wolfunit::DSW_DEFAULT FD7Dh). `--watch` now takes CMOS words too
+  (1400000-145FFFF). `--at` lines also print a3, a11, a14 (appended).
+- DIP bits flipped one at a time on coin_start (executed gains): bit 0 +117
+  (test switch: boots into the test menu), 7 +49 (diag_dip_coinage: coinage
+  from the DIPs), 1 +14 (coin_right), 12 +7 (attract_mute), 10 +5
+  (select_mode_screen), 9 +3 (powerup_test_dip FFBA2110: raw bit 9 set ->
+  diag_test_start's power-up tests), the rest 0. make pcs runs dsw_test
+  (FD7C), dsw_coin (E9FF = bits 1, 7, 10, 12 together, same gain as apart)
+  and dsw_powerup (FF7D). Reached is unchanged (static flow already had
+  them); executed 49327 -> 49521.
+- tools/cmos_adj.py CMOS FRAME N=V...: --poke list setting CMOS adjustments
+  with the checksum fixed. The file stores CMOS words little-endian (byte =
+  word's low half), so adjustment N's long is at file byte 2*(800h + 4N);
+  build/mame/cmos.bin holds the defaults with a valid checksum (FF62h).
+- Endurance pairs: the bot's rounds all end on time (round end A11 = 3), and
+  endurance_pair_next only lets the partner in when A11 (0 = P1 won by KO in
+  health_outcome) is the human's side. make pcs's bot_endurance (--tower 2
+  with tools/inputs/bot_endurance.pokes: P1 health held from 55000, P2's
+  health 0 at 56500) -> endurance_char_next, endurance_partner_in (Sonya
+  walks in after Kano), +39.
+- moves/mileena_air_sais: HP held, jump, released in the air -> the sais'
+  air branch (+36).
+- make cpuvs now also reruns every special against a cpu_skill 9 CPU
+  (build/cpuvs/skill9 -> build/pcs/cpuvs_skill9.*): +115 executed, new label
+  cpu_jump_up_wait (cpu_vs_sheeva_bdbhk_ans). make cpuvs takes ~20 min now.
+- Checks after the --dsw / --watch / --at changes: make recomp, 60M
+  recompiled = interpreted (FF805C80, 171054732, 84407), abcheck 130M
+  identical (97.8%).
+- tools/kombos.py + `make kombos` -> build/umk3_l12.kombos.txt: every
+  fighter's kombo strings, from close_hp's (FF9F2BA0) and close_kick's
+  (FF9F2EA0) step trees (record layout in the tool's docstring; the stick
+  conditions come from the FF9F8230 table: 1 back, 3 toward, 4 down, 6 up
+  ...). Only Sheeva's HP HP LP F+HP uses combo_descs 9 (hit reaction 17h,
+  react_kombo_19): moves/sheeva_kombo runs it (+27). Timing: a press counts
+  2 frames after the input line (button words at 1062590 + 10h per button),
+  and must land in the step window's last frames.
+- moves/cyrax_air_throw: Cyrax's air throw is LP during his cyrax_bl_air
+  leap (D F +BL at an airborne opponent), within 30h / 50h: cyrax_lp ->
+  air_throw -> cyrax_air_throw (+30).
+- tools/inputs/two_on_two_timeout.txt (+ .pokes): a 2 on 2 where nobody moves
+  after the team select, P2's health poked lower: the time-out at 10944 ->
+  team_fighter_down case 3, team_round_timeout (+13). With equal healths it
+  is a draw and team_fighter_down is not called.
+- random_play.py --boss takes any fighter id (hex): make random now also
+  plays Liu Kang against a skill 9 CPU of each fighter 00-17h.

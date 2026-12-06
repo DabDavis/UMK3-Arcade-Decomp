@@ -1,0 +1,25 @@
+# 2 on 2 kombat as tools/inputs/two_on_two.txt up to its team select (frames < 1400), then nobody moves; P2's health is
+# poked to 50h at 10000 (two_on_two_timeout.pokes) so the time-out at 10944 has a winner: team_fighter_down case 3,
+# team_round_timeout (session 79). For make pcs (coverage).
+700  FFFF FFFF FFFE
+706  FFFF FFFF FFFF
+716  FFFF FFFF FFFE
+722  FFFF FFFF FFFF
+732  FFFF FFFF FFFE
+738  FFFF FFFF FFFF
+748  FFFF FFFF FFFE
+754  FFFF FFFF FFFF
+764  FFFF FFFF FFFD
+770  FFFF FFFF FFFF
+780  FFFF FFFF FFFD
+786  FFFF FFFF FFFF
+796  FFFF FFFF FFFD
+802  FFFF FFFF FFFF
+812  FFFF FFFF FFFD
+818  FFFF FFFF FFFF
+980 FFF7 FFFF FFFF
+992 FFFF FFFF FFFF
+1040 FFFF FFFF FFFB
+1046 FFFF FFFF FFFF
+1100 FFFF FFFF FFDF
+1106 FFFF FFFF FFFF

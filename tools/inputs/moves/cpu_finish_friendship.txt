@@ -1,0 +1,19 @@
+# 1 player game, the human (Jax) idle: the CPU (Jade) wins and finishes him through cpu_finisher_pick: friendship.
+# CMOS counter 2Bh (1401050, its low byte) poked to 9 so cpu_finish_him's every-10th check fires; counter 30h (1401230) = C7h for the every-C8h babality/friendship turn, random_seed positive (session 79)
+# pokes in moves/cpu_finish_friendship.pokes; make pcs runs 300000000 steps
+900  FFFF FFFF FFFE
+906  FFFF FFFF FFFF
+930  FFFF FFFF FFFE
+936  FFFF FFFF FFFF
+1000 FFFF FFFF FFFB
+1006 FFFF FFFF FFFF
+1100 FFEF FFFF FFFF
+1106 FFFF FFFF FFFF
+1260 FFF7 FFFF FFFF
+1264 FFFF FFFF FFFF
+1280 FFF7 FFFF FFFF
+1284 FFFF FFFF FFFF
+1300 FFF7 FFFF FFFF
+1304 FFFF FFFF FFFF
+1340 FFEF FFFF FFFF
+1346 FFFF FFFF FFFF

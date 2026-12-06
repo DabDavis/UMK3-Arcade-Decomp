@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Random-input 1 player games against the CPU, for coverage of the CPU's answers.
+
+Usage: random_play.py BASE SEED FRAMES [OUTDIR] [--boss N] [--skill N]
+
+BASE is a make specials script name (build/specials/NN_KK: P1 = character NN);
+its coin-up and picker lines are kept with P2's coin and start dropped
+(move_script.py's codes1p), so the fight against the tower's first CPU
+opponent starts at 2417. From 2420 to FRAMES, P1 gets a random stick
+direction (or none) and 0-2 random buttons, held 2-12 frames, then released
+1-6 frames (seeded by SEED: the same arguments give the same script). Every
+20 frames P1's health (1060A60) is poked back to full (A6h), so the human
+never loses: rounds end by time-out (or by the random moves) and the tower
+goes on. --boss N pokes p2_char (10615E0) = N (hex) at 2381, so the CPU opponent is
+Motaro (18h), Shao Kahn (19h) or any fighter 00-17h (session 78's trick). --skill N pokes
+cpu_skill (1062270) = N every 300 frames (each match sets it again): a
+skilled CPU answers more often (cpu_answer_pick's roll). Writes
+OUTDIR/rand_NN_KK_SEED.txt and .pokes (with _bossN / _skillN added; default
+outdir build/rand).
+"""
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from move_script import base_lines, word  # noqa: E402
+
+STICK = ["", "U", "D", "F", "B", "U+F", "U+B", "D+F", "D+B"]
+BUTTONS = ["HP", "LP", "HK", "LK", "BL", "RN"]
+HEALTH = 0x1060A60
+START = 2420
+
+
+def main():
+    args = sys.argv[1:]
+    opt = {}
+    for o in ("--boss", "--skill"):
+        if o in args:
+            i = args.index(o)
+            opt[o] = args[i + 1]
+            del args[i:i + 2]
+    boss, skill = opt.get("--boss"), opt.get("--skill")
+    base, seed, frames = args[0], int(args[1]), int(args[2])
+    outdir = args[3] if len(args) > 3 else "build/rand"
+    rng = random.Random(seed)
+    pre, _ = base_lines(base, one_player=True)
+    lines = [l for l in pre if not l.startswith("#") and l.strip()]
+    t = START
+    while t < frames:
+        keys = [k for k in rng.choice(STICK).split("+") if k]
+        keys += rng.sample(BUTTONS, rng.choice([0, 0, 1, 1, 1, 2]))
+        hold = rng.randint(2, 12)
+        lines.append(f"{t} {word(keys)}\n")
+        lines.append(f"{t + hold} {word([])}\n")
+        t += hold + rng.randint(1, 6)
+    extra = (f"_boss{boss}" if boss else "") + (f"_skill{skill}" if skill else "")
+    name = f"rand_{base}_{seed}" + extra
+    os.makedirs(outdir, exist_ok=True)
+    with open(os.path.join(outdir, name + ".txt"), "w") as f:
+        flags = "".join(f" {o} {v}" for o, v in opt.items())
+        f.write(f"# random_play.py {base} {seed} {frames}{flags}: 1 player, random P1 inputs from {START},"
+                " health kept full\n")
+        f.writelines(lines)
+    pokes = open(f"build/specials/{base}.pokes").read().strip()
+    if boss:
+        pokes += f",10615E0={boss}@2381"
+    if skill:
+        pokes += "".join(f",1062270={skill}@{f}" for f in range(2450, frames, 300))
+    pokes += "".join(f",{HEALTH:X}=A6@{f}" for f in range(START, frames, 20))
+    with open(os.path.join(outdir, name + ".pokes"), "w") as f:
+        f.write(pokes + "\n")
+
+
+if __name__ == "__main__":
+    main()

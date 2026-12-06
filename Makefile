@@ -56,6 +56,11 @@ attacks: build/umk3_l12.attacks.txt
 build/umk3_l12.attacks.txt: tools/attacks.py build/umk3_l12_prog.bin
 	python3 -I tools/attacks.py build/umk3_l12_prog.bin > $@
 
+# Kombo strings per character (tools/kombos.py: close_hp / close_kick's step trees).
+kombos: build/umk3_l12.kombos.txt
+build/umk3_l12.kombos.txt: tools/kombos.py build/umk3_l12_prog.bin
+	python3 -I tools/kombos.py build/umk3_l12_prog.bin > $@
+
 coverage: build/umk3_l12.flow.asm
 	python3 -I tools/coverage.py build/umk3_l12.flow build/umk3_l12.table.tsv
 
@@ -73,12 +78,16 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # Executed-address traces from our own runs (umk3 run --pcs, --jumps), used by
 # flow.py like the MAME traces (and register-jump targets for the listing): attract mode, a cold boot without CMOS, and the
 # scripted sessions in tools/inputs (coin_start runs on to game over and the
-# kombat kode screen; test_menu_N opens each test-menu item, test_adjust_N each game adjustment item, diag_menu_N each diagnostic test; bot_tower is run --bot through two
+# kombat kode screen; test_menu_N opens each test-menu item (8: exit), test_util_N each utilities item with YES, test_adjust_N each game adjustment item, diag_menu_N each diagnostic test, diag_sub_N_M its submenu items; bot_tower is run --bot through two
 # whole towers, Motaro, Shao Kahn and the ending, ~6 min (the Novice tower; bot_tower1-3 are
-# --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
+# --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game; bot_endurance is
+# --tower 2 with tools/inputs/bot_endurance.pokes: P2 KOd in the first endurance round, so its partner walks in); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
 # Kitana's ending and the credits; ejb_menu_N opens item N of the secret EJB menu). Needs the CMOS that cpucompare saves.
 # tools/inputs/moves/NAME.txt (+ NAME.pokes): moves make specials does not do (air specials, held buttons).
+# dsw_*: run --dsw (the DIP word, default FD7Dh): dsw_test FD7Ch boots with the test switch on (coin_start's
+# inputs then walk the test menu), dsw_coin E9FFh (bits 1, 7, 10, 12: coinage from the DIPs, attract sound off ...),
+# dsw_powerup FF7Dh (raw bit 9 set: the power-up tests, powerup_test_dip).
 # make specials, make finishers, make treasures and make kodes add build/pcs/specials.*, finishers.*, treasures.* and kodes.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
@@ -94,27 +103,43 @@ pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bu
 	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --pcs build/pcs/bot_tower.pcs --jumps build/pcs/bot_tower.jumps > /dev/null & \
 	$(RUN) 3500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 1 --pcs build/pcs/bot_tower1.pcs --jumps build/pcs/bot_tower1.jumps > /dev/null & \
 	$(RUN) 4000000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 2 --pcs build/pcs/bot_tower2.pcs --jumps build/pcs/bot_tower2.jumps > /dev/null & \
+	$(RUN) 3000000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 2 --poke $$(cat tools/inputs/bot_endurance.pokes) --pcs build/pcs/bot_endurance.pcs --jumps build/pcs/bot_endurance.jumps > /dev/null & \
 	$(RUN) 4500000000 $(DEV) --cmos build/mame/cmos.bin --bot --tower 3 --pcs build/pcs/bot_tower3.pcs --jumps build/pcs/bot_tower3.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --pcs build/pcs/two_on_two.pcs --jumps build/pcs/two_on_two.jumps > /dev/null & \
+	$(RUN) 650000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two_timeout.txt --poke $$(cat tools/inputs/two_on_two_timeout.pokes) --pcs build/pcs/two_on_two_timeout.pcs --jumps build/pcs/two_on_two_timeout.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_227227) --pcs build/pcs/two_on_two_expl.pcs --jumps build/pcs/two_on_two_expl.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_022220) --pcs build/pcs/two_on_two_expl2.pcs --jumps build/pcs/two_on_two_expl2.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
+	$(RUN) 150000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_start.txt --dsw FD7C --pcs build/pcs/dsw_test.pcs --jumps build/pcs/dsw_test.jumps > /dev/null & \
+	$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/coin_start.txt --dsw E9FF --pcs build/pcs/dsw_coin.pcs --jumps build/pcs/dsw_coin.jumps > /dev/null & \
+	$(RUN) 20000000 $(DEV) --cmos build/mame/cmos.bin --dsw FF7D --pcs build/pcs/dsw_powerup.pcs --jumps build/pcs/dsw_powerup.jumps > /dev/null & \
+	$(RUN) 400000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/challenger.txt --poke $$(cat tools/inputs/challenger.pokes) --pcs build/pcs/challenger.pcs --jumps build/pcs/challenger.jumps > /dev/null & \
+	$(RUN) 60000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/volume_buttons.txt --pcs build/pcs/volume_buttons.pcs --jumps build/pcs/volume_buttons.jumps > /dev/null & \
+	$(RUN) 60000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/system_report.txt --poke $$(cat tools/inputs/system_report.pokes) --pcs build/pcs/system_report.pcs --jumps build/pcs/system_report.jumps > /dev/null & \
 	$(RUN) 120000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/random_select_2on2.txt --pcs build/pcs/random_select_2on2.pcs --jumps build/pcs/random_select_2on2.jumps > /dev/null & \
 	for k in mileena ermac classic_subzero; do \
 		$(RUN) 500000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/kode_entry_$$k.txt \
 			--pcs build/pcs/kode_entry_$$k.pcs --jumps build/pcs/kode_entry_$$k.jumps > /dev/null & \
 	done; \
-	for k in 4 5 6 7 9 10; do \
+	for k in 4 5 5_letters 5_rubout 6 7 9 10; do \
 		$(RUN) 300000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/ejb_menu_$$k.txt \
 			--pcs build/pcs/ejb_menu_$$k.pcs --jumps build/pcs/ejb_menu_$$k.jumps > /dev/null & \
 	done; \
-	for k in 0 1 2 3 4 5 6 7; do \
+	for k in 0 1 2 2_pages 3 4 5 6 7 8; do \
 		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_menu_$$k.txt \
 			--pcs build/pcs/test_menu_$$k.pcs --jumps build/pcs/test_menu_$$k.jumps > /dev/null & \
+	done; \
+	for k in 0 1 2 3 4 5 6; do \
+		$(RUN) 120000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_util_$$k.txt \
+			--pcs build/pcs/test_util_$$k.pcs --jumps build/pcs/test_util_$$k.jumps > /dev/null & \
 	done; \
 	for k in 1 2 3 4 5; do \
 		$(RUN) 90000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/test_adjust_$$k.txt \
 			--pcs build/pcs/test_adjust_$$k.pcs --jumps build/pcs/test_adjust_$$k.jumps > /dev/null & \
+	done; \
+	for k in 3_1 4_1 4_2 4_3 4_4; do \
+		$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/diag_sub_$$k.txt \
+			--pcs build/pcs/diag_sub_$$k.pcs --jumps build/pcs/diag_sub_$$k.jumps > /dev/null & \
 	done; \
 	for k in 1 2 3 4 5; do \
 		$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/diag_menu_$$k.txt \
@@ -189,7 +214,9 @@ treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin 
 # move, as a 1 player game against the CPU, done 12 times 80 frames apart from 2480
 # (tools/move_script.py repeat1p), 200M instructions each; each fighter's first two
 # specials also against a CPU Motaro and Kahn (p2_char 10615E0 poked to 18h / 19h at
-# 2381, after the game sets it at 2380). ~10 minutes. Needs make specials' scripts.
+# 2381, after the game sets it at 2380); and each again against a cpu_skill 9 CPU
+# (1062270 poked every 300 frames: cpu_answer_pick's roll passes more often, session 79).
+# ~20 minutes. Needs make specials' scripts.
 CPUVS = build/cpuvs
 cpuvs: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
 	mkdir -p $(CPUVS)
@@ -201,10 +228,42 @@ cpuvs: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin buil
 			echo "$$(cat $(SPECIALS)/$$b.pokes),10615E0=$$boss@2381" > $$d/$$b.pokes; \
 			echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$d/$$b.txt --poke $$(cat $$d/$$b.pokes) --watch 106D390 --pcs $$d/$$b.pcs --jumps $$d/$$b.jumps > $$d/$$b.log 2>&1"; \
 		done;; esac; \
+		d=$(CPUVS)/skill9; mkdir -p $$d; cp $(CPUVS)/$$b.txt $$d/; \
+		echo "$$(cat $(CPUVS)/$$b.pokes),$$(seq 2450 300 5999 | sed 's/.*/1062270=9@&/' | paste -sd,)" > $$d/$$b.pokes; \
+		echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$d/$$b.txt --poke $$(cat $$d/$$b.pokes) --pcs $$d/$$b.pcs --jumps $$d/$$b.jumps > $$d/$$b.log 2>&1"; \
 	done | xargs -P8 -I{} sh -c '{}'
 	$(call merge_traces,$(CPUVS),cpuvs)
+	$(call merge_traces,$(CPUVS)/skill9,cpuvs_skill9)
 	$(call merge_traces,$(CPUVS)/boss18,cpuvs_motaro)
 	$(call merge_traces,$(CPUVS)/boss19,cpuvs_kahn)
+
+# Random-input 1 player games (tools/random_play.py: P1's health kept full, 20000 frames,
+# 700M instructions each) for every make specials fighter (seed 1) and two more (seed 2),
+# 6 against a CPU Motaro / Kahn (--boss, 12000 frames, 420M), 6 against a cpu_skill 9 CPU
+# (--skill 9) and Liu Kang against a skill 9 CPU of each fighter 00-17h (--boss: p2_char),
+# merged into build/pcs/random.{pcs,jumps}. ~15 minutes on 8 cores (session 79).
+RANDOM = build/rand
+random: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	mkdir -p $(RANDOM)
+	{ for bs in $$(ls $(SPECIALS)/??_00.txt | sed 's#.*/\(..\)_00.txt#\1_00:1#') 00_00:2 03_00:2; do \
+		b=$${bs%:*}; s=$${bs#*:}; k=rand_$${b}_$$s; python3 -I tools/random_play.py $$b $$s 20000 $(RANDOM); \
+		echo "$(RUN) 700000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(RANDOM)/$$k.txt --poke $$(cat $(RANDOM)/$$k.pokes) --pcs $(RANDOM)/$$k.pcs --jumps $(RANDOM)/$$k.jumps > $(RANDOM)/$$k.log 2>&1"; \
+	done; \
+	for bb in 05_00:3:18 0D_00:3:19 09_00:3:18 0F_00:3:19 02_00:3:19 0A_00:3:18; do \
+		b=$${bb%%:*}; r=$${bb#*:}; s=$${r%:*}; boss=$${r#*:}; k=rand_$${b}_$${s}_boss$$boss; \
+		python3 -I tools/random_play.py $$b $$s 12000 $(RANDOM) --boss $$boss; \
+		echo "$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(RANDOM)/$$k.txt --poke $$(cat $(RANDOM)/$$k.pokes) --pcs $(RANDOM)/$$k.pcs --jumps $(RANDOM)/$$k.jumps > $(RANDOM)/$$k.log 2>&1"; \
+	done; \
+	for b in 00_00 04_00 06_00 08_00 0C_00 0F_00; do \
+		k=rand_$${b}_5_skill9; python3 -I tools/random_play.py $$b 5 20000 $(RANDOM) --skill 9; \
+		echo "$(RUN) 700000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(RANDOM)/$$k.txt --poke $$(cat $(RANDOM)/$$k.pokes) --pcs $(RANDOM)/$$k.pcs --jumps $(RANDOM)/$$k.jumps > $(RANDOM)/$$k.log 2>&1"; \
+	done; \
+	for c in $$(seq 0 23); do \
+		c=$$(printf "%02X" $$c); k=rand_0D_00_11_boss$${c}_skill9; python3 -I tools/random_play.py 0D_00 11 12000 $(RANDOM) --boss $$c --skill 9; \
+		echo "$(RUN) 420000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(RANDOM)/$$k.txt --poke $$(cat $(RANDOM)/$$k.pokes) --pcs $(RANDOM)/$$k.pcs --jumps $(RANDOM)/$$k.jumps > $(RANDOM)/$$k.log 2>&1"; \
+	done; } | xargs -P8 -I{} sh -c '{}'
+	sort -u $(RANDOM)/rand_*.pcs > build/pcs/random.pcs
+	cat $(RANDOM)/rand_*.jumps | awk '{c[$$1" "$$2] += $$3} END {for (k in c) print k, c[k]}' | sort > build/pcs/random.jumps
 
 # The VS-screen kombat kodes (tools/kodes.py reads the 48 from the ROM): one run each of
 # tools/inputs/two_player_normals.txt with the kode's six digits poked while the VS screen
@@ -250,4 +309,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures kodes cpuvs
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks kombos pcs specials finishers treasures kodes cpuvs random
