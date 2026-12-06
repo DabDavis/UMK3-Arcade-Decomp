@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 56, 2026-12-05; session 56 pushed)
-- Decomp: 890 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 57, 2026-12-05; session 57 pushed)
+- Decomp: 903 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1205,7 +1205,22 @@ interpreted steps); 1.6M slices.
   finishers has no runs for those characters).
 - shadow_trail_proc (FFB519B0, misc proc 1): the trail of shadow copies
   behind a moving fighter (Kahn's charge and leap, FFA5D640); read, not
-  seen on screen.
+  seen on screen (seen in session 57).
 - Named 889 -> 890. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 57 (2026-12-05): shadow trail seen, move_dispatch_2 handlers
+- shadow_trail_proc seen: build/specials/03_04.txt (Nightwolf F F +LK,
+  160M steps, --snap every 4 frames) shows green copies behind Nightwolf
+  at frames 2640-2648. FFA5D640 is nightwolf_charge (action 214h).
+- move_dispatch_2's handlers matched to make specials inputs: a stub
+  "MOVK/MOVI n,A0; JR FF9D79C0" picks move_table_2 entry n (script in
+  this session, ~30 lines: decode each build/specials/*.moves stub from
+  the flow listing). Named 12 by character and input, among them
+  sheeva_stomp (FFA55000, B D B +HK, action 118h): her real stomp, which
+  session 40 had looked for. Stubs that reach the table another way
+  (e.g. Sektor's F F +LK) were not decoded.
+- Named 890 -> 903. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
