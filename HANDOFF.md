@@ -2,12 +2,12 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 77, 2026-12-05; session 76 pushed 7e1b9a5)
-- Decomp: all 3213 functions have names, counted as flow.funcs names not of
+## Start here (state after session 78, 2026-12-06; session 77 pushed 91b064e)
+- Decomp: all 3217 functions have names, counted as flow.funcs names not of
   the form prefix_XXXXXXXX:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  48694 of 53170 listed instructions reached from vectors + run traces
+  50348 of 53253 listed instructions reached from vectors + run traces
   (build/pcs, `make pcs`: attract, cold boot, coin_start, the four bot towers,
   2 on 2, the tournament, the EJB menu items, the test menu and (session 77)
   each game adjustment item, diag_menu_N each diagnostic test; `make
@@ -1651,3 +1651,114 @@ interpreted steps); 1.6M slices.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
 
+
+## Session 78 (2026-12-06): weak names, moves no script did, dead tower code
+- Action ids: build/tmp/s78/actset2.py lists every constant written to a
+  process's +1F0h (directly, or as A1 to move_begin_action(_flip/_jmp/_jmp2),
+  anim_play_action, action_604_sleep, finisher_begin) by function. 0xxh are
+  projectiles (ground and air versions differ: Sindel Bh air, Liu Kang 13h/14h
+  ground, 15h air, Kitana 1Eh/1Fh, Kabal 16h air), 1xxh/2xxh specials up to
+  21Ah, 6xxh their later phases. The cpu_vs_ / motaro_vs_ "slots" for ids
+  nothing writes (120h-12Fh, 222h-23Ch, 32xh-33Eh, 36h-3Bh) were misread:
+  cpu_react's per-action-byte lists run into each other (all chars share them:
+  0xxh FFB2C6C0, 1xxh FFB2CC20 = 0xxh + 2Bh entries, 2xxh FFB2D040 = 1xxh +
+  21h, 6xxh FFB2D440 = 2xxh + 20h; Motaro 2xxh = 1xxh + 20h, 6xxh inside the
+  2xxh / 3xxh lists), so "cpu_vs_224" was the answer to 604h etc. Renamed by
+  their real actions (tools/cpu_react.py already printed them; session 76's
+  mechanical names had not used it), e.g. cpu_vs_604,
+  cpu_vs_bombed (607h), cpu_vs_jump_attack (200h/201h), cpu_vs_jump_up_attack
+  (10Bh/10Ch), cpu_vs_10D / _10E / _110, cpu_vs_kunglao_ud_hk (20Ch),
+  motaro_vs_jump_attack / _special / _boss_hit / _60C ... make cpuvs runs
+  agree (the human's action at each handler, build/tmp/s78/cvsum.py over
+  build/tmp/s78/cv/*.log: 604h -> cpu_vs_604, 618h -> cpu_vs_608_618 ...).
+- Renamed by the action they answer: cpu_vs_cyrax_ffhk (Dh),
+  cpu_vs_sindel_air_dflk (Bh), cpu_vs_csubzero_dblk (26h), cpu_vs_ermac_bdbhk
+  (11Dh) / _end (62Ah), cpu_vs_kitana_air_fan (1Fh), cpu_vs_liukang_air_fireball
+  (15h), cpu_vs_throw_leap_land (62Eh), cpu_vs_tele_upper (208h) / _rise
+  (622h), cpu_vs_jax_ffhklk_end (62Ch), cpu_vs_jump_kicked (507h, was
+  cpu_vs_507; react_0C is react_jump_kick), kahn_vs_liukang_fflp /
+  _stryker_bfhp / _sheeva_du_end / _boss_hit; the multi-action ones
+  cpu_vs_rising_kick (204/21A), _square_wave (207), _dash_attack
+  (205/214/217), _bflk_dash (213/216), _stun_move (10F/11B).
+- Reactions by the attacks that give them (attacks.txt hit column = table
+  index - 2): react_boss_blood (62h/64h: Motaro attacks 0/3, Kahn 0/1),
+  react_motaro_attack_1, react_kahn_attack_2, react_kahn_charge (Kahn 3, 4),
+  react_kahn_leap, react_slide (2Fh: attack 10h, move_slide), react_cyrax_fall_kick
+  (40h, a guess), react_liukang_lk_hold, react_mileena_ff_air / _bbd_hkhp,
+  react_csubzero_db_lk, react_ermac_bdb_hk; force_reaction 0 / 1 are
+  react_kano_df_lplk / react_sonya_bbd_hk. Boss overrides named by the
+  reaction group that passes them (boss_react_hit's comment): boss_react_dash,
+  motaro/kahn_react_tele_upper, _kombo, _knock, _jump_kick, _kombo_10,
+  kahn_react_hit, _shadow_kick, _knock_up. fighter_collapse FFB5FB00 (a 2 on
+  2 fighter tagged out lands with proc +210h bit 6; many fatality victims end
+  there; kahn_collapse / motaro_collapse were *_entry_12).
+- The _cb / _opp callbacks: cpu_cond_* (cpu_walk_turn / cpu_wait_until
+  conditions), opp_is_left, cyrax_bomb_aim(_half), jax_* ...; misc_proc_table
+  effects by their spawner (kunglao_fat_a_fx, kabal_fat_a_spray, ...,
+  body_explode_spawner, puff_spawner, mercy_fx, proj_flip_spark,
+  robot_dizzy_sparks / robot_sparks: misc 07, Sektor's and Cyrax's entry of
+  round_end_finish_him's per-char table while dizzy).
+- tools/move_script.py (codes / close modes, see its docstring) writes input
+  scripts from make specials' ones; tools/inputs/moves/NAME.txt + NAME.pokes
+  are the kept ones, run by make pcs (300M each, build/pcs/moves_NAME.*):
+  air specials (sindel_air Bh, kitana_air 1Fh, kabal_air 16h, liukang_air_hp
+  15h: Liu Kang's air fireball is F F +HP), held buttons (mileena_sais,
+  jax_lk_hold), mileena_fflk (the teleport dive kick), two-player jumps (P2
+  stick in IN0 bits 8-11): kano / scorpion / smoke_air_throw (BL near an
+  airborne opponent: 504h), jax_backbreaker (403h), cyrax_bl_air (D F +BL on
+  the ground, opponent in the air: 209h); close range (walk 90 frames
+  first): close_normals, close_crouch (react_crouch_hk/lk/lp, react_uppercut
+  seen), close_kano_grab, close_sonya_bbdhk, close_kunglao_fdfrn,
+  close_kitana_bbbhp, close_cyrax_bblk; robot_dizzy (P2 poked to Cyrax,
+  p2_char 10615E0 = 8 at 2450). Not managed: Sonya / Kitana 207h never hit an
+  idle P2 at any range tried; cyrax_hk_vs_607 (HK with LK held on a bombed
+  opponent) not triggered.
+- specials.py finishers: a kind 0 move whose action is move_fatality_a is a
+  fatality (classic Sub-Zero's D D D F +HP, listed as kind 0): make
+  finishers now makes it (15_00; the stage fatality becomes 15_01). Seen: he
+  grabs, the screen fades to black, the rest is sounds. Its trace was merged
+  into build/pcs/finishers.* by hand.
+- random_select_proc FFA72890 (was start_side_3_2on2_proc): UP held + START
+  in fighter select with the cursor on its starting square: "RANDOM SELECT",
+  the cursor hops to a random fighter. tools/inputs/random_select_2on2.txt
+  (in make pcs).
+- unref_tower_screen FFA704F0 `code`: its first instruction jumps to its own
+  return; the body (unref_tower_screen_body, decoded now) is an older tower
+  screen / scroll (tower_screen_b, tower_scroll_up/_wait).
+- smoke_animality: in the animality table, but no kind 4/5 move in Smoke's
+  lists.
+- Bosses as P2: p2_char (10615E0) poked to 18h / 19h at 2450 gives an idle
+  Motaro / Kahn in a two-player fight (tools/inputs/moves/motaro_*, kahn_*):
+  Jax's jump kick -> motaro_react_jump_kick (Kahn: none, kahn_no_override),
+  Jax F F +HK+LK -> boss_react_dash, close HP -> boss_react_hit /
+  kahn_react_hit, Sektor F F +LK -> motaro/kahn_react_tele_upper. The same
+  poke to 8 (Cyrax) gave robot_dizzy.
+- 1 player games (move_script.py codes1p / repeat1p: P2's coin and start
+  dropped; the fight starts at 2417 against a CPU, here Reptile; the human's
+  process is 0106D1A0, action at 106D390; the CPU's 0106B5E0):
+  tools/inputs/moves/cpu_sindel, cpu_sonya_sq, cpu_sonya_bbd, cpu_kunglao.
+  `make cpuvs` (new, ~6 minutes): every make specials move 12 times against
+  the CPU (build/cpuvs, merged into build/pcs/cpuvs.*). Reached 49960 ->
+  50229 (that is how the overlapping cpu_react lists above showed up).
+- Makefile: `pcs:` depended on `interpbuild/umk3_l12_prog.bin` (a missing
+  space since 67110a8), so `make pcs` stopped at once; fixed. make pcs now
+  also runs tools/inputs/moves/*.txt (with their .pokes) and
+  random_select_2on2.txt; `make cpuvs` is separate (merge into build/pcs).
+- New names for the labels the cpuvs traces exposed: cpu_block_after_proj,
+  cpu_vs_reptile_bb_ff_any, cpu_sweep_or_block, cpu_block_if_hit.
+- CPU bosses: in a 1 player game the game sets p2_char at 2380 (game_state
+  7); poking 10615E0=19@2381 (18h for Motaro) makes the CPU opponent Kahn /
+  Motaro (the name bar still shows the tower's fighter).
+  tools/inputs/moves/cpu_kahn_fb (Liu Kang fireballs -> kahn_vs_0xx); make
+  cpuvs now also runs each fighter's first two specials against both CPU
+  bosses (build/pcs/cpuvs_motaro.*, cpuvs_kahn.*): motaro_vs_special /
+  _normal, kahn_vs_2xx reached. motaro_vs_jump_attack / _60C / _203 /
+  _sheeva_du still not.
+- End state: 50348 of 53253 reached, 3217 functions all named, problems 0;
+  check.sh (60M recompiled = interpreted = PC FF805C80 cycles 171054732
+  blits 84407; abcheck 130M two_player_normals identical, 97.8%) passed after
+  the last symbol changes.
+- Still open: cpu_vs_sindel_air_dflk_ans (the handler runs, its branch does
+  not), cyrax_hk_vs_607 / cyrax_fall_loop, smoke_animality, fmt_hex /
+  fmt_bcd, the diag_* tests not in diag_menu_N, Motaro's jump-attack and
+  Sheeva answers (jump kicks / Sheeva D U against a CPU Motaro).

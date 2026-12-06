@@ -78,13 +78,14 @@ cpucompare: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_pic
 # --tower 1-3, Warrior/Master/Grand Master, each to the ending and into the next game); two_on_two plays a 2 on 2 match
 # and the 1P game after it; tournament plays the 8 player tournament, the treasures screen,
 # Kitana's ending and the credits; ejb_menu_N opens item N of the secret EJB menu). Needs the CMOS that cpucompare saves.
+# tools/inputs/moves/NAME.txt (+ NAME.pokes): moves make specials does not do (air specials, held buttons).
 # make specials, make finishers, make treasures and make kodes add build/pcs/specials.*, finishers.*, treasures.* and kodes.* (merged per-run traces).
 RUN = target/release/umk3 run build/umk3_l12_prog.bin
 DEV = --gfx build/umk3_l12_gfx.bin --snd build/umk3_snd.bin --pic build/umk3_pic.bin
 # Explosive kombat (2 on 2 only): the kode's six VS digits poked on two_on_two.txt's VS screen (4077-4310).
 KODE_227227 = 1062E10=2@4150,1062E20=2@4150,1062E30=7@4150,1062E40=2@4150,1062E50=2@4150,1062E60=7@4150
 KODE_022220 = 1062E10=0@4150,1062E20=2@4150,1062E30=2@4150,1062E40=2@4150,1062E50=2@4150,1062E60=0@4150
-pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
+pcs: interp build/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin build/mame/cmos.bin
 	mkdir -p build/pcs
 	$(RUN) 1500000000 $(DEV) --cmos build/mame/cmos.bin --pcs build/pcs/attract_long.pcs --jumps build/pcs/attract_long.jumps > /dev/null & \
 	$(RUN) 300000000 $(DEV) --pcs build/pcs/coldboot.pcs --jumps build/pcs/coldboot.jumps > /dev/null & \
@@ -98,6 +99,7 @@ pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bui
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_227227) --pcs build/pcs/two_on_two_expl.pcs --jumps build/pcs/two_on_two_expl.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/two_on_two.txt --poke $(KODE_022220) --pcs build/pcs/two_on_two_expl2.pcs --jumps build/pcs/two_on_two_expl2.jumps > /dev/null & \
 	$(RUN) 1000000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/tournament.txt --pcs build/pcs/tournament.pcs --jumps build/pcs/tournament.jumps > /dev/null & \
+	$(RUN) 120000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/random_select_2on2.txt --pcs build/pcs/random_select_2on2.pcs --jumps build/pcs/random_select_2on2.jumps > /dev/null & \
 	for k in mileena ermac classic_subzero; do \
 		$(RUN) 500000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/kode_entry_$$k.txt \
 			--pcs build/pcs/kode_entry_$$k.pcs --jumps build/pcs/kode_entry_$$k.jumps > /dev/null & \
@@ -117,6 +119,10 @@ pcs: interpbuild/umk3_l12_prog.bin build/umk3_l12_gfx.bin build/umk3_snd.bin bui
 	for k in 1 2 3 4 5; do \
 		$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs tools/inputs/diag_menu_$$k.txt \
 			--pcs build/pcs/diag_menu_$$k.pcs --jumps build/pcs/diag_menu_$$k.jumps > /dev/null & \
+	done; \
+	for f in tools/inputs/moves/*.txt; do k=$$(basename $$f .txt); \
+		$(RUN) 300000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$f --poke $$(cat $${f%.txt}.pokes) \
+			--pcs build/pcs/moves_$$k.pcs --jumps build/pcs/moves_$$k.jumps > /dev/null & \
 	done; \
 	wait
 
@@ -179,6 +185,27 @@ treasures: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin 
 	done | xargs -P8 -I{} sh -c '{}'
 	$(call merge_traces,$(TREASURES),treasures)
 
+# The CPU's answers to the specials (cpu_react's cpu_vs_* handlers): each make specials
+# move, as a 1 player game against the CPU, done 12 times 80 frames apart from 2480
+# (tools/move_script.py repeat1p), 200M instructions each; each fighter's first two
+# specials also against a CPU Motaro and Kahn (p2_char 10615E0 poked to 18h / 19h at
+# 2381, after the game sets it at 2380). ~10 minutes. Needs make specials' scripts.
+CPUVS = build/cpuvs
+cpuvs: interp build/mame/cmos.bin build/umk3_l12_gfx.bin build/umk3_snd.bin build/umk3_pic.bin
+	mkdir -p $(CPUVS)
+	for m in $(SPECIALS)/??_??.moves; do \
+		b=$$(basename $$m .moves); python3 -I tools/move_script.py repeat1p $$b $$b 2480 80 12 $(CPUVS); \
+		echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $(CPUVS)/$$b.txt --poke $$(cat $(CPUVS)/$$b.pokes) --watch 106D390 --pcs $(CPUVS)/$$b.pcs --jumps $(CPUVS)/$$b.jumps > $(CPUVS)/$$b.log 2>&1"; \
+		case $$b in ??_00|??_01) for boss in 18 19; do \
+			d=$(CPUVS)/boss$$boss; python3 -I tools/move_script.py repeat1p $$b $$b 2480 80 12 $$d; \
+			echo "$$(cat $(SPECIALS)/$$b.pokes),10615E0=$$boss@2381" > $$d/$$b.pokes; \
+			echo "$(RUN) 200000000 $(DEV) --cmos build/mame/cmos.bin --inputs $$d/$$b.txt --poke $$(cat $$d/$$b.pokes) --watch 106D390 --pcs $$d/$$b.pcs --jumps $$d/$$b.jumps > $$d/$$b.log 2>&1"; \
+		done;; esac; \
+	done | xargs -P8 -I{} sh -c '{}'
+	$(call merge_traces,$(CPUVS),cpuvs)
+	$(call merge_traces,$(CPUVS)/boss18,cpuvs_motaro)
+	$(call merge_traces,$(CPUVS)/boss19,cpuvs_kahn)
+
 # The VS-screen kombat kodes (tools/kodes.py reads the 48 from the ROM): one run each of
 # tools/inputs/two_player_normals.txt with the kode's six digits poked while the VS screen
 # is up, and P2's health poked to 1 at 2700 so that P1 wins round 1 (the "winner battles"
@@ -223,4 +250,4 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures kodes
+.PHONY: all clean coverage tracetools tracecheck interp cpucompare play recomp adsprecomp moves attacks pcs specials finishers treasures kodes cpuvs

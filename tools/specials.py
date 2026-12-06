@@ -161,6 +161,7 @@ ROUND1, ROUND2, FINISH = 2700, 3200, 3300   # fights start at frame 2552
 ROUND3, MERCY, ROUND4, FINISH4 = 3800, 3900, 4150, 4250   # animalities (fight resumes ~4047)
 P2_X = 0x2A0                       # P2's position for the finisher (round start: 1F0h / 2BFh)
 DIST_CHECKS = {0xFF9F10D0, 0xFF9F1020}   # compare the distance with A5..A6
+FATALITY_A = "FF9F8640"         # move_fatality_a (most kind 2 moves' action)
 FAR = 0x120                        # distance for pre-checks without a range
 
 
@@ -189,6 +190,8 @@ def parse_finishers(path):
         m = re.match(r"    \w{8} kind (\d) win\s+(\d+)\s+(.*?)\s+act (\w{8})(?: pre (\w{8}))?", line)
         if m and cur is not None:
             kind, win, act, pre = m.group(1), int(m.group(2)), m.group(4), m.group(5)
+            if kind == "0" and act == FATALITY_A:
+                kind = "2"      # classic Sub-Zero's D D D F +HP: a fatality listed as kind 0
             if kind not in FIN_KINDS and act != STAGE_FATALITY:
                 continue
             seq = m.group(3).split()

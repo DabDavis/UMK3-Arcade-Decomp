@@ -828,10 +828,10 @@ FFA81D90 tower_screen
 FFA826A0 tower_climb         # cpu_level picks the tower: table FFA82F70, 40h bits per tower
 FF9B8550 process_idle        # sleep 40h, forever (processes parked here; opp_proc +E0h tested against it)
 # Reactions seen on P1 in the boss fights (reaction_table index; hit_reactions = index - 2).
-FFAE9090 react_0C            # hit reaction 0Ah (angled jump kick): action 507h, half damage, boss override 8; Kahn skips it (kahn_no_override)
-FFAE7EB0 react_63            # blood x2, big shake; Motaro's 30h-damage hit (dx ~40h)
-FFAE7720 react_65            # boss override 1, air: react_63
-FFAE7A80 react_67            # blood x2, knocked back 6.0 up -6
+FFAE9090 react_jump_kick            # hit reaction 0Ah (angled jump kick): action 507h, half damage, boss override 8; Kahn skips it (kahn_no_override)
+FFAE7EB0 react_motaro_attack_1 # reaction_table 63h = hit reaction 61h: Motaro attack 1 (boss_attack_1, 30h damage): blood x2, big shake (dx ~40h)
+FFAE7720 react_kahn_attack_2 # reaction_table 65h = hit reaction 63h: Kahn attack 2 (kahn_attack_2): boss override 1, in the air react_motaro_attack_1
+FFAE7A80 react_kahn_leap     # reaction_table 67h = hit reaction 65h: Kahn attack 5 (kahn_leap): blood x2, knocked back 6.0 up -6
 
 # Session 35: the 8 player tournament and what follows a won game (tools/inputs/tournament.txt
 # with --at; screens from --snap at the same frames).
@@ -1028,10 +1028,11 @@ FFB19580 boss_grab           # anim 20h (backing off at 3.0 when the opponent is
                              # routine FF9B85A0): three hits (FFB19DD0) with opp_shake, then boss_grab_throw
 FFB19DD0 boss_grab_hit
 FFB19AE0 boss_grab_throw     # opp_set_entry FFAB8630, pushed back at 2.0, then attack_check 0 (FFB19CF0)
-FFB1F450 boss_react_hit      # override 0 (both), 1 (Motaro): grounded: grunt (char_sound_random 3, 2), knocked back at
-                             # 2.0, anim 1Ch, back to think; in the air FFB1E940. The reactions pass A6 = override:
-                             # 1 most hits (react_63/65/67 ...), 2 FFADC410, 3 FFAEA060.., 4 FFADDE40.., 5 FFAE6200..,
-                             # 6 FFAECB60.., 7 FFADA820, 8 react_0C, 9 FFAE6A20.. (0 = none). Also seen in the bot
+FFB1F450 boss_react_hit      # override 0 (both), 1 (Motaro): grounded: grunt (char_sound_random 3, 2), knocked back at (seen: tools/inputs/moves/motaro_close_hp, P2 poked to the boss)
+                             # 2.0, anim 1Ch, back to think; in the air boss_react_air. The reactions pass A6 = override:
+                             # 1 most hits (react_motaro_attack_1 ...), 2 react_jax_ff_hklk (dash hits), 3 react_jade_df_lk,
+                             # 4 react_sektor_ff_lk, 5 react_kombo_12 (kombo hits), 6 react_sonya_df_lp / react_kahn_charge,
+                             # 7 react_slide, 8 react_jump_kick (jump kick), 9 react_kombo_10 (0 = none; the first of each group). Also seen in the bot
                              # towers: Kahn 1 FFB200C0 (shake), 5 FFB20530, 9 FFB1FEF0 (shake); Motaro 5 FFB1F0E0.
 FF98E940 gradient_backdrop   # 31 bands of colour stepping up, then 32 down (fills via FF8082E0); the kode screen,
                              # attract (FF9BF3F0) and others
@@ -1096,7 +1097,7 @@ FFB38760 cpu_vs_roundhouse   # 105h (B+HK; was cpu_vs_sweep: 105h is the roundho
 FFB37C40 cpu_vs_crouch_attack # 106h-108h
 FFB37D20 cpu_vs_close_attack # 109h close_kick, 10Ah close_hp
 FFB2DEA0 cpu_vs_jump_in      # 308h (angled jump)
-FFB2DAA0 cpu_vs_507          # 507h (react_0C's action)
+FFB2DAA0 cpu_vs_jump_kicked          # 507h (react_jump_kick's action)
 FFB1E2C0 motaro_vs_normal    # every 1xxh
 FFB1D920 motaro_vs_jump_in   # 308h
 FFB1BA30 kahn_vs_normal      # 1xxh except 11Ch (FFB1BAF0)
@@ -1122,18 +1123,18 @@ FFB313A0 cpu_vs_kabal_bbbrn  # 1C
 FFB325D0 cpu_vs_reptile_bb_ff # 21 Reptile B B HP+LP, 22 F F HP+LP
 FFB35640 cpu_vs_kunglao_du   # 206 Kung Lao D U
 FFB35860 cpu_vs_sheeva_du    # 20F Sheeva D U
-FFB35B20 cpu_vs_204_21A      # 204 Sonya B B D HK, 21A Kano F D F HK+LK
+FFB35B20 cpu_vs_rising_kick  # 204 Sonya B B D HK, 21A Kano F D F HK+LK
 FFB36220 cpu_vs_cyrax_fdbl   # 20A
-FFB364A0 cpu_vs_208          # 208 Sektor F F LK, Smoke F F LK
+FFB364A0 cpu_vs_tele_upper   # 208 Sektor F F LK, Smoke F F LK
 FFB365B0 cpu_vs_scorpion_dbhp # 215
-FFB36630 cpu_vs_207          # 207 Sonya F B HP, Kitana D B HP
+FFB36630 cpu_vs_square_wave  # 207 Sonya F B HP, Kitana D B HP
 FFB36A80 cpu_vs_liukang_ffhk # 20E (also 20B 20D 210 218 219)
-FFB36BC0 cpu_vs_205_214_217  # 205 Jax F F HK, 214 Nightwolf F F LK, 217 Jade D F LK
-FFB304F0 cpu_vs_213_216      # 213 Kabal B F LK, 216 Reptile B F LK
+FFB36BC0 cpu_vs_dash_attack  # 205 Jax F F HK, 214 Nightwolf F F LK, 217 Jade D F LK
+FFB304F0 cpu_vs_bflk_dash    # 213 Kabal B F LK, 216 Reptile B F LK
 FFB36D50 cpu_vs_stryker_ffhk # 211
 FFB377A0 cpu_vs_stryker_fblp # 212
 FFB382C0 cpu_vs_stryker_bfhp # 11C
-FFB383B0 cpu_vs_10F_11B      # 10F Sindel F F F HP, 11B Kitana B B B HP
+FFB383B0 cpu_vs_stun_move    # 10F Sindel F F F HP, 11B Kitana B B B HP
 FFB38850 cpu_vs_jax_fflp     # 112
 FFB38880 cpu_vs_kano_dflp    # 111
 FFB38AD0 cpu_vs_sheeva_bdbhk # 118 (and 113)
@@ -1237,6 +1238,10 @@ FFAEF350 hit_history         # A0 = the hit history of A8's side
 FFB39CD0 hit_repeats         # A3 = how many of the 6 entries equal A1 (Z when none)
 FFB39E20 hit_repeats_one     # one entry: A3 += 1 when *A0+ == A1
 FFB39E70 skill_word          # A0 = word table: A0 = its entry for cpu_skill
+FFB289B0 cpu_block_after_proj # cpu_wait_until_2(cpu_proj_out_check, 30h frames), then block_begin (answers to projectiles: cpu_vs_projectile_any for Cyrax ...)
+FFB327F0 cpu_vs_reptile_bb_ff_any # cpu_vs_reptile_bb_ff's answer for chars without their own (char_jump_inline default): by x distance (F0h, B0h, E0h)
+FFB38FC0 cpu_sweep_or_block  # an cpu_answer_pick answer (cpu_vs_nightwolf_dfhp): cpu_try_sweep, else cpu_block_now
+FFB39060 cpu_block_if_hit    # an cpu_answer_pick answer (cpu_vs_110): opp_attack_test: it would hit -> cpu_block_now, else FFB35BE0
 FFB397A0 cpu_answer_pick     # opp_action, then cpu_answer_pick_a1
 FFB397C0 cpu_answer_pick_a1  # after the CALLR: two longs (normal answer, stronger answer). The stronger one when the
                              # opponent's move A1 has hit this fighter at least FFB39C30[cpu_skill] times of the
@@ -1390,7 +1395,7 @@ FF94CE50 level_change_proc   # sound 3E1h, camera_speeds_clear, an object centre
 # Inputs from build/finishers/*.moves; all ran in make finishers (build/pcs/finishers.pcs) except Ermac's,
 # Mileena's, classic Sub-Zero's and fatality_shared (no finisher runs for those characters).
 FF9F8D60 scorpion_fatality_a # move_fatality_a entry; input F F D U +RN
-FF9FA530 csubzero_fatality_a # move_fatality_a entry
+FF9FA530 csubzero_fatality_a # move_fatality_a entry: D D D F +HP (listed as kind 0); grabs the victim, fade_out_wait to black, then sounds 24h, 25h, 7Bh ... in the dark (seen: make finishers 15_00, session 78)
 FF9FB050 ermac_fatality_b    # move_fatality_b entry; also hsmoke_b
 FF9FB310 ermac_fatality_a    # move_fatality_a entry
 FF9FB600 mileena_fatality_b  # move_fatality_b entry
@@ -1466,19 +1471,20 @@ FFAA2340 jade_bbf_lp         # Jade B B F +LP (move_table_3 27h), actions 20 604
 FFAA2360 jade_bf_lk          # Jade B F +LK (move_table_3 26h), actions 20 604
 FFAA2390 jade_bf_hp          # Jade B F +HP (move_table_3 25h), actions 20 604
 FFAA23D0 jade_bf_lp          # Jade B F +LP (move_table_3 21h), actions 20 604
-FFAA3240 kitana_ff_hplp      # Kitana F F +HP+LP (move_table_3 20h), actions 1E 604; also kitana F F +LP+HP
+FFAA3240 kitana_ff_hplp      # Kitana F F +HP+LP (move_table_3 20h), actions 1E 604; also kitana F F +LP+HP; in the air action 1Fh (seen: tools/inputs/moves/kitana_air)
 FFAA4BC0 kabal_bbb_rn        # Kabal B B B +RN (move_table_3 1Ch), actions 1C
 FFAA5890 sindel_ff_lp        # Sindel F F +LP (move_table_3 1Bh), actions 1B 604
 FFAA6FF0 stryker_db_lp       # Stryker D B +LP (move_table_3 1Ah), actions 19 604
 FFAA7060 stryker_db_hp       # Stryker D B +HP (move_table_3 19h), actions 18 604
 FFAA7920 sheeva_df_hp        # Sheeva D F +HP (move_table_3 18h), actions 17 604
+FFAA82F0 liukang_air_fireball # liukang_ff_lplk / _hplk in the air: move_begin_air_flip, action 15h (seen: moves/liukang_air_hp)
 FFAA8450 liukang_ff_lplk     # Liukang F F +LP+LK (move_table_3 17h), actions 14 604
-FFAA85C0 liukang_ff_hplk     # Liukang F F +HP+LK (move_table_3 16h), actions 13 604
+FFAA85C0 liukang_ff_hplk     # Liukang F F +HP+LK (move_table_3 16h), actions 13 604; F F +HP in the air: action 15h, the air fireball (seen: moves/liukang_air_hp)
 FFAA9290 shang_bb_hp         # Shang B B +HP (move_table_3 13h), actions 10 604
 FFAA92D0 shang_bbf_hp        # Shang B B F +HP (move_table_3 14h), actions 11 604
 FFAA9310 shang_bbff_hp       # Shang B B F F +HP (move_table_3 15h), actions 12 604
 FFAA9E70 shang_fbb_lk        # Shang F B B +LK (move_table_3 12h), actions F
-FFAAAD70 kabal_bb_hp         # Kabal B B +HP (move_table_3 11h), actions E 604
+FFAAAD70 kabal_bb_hp         # Kabal B B +HP (move_table_3 11h), actions E 604; in the air action 16h (seen: moves/kabal_air)
 FFAAEB00 cyrax_bb_lk         # Cyrax B B +LK (move_table_3 Bh), actions A 604
 FFAB1920 nightwolf_db_lp     # Nightwolf D B +LP (move_table_3 4h), actions 5 604
 FFAB2920 jax_ffbb_hplplk     # Jax F F B B +HP+LP+LK (move_table_3 3h), actions 4
@@ -1491,7 +1497,8 @@ FFAC0C80 kitana_bbb_hp       # Kitana B B B +HP (move_table_1 19h), actions 11B
 FFAC4360 kano_df_hplk        # Kano D F +HP+LK (move_table_1 Ah), actions 117 618
 FFAC55F0 smoke_uu_rnbl       # Smoke U U +RN+BL (move_table_1 8h), actions -
 FFAC5E40 jax_ff_lplk         # Jax F F +LP+LK (move_table_1 6h), actions 112 61B
-FFAC7A70 kano_df_lplk        # Kano D F +LP+LK (move_table_1 5h), actions 111
+FFAC8370 kano_grab_victim_wait # (the victim of kano_df_lplk) push_off_timer 4, sleep 2, again while the opponent's action is 111h (seen: moves/close_kano_grab)
+FFAC7A70 kano_df_lplk        # Kano D F +LP+LK (move_table_1 5h), actions 111; holds the opponent (throw_hold_victim), then force_reaction 0 (react_kano_df_lplk); seen: moves/close_kano_grab
 FFAC8480 kunglao_fdf_rn      # Kunglao F D F +RN (move_table_1 0h), actions 119
 FFAC89A0 sindel_fff_hp       # Sindel F F F +HP (move_table_1 1h), actions 10F
 FFAC9580 nightwolf_df_hp     # Nightwolf D F +HP (move_table_1 2h), actions 115 61C
@@ -1502,7 +1509,7 @@ FFA5B7E0 kunglao_du          # Kunglao D U +U+HP+LP+BL+HK+LK (move_table_2 6h), 
 FFA5C290 sindel_bbf_hk       # Sindel B B F +HK (move_table_2 5h), actions 203 203
 FFA5DB40 sonya_bbd_hk        # Sonya B B D +HK (move_table_2 1h), actions 204 611
 FFAAC680 kunglao_bf_lp       # Kunglao B F +LP (move_table_3 Eh), actions C
-FFAAD4E0 sindel_df_lk        # Sindel D F +LK (move_table_3 Dh), actions -
+FFAAD4E0 sindel_df_lk        # Sindel D F +LK (move_table_3 Dh), actions -; only in the air: action Bh, the air fireball (seen: moves/sindel_air)
 FFAAF520 sektor_fdb_hp       # Sektor F D B +HP (move_table_3 Ah), actions 8 604
 FFAAF5F0 sektor_ff_lp        # Sektor F F +LP (move_table_3 9h), actions 9 604
 FFAB2070 subzero_df_hp       # Subzero D F +HP (move_table_3 5h), actions 6
@@ -1764,7 +1771,7 @@ FFA32910 kabal_animality
 FFA32210 sheeva_animality
 FFA31EB0 shang_animality
 FFA31AE0 liukang_animality
-FFA34330 smoke_animality     # not reached in make finishers
+FFA34330 smoke_animality     # animality table FFA2CC50 entry 0Eh; no kind 4/5 move in Smoke's lists, so not reached (make finishers)
 FFA2FF20 kitana_animality
 FFA2F370 jade_animality
 FFA2CEC0 mileena_animality   # not reached in make finishers
@@ -1816,16 +1823,16 @@ FFACD130 realm_game_start    # hidden_realm after the message: sound 25h, realm_
 # Session 74: every reaction_table entry named react_XX by its first index (hit reactions are XX - 2;
 # attack descriptors pick them). "ran" = reached in the make pcs traces (build/tmp/allpcs.txt).
 FFADA000 react_unused        # process_idle: 37 of the 123 entries
-FFAED050 react_00
-FFAED1A0 react_01
+FFAED050 react_kano_df_lplk # reaction_table 0 (force_reaction A10 0 from kano_df_lplk): knocked away (fighter_jump0 x 4.0, yvel -4.0, anim 1Eh); seen: moves/close_kano_grab
+FFAED1A0 react_sonya_bbd_hk # reaction_table 1 (force_reaction A10 1 from sonya_bbd_hk): knocked away (fighter_jump0 x 4.0, yvel -6.0, anim 1Eh); seen: moves/close_sonya_bbdhk (61Ah)
 FFADCB60 react_high_kick     # reaction_table 02h = hit reaction 0 (attacks.txt: high kick), ran
 FFADD070 react_low_kick      # reaction_table 03h = hit reaction 1 (attacks.txt: low kick), ran
 FFAE97D0 react_high_punch    # reaction_table 04h = hit reaction 2 (attacks.txt: high punch), ran
 FFAE9A50 react_low_punch     # reaction_table 05h = hit reaction 3 (attacks.txt: low punch), ran
 FFAE8BB0 react_sweep         # reaction_table 06h = hit reaction 4 (attacks.txt: sweep), ran
-FFADD2D0 react_crouch_lp     # reaction_table 07h = hit reaction 5 (attacks.txt: crouch lp)
-FFADD7E0 react_crouch_hk     # reaction_table 08h = hit reaction 6 (attacks.txt: crouch hk)
-FFADDB10 react_crouch_lk     # reaction_table 09h = hit reaction 7 (attacks.txt: crouch lk)
+FFADD2D0 react_crouch_lp     # reaction_table 07h = hit reaction 5 (attacks.txt: crouch lp); seen: moves/close_crouch (D+LP)
+FFADD7E0 react_crouch_hk     # reaction_table 08h = hit reaction 6 (attacks.txt: crouch hk); seen: moves/close_crouch (D+HK)
+FFADDB10 react_crouch_lk     # reaction_table 09h = hit reaction 7 (attacks.txt: crouch lk); seen: moves/close_crouch (D+LK)
 FFADED20 react_uppercut      # reaction_table 0Ah = hit reaction 8 (attacks.txt: uppercut), ran
 FFADF330 stage_fatality_go   # react_uppercut with A10 = EDB00h (a stage fatality's uppercut): game_state 11h, then by stage:
 FFAE2440 stage_fatality_pit3 #   0Ah The Pit 3: up into the ceiling spikes (pit3_fatality_camera) (seen: make finishers st_0A)
@@ -1857,18 +1864,18 @@ FFAECD30 react_proj_push     # reaction_table 2Ah / 32h / 39h (hit reactions 28h
 FFAEA2C0 react_nightwolf_charge # reaction_table 2Bh = hit reaction 29h, the victim of Nightwolf F F +LK (attacks.txt hit column + make specials); ran
 FFADC690 react_nightwolf_df_hp # reaction_table 2Dh = hit reaction 2Bh, the victim of Nightwolf D F +HP (attacks.txt hit column + make specials); ran
 FFAED730 react_subzero_df_hp # reaction_table 2Eh = hit reaction 2Ch, the victim of Sub-Zero D F +HP / D F +LP (attacks.txt hit column + make specials); ran
-FFADA820 react_2F          # ran
+FFADA820 react_slide         # reaction_table 2Fh = hit reaction 2Dh: attack 10h of the Sub-Zero and Scorpion lists (move_slide does attack_check 10h): override 7, sound group 5, pushed back 3.0, knocked up (x 3.8, yvel -6.0, anim 1Eh); ran
 FFAECCC0 react_proj_blast    # reaction_table 33h / 3Dh (hit reactions 31h / 3Bh: Stryker D B +HP / D B +LP grenades, Sektor F D B +HP / F F +LP missiles): shake_screen, then FFAECBA0; ran
 FFADA580 react_stryker_ff_hkbl # reaction_table 34h = hit reaction 32h, the victim of Stryker F F +HK+BL (attacks.txt hit column + make specials); ran
 FFAE8AB0 react_stryker_fb_lp # reaction_table 35h = hit reaction 33h, the victim of Stryker F B +LP (attacks.txt hit column + make specials); ran
 FFAD7E30 react_stryker_bf_hp # reaction_table 36h = hit reaction 34h, the victim of Stryker B F +HP (attacks.txt hit column + make specials); ran
 FFADB3A0 react_cyrax_bb_lk   # reaction_table 3Eh = hit reaction 3Ch, the victim of Cyrax B B +LK (attack 11h of the Sektor list) (attacks.txt + make specials); ran
 FFADDE40 react_sektor_ff_lk  # reaction_table 3Fh = hit reaction 3Dh, the victim of Sektor F F +LK (attacks.txt hit column + make specials); ran
-FFADE180 react_40
+FFADE180 react_cyrax_fall_kick # reaction_table 40h = hit reaction 3Eh: Sektor-list attack 15h, attack_check 15h in cyrax_fall_loop (Cyrax falling after cyrax_hk_vs_607?)
 FFADA100 react_smoke_bb_lp   # reaction_table 41h = hit reaction 3Fh, the victim of Smoke B B +LP (attack 14h of the Sektor list) (attacks.txt + make specials); ran
 FFAEE020 react_kunglao_bf_lp # reaction_table 47h = hit reaction 45h, the victim of Kung Lao B F +LP (attacks.txt hit column + make specials); ran
 FFAE91D0 react_kunglao_ud_hk # reaction_table 48h = hit reaction 46h, the victim of Kung Lao U D +HK (attacks.txt hit column + make specials); ran
-FFADEA10 react_kunglao_fdf_rn # reaction_table 49h = hit reaction 47h, the victim of Kung Lao F D F +RN (attacks.txt hit column + make specials); ran
+FFADEA10 react_kunglao_fdf_rn # reaction_table 49h = hit reaction 47h, the victim of Kung Lao F D F +RN (attacks.txt hit column + make specials); ran; seen: moves/close_kunglao_fdfrn (62Bh)
 FFAEC880 react_kabal_bb_hp   # reaction_table 4Ch = hit reaction 4Ah, the victim of Kabal B B +HP (attacks.txt hit column + make specials); ran
 FFAEC180 react_kabal_bf_lk   # reaction_table 4Dh = hit reaction 4Bh, the victim of Kabal B F +LK (attacks.txt hit column + make specials); ran
 FFAE84E0 react_close_hp      # reaction_table 4Eh = hit reaction 4Ch: attack 0Fh (close_hp, a kombo string's first HP) of the Sindel, Kabal, Kitana and Scorpion lists (the other lists give hit reaction 9); seen in the attract demo frame 1777 before kombo hits 13h, 13h, 14h; blood twice, a sound ...
@@ -1876,26 +1883,26 @@ FFADA340 react_kabal_bbb_rn  # reaction_table 4Fh = hit reaction 4Dh, the victim
 FFADC930 react_shang_fbb_lk  # reaction_table 52h = hit reaction 50h, the victim of Shang Tsung F B B +LK (attacks.txt hit column + make specials); ran
 FFAECA30 react_shang_bb_hp   # reaction_table 53h = hit reaction 51h, the victim of Shang Tsung B B +HP / B B F +HP / B B F F +HP (attacks.txt hit column + make specials); ran
 FFAEC9E0 react_liukang_ff_hplk # reaction_table 57h = hit reaction 55h, the victim of Liu Kang F F +HP+LK / F F +LP+LK (attacks.txt hit column + make specials); ran
-FFADB290 react_58
+FFADB290 react_liukang_lk_hold # reaction_table 58h = hit reaction 56h: Liu Kang attack 12h (liukang_lk_hold_air, the bicycle kick)
 FFADB030 react_liukang_ff_hklk # reaction_table 59h = hit reaction 57h, the victim of Liu Kang F F +HK+LK (attacks.txt hit column + make specials); ran
 FFADACF0 react_sheeva_du     # reaction_table 5Dh = hit reaction 5Bh, the victim of Sheeva D U (attacks.txt hit column + make specials); ran
 FFAECA90 react_sheeva_df_hp  # reaction_table 5Eh = hit reaction 5Ch, the victim of Sheeva D F +HP (attacks.txt hit column + make specials); ran
-FFAE7120 react_62          # ran
-FFAED2F0 react_66          # ran
+FFAE7120 react_boss_blood    # reaction_table 62h/64h = hit reactions 60h/62h: Motaro attacks 0 (boss_grab_throw) and 3 (boss_mid_attack), Kahn attacks 0 and 1 (kahn_attack_0/1): blood_effect 4 and 1, then react_kombo_16's body
+FFAED2F0 react_kahn_charge   # reaction_table 66h = hit reaction 64h: Kahn attacks 3 (kahn_charge) and 4: sound group 2, shake 60006h, override 6, pushed back 5.0, anim 30020h; ran
 FFAD9DC0 react_kitana_ff_hplp # reaction_table 68h = hit reaction 66h, the victim of Kitana F F +HP+LP (attacks.txt hit column + make specials); ran
-FFAD9780 react_kitana_bbb_hp # reaction_table 69h = hit reaction 67h, the victim of Kitana B B B +HP (attacks.txt hit column + make specials); ran
+FFAD9780 react_kitana_bbb_hp # reaction_table 69h = hit reaction 67h, the victim of Kitana B B B +HP (attacks.txt hit column + make specials); ran; seen: moves/close_kitana_bbbhp (action 624h)
 FFAD95A0 react_jade_bf       # reaction_table 6Ah = hit reaction 68h, the victim of Jade B F +HP / B B F +LP / B F +LP / B F +LK (the boomerangs; attack 14h of the Kitana list) (attacks.txt + make specials); ran
 FFAEA060 react_jade_df_lk    # reaction_table 6Bh = hit reaction 69h, the victim of Jade D F +LK (attack 10h of the Kitana list) (attacks.txt + make specials); ran
-FFAD8D20 react_6C
-FFAD8AB0 react_6D
-FFAECAE0 react_6E
+FFAD8D20 react_mileena_ff_air # reaction_table 6Ch = hit reaction 6Ah: Kitana-list attack 15h (mileena_ff_air, the dive kick)
+FFAD8AB0 react_mileena_bbd_hkhp # reaction_table 6Dh = hit reaction 6Bh: Kitana-list attack 16h (mileena_bbd_hkhp, the roll; make specials attack 16h)
+FFAECAE0 react_6E            # reaction_table 6Eh = hit reaction 6Ch: Kitana-list attack 17h (no attack_check 17h found in their code): opp_char_sound 9, half damage, then react_sonya_df_lp's body
 FFAD9330 react_reptile_forceball # reaction_table 73h = hit reaction 71h, the victim of Reptile F F / B B +HP+LP (attack 11h of the Scorpion list) (attacks.txt + make specials); ran
 FFAD91D0 react_reptile_ff_hp # reaction_table 74h = hit reaction 72h, the victim of Reptile F F +HP (attack 12h of the Scorpion list) (attacks.txt + make specials); ran
 FFAD9040 react_scorpion_db_hp # reaction_table 75h = hit reaction 73h, the victim of Scorpion D B +HP (attacks.txt hit column + make specials); ran
 FFAD8EB0 react_reptile_bf_lk # reaction_table 76h = hit reaction 74h, the victim of Reptile B F +LK (attack 15h of the Scorpion list) (attacks.txt + make specials); ran
 FFADA0E0 react_scorpion_bb_lp # reaction_table 77h = hit reaction 75h, the victim of Scorpion B B +LP (attacks.txt hit column + make specials); ran
-FFAD8250 react_78          # ran
-FFAD7410 react_7A          # ran
+FFAD8250 react_csubzero_db_lk # reaction_table 78h = hit reaction 76h: Scorpion-list attack 18h, classic Sub-Zero D B +LK (make specials); ran
+FFAD7410 react_ermac_bdb_hk  # reaction_table 7Ah = hit reaction 78h: Scorpion-list attack 1Ah, Ermac B D B +HK (the telekinetic slam; make specials); ran
 FFB295B0 opp_attacking       # C when the opponent's action is 1xxh (normals) or 2xxh
 FFB27590 cpu_block           # (from FFAF0A60) opponent attacking: action 700h, cpu_block_hold 80h frames; else crouch / stand
                              # anim with cpu_react each frame
@@ -1952,10 +1959,10 @@ FFAB6100 air_throw           # (never reached in the make pcs traces) char_jump(
                              # x and y distance < 58h, opponent not a boss / not in 507h)
 FFAB61C0 air_throw_table     # long per char, 24 entries (chars 0-17h): only Kano, Cyrax, Smoke, Scorpion and human Smoke;
                              # others FF9B8550. Motaro / Kahn (18h / 19h) would read throw_table's first two (session 75)
-FFAB8B20 kano_air_throw
+FFAB8B20 kano_air_throw      # Kano BL in the air near an airborne opponent: action 504h (throw_grab_start) (seen: tools/inputs/moves/kano_air_throw)
 FFAB82E0 cyrax_air_throw
-FFAB77C0 smoke_air_throw
-FFAB87C0 scorpion_air_throw  # also human Smoke's
+FFAB77C0 smoke_air_throw     # Smoke BL in the air near an airborne opponent: action 504h (seen: moves/smoke_air_throw)
+FFAB87C0 scorpion_air_throw  # also human Smoke's; BL in the air near an airborne opponent: action 504h (seen: moves/scorpion_air_throw)
 FFB5E460 victory_pose        # the round's winner (round_end_p1_won / _p2_won when it is this side; the ends of the
                              # finishers): flags, move_begin, Shang Tsung -> FFB5EA00, else char_jump(victory_pose_table)
 FFB5E6C0 victory_pose_table  # long per char: chars 0-6 their own, the rest victory_pose_default
@@ -2229,22 +2236,22 @@ FFB26BA0 cpu_attack_active2  # the same for the next part (a hit / timeout: skip
 # Session 75: the boss reaction overrides (kahn_table / motaro_table 0-9, see boss_react_hit for which reactions pass
 # which index). "Knocked up" = fighter_jump0 with anim 1Eh; most end at FF9CD3D0 (FFB20B00) or a cpu_stance_wait.
 FFB1E940 boss_react_air      # (in the air) knocked up: x 4.0, yvel -4.0, gravity 6000h, then FFAF1370
-FFB1EDD0 boss_react_2        # both bosses: grounded: grunt, knocked back 4.0, anim 1Ch; in the air boss_react_air
-FFB1EA90 motaro_react_4      # grounded: grunt, shake 6/6, knocked back 6.0, anim 20h, stance 10h..1Fh frames
-FFB1F0E0 motaro_react_5      # grounded: knocked back 1.0, anim 1Ch; in the air boss_react_air
-FFB1F820 motaro_react_6      # knocked back 4.0, anim 20h, combo_end, stance 10h..1Fh frames
-FFB1E640 motaro_react_8      # grunt, shake 6/6, knocked back 5.0, anim 20h, stance 10h..1Fh frames
-FFB1F650 motaro_react_9      # corner_pushback 2, shake 6/6, knocked back 4.0, anim 20h
-FFB200C0 kahn_react_1        # hit_sound_hard, shake, grounded: knocked back 4.0, anim 1Ch (in the air: kahn_react_7)
-FFB202D0 kahn_react_3        # shake 6/6, then kahn_react_7
-FFB203A0 kahn_react_7        # knocked up (x 4.0, yvel -3.0), then FFAF1370; Motaro's 7 enters at FFB203E0
-FFB1FC90 kahn_react_4        # blood_effect 1, shake 6/6, knocked up (x 2.0, yvel -0Ch), then FFAF1220
-FFB20530 kahn_react_5        # grounded: knocked back 3.0, anim 1Ch (in the air: kahn_react_7)
-FFB20040 kahn_react_6        # grounded: FFAEE340 at 4.0 (in the air: kahn_react_7)
-FFB1FEF0 kahn_react_9        # shake 6/6, grounded: FFAEE340 at 5.0 (in the air: kahn_react_7)
-FFB207F0 kahn_air_check      # in the air: kahn_react_7 instead of returning (pops the return)
-FFB1FB20 kahn_entry_12       # (kahn_table 12h, FFB5FB90's) anim 3001Eh, shake_6_6, then FFB20AD0
-FFB1FA60 motaro_entry_12     # anim 3001Eh, then FFB20AD0
+FFB1EDD0 boss_react_dash     # both bosses: grounded: grunt, knocked back 4.0, anim 1Ch; in the air boss_react_air (seen: tools/inputs/moves/motaro_dash, kahn_dash, P2 poked to the boss)
+FFB1EA90 motaro_react_tele_upper # grounded: grunt, shake 6/6, knocked back 6.0, anim 20h, stance 10h..1Fh frames (seen: tools/inputs/moves/motaro_tele_upper, P2 poked to the boss)
+FFB1F0E0 motaro_react_kombo  # grounded: knocked back 1.0, anim 1Ch; in the air boss_react_air
+FFB1F820 motaro_react_knock  # knocked back 4.0, anim 20h, combo_end, stance 10h..1Fh frames
+FFB1E640 motaro_react_jump_kick # grunt, shake 6/6, knocked back 5.0, anim 20h, stance 10h..1Fh frames (seen: tools/inputs/moves/motaro_jump_kick, P2 poked to the boss)
+FFB1F650 motaro_react_kombo_10 # corner_pushback 2, shake 6/6, knocked back 4.0, anim 20h
+FFB200C0 kahn_react_hit      # hit_sound_hard, shake, grounded: knocked back 4.0, anim 1Ch (in the air: kahn_react_knock_up) (seen: tools/inputs/moves/kahn_close_hp, P2 poked to the boss)
+FFB202D0 kahn_react_shadow_kick # shake 6/6, then kahn_react_knock_up
+FFB203A0 kahn_react_knock_up # knocked up (x 4.0, yvel -3.0), then FFAF1370; Motaro's 7 enters at FFB203E0
+FFB1FC90 kahn_react_tele_upper # blood_effect 1, shake 6/6, knocked up (x 2.0, yvel -0Ch), then FFAF1220 (seen: tools/inputs/moves/kahn_tele_upper, P2 poked to the boss)
+FFB20530 kahn_react_kombo    # grounded: knocked back 3.0, anim 1Ch (in the air: kahn_react_knock_up)
+FFB20040 kahn_react_knock    # grounded: FFAEE340 at 4.0 (in the air: kahn_react_knock_up)
+FFB1FEF0 kahn_react_kombo_10 # shake 6/6, grounded: FFAEE340 at 5.0 (in the air: kahn_react_knock_up)
+FFB207F0 kahn_air_check      # in the air: kahn_react_knock_up instead of returning (pops the return)
+FFB1FB20 kahn_collapse       # fighter_collapse for Kahn (kahn_table 12h): anim 3001Eh, shake_6_6, then FFB20AD0
+FFB1FA60 motaro_collapse     # fighter_collapse for Motaro (motaro_table 12h): anim 3001Eh, then FFB20AD0
 # Session 75: the winning-streak table (enter_initials): CMOS page C0h at 140C000, 15 records of 9 bytes (one per
 # 16-bit CMOS word, 90h bits each): 3 initials (letter - 41h), wins (16 bits), a long; checksum word at 140C870
 0140C000 streak_table
@@ -2376,7 +2383,7 @@ FFB781C0 bookkeeping_menu    # test menu: "BOOKKEEPING" title (FFB89400), its it
 FFBC0450 hardware_info_screen # test menu "HARDWARE INFORMATION" (FFBC1C30: "Midway Manufacturing", "WOLF UNIT", "DATE OF
                              # MANUFACTURE: <month>", the counters 10BAD60 / 10BAD80 / 10BADA0 as day / year ...)
 FFAE4D50 level_change_sounds # (FFAE3EC0) sounds 84h, then 85h three times 38h frames apart, then 86h
-FFB42B70 fx_proc_11c         # process 11Ch (+ FFA27BC0 and FFB434F0 processes), after 30h frames sound 94h and image
+FFB42B70 mercy_fx            # process 11Ch (+ FFA27BC0 and FFB434F0 processes), after 30h frames sound 94h and image
                              # FFD70BB0 centred at the top
 FF813630 human_side          # A0 = 1 when only P1 plays (or none), 2 when only P2; both playing: fatal_mk_lock 1
 FF9C0440 attract_vs_fight    # attract: a random pair of 13h (FF9C08F0: p1_char, p2_char), vs_screen, then a demo fight
@@ -2402,9 +2409,9 @@ FFA8A7B0 vs_match_count      # VS screen: the image FFD5D730 and match_count (ca
 FFA64AE0 mode_join_labels    # mode select: "PLAYER n / JOIN IN" text per side (FFA64110 / FFA64248, others for a side
                              # already playing), none with free play (adj 12h)
 # Session 75: hidden fighters' specials (make specials skips them), by their move-table stubs (tools/moves.py inputs)
-FFA4FE30 mileena_ff_lkhp     # Mileena F F +LK+HP (move_table_2 19h; her teleport kick)
+FFA4FE30 mileena_ff_lkhp     # Mileena F F +LK+HP (move_table_2 19h; her teleport kick); F F +LK: action 218h then mileena_ff_air (seen: moves/mileena_fflk)
 FFA4F350 mileena_bbd_hkhp    # Mileena B B D +HK+HP (move_table_2 1Ah; her roll)
-FFA9DD80 mileena_sais         # Mileena HP held and released (move_table_3 29h; the sais)
+FFA9DD80 mileena_sais        # Mileena HP held and released (move_table_3 29h; the sais); action 24h then 604h, attack 17h (seen: moves/mileena_sais, HP held 200 frames)
 FFABFC60 ermac_bdb_hk        # Ermac B D B +HK (move_table_1 1Ch; action 11Dh; the telekinetic slam)
 FFA51C50 ermac_db_hp         # Ermac D B +HP (move_table_2 1Bh; the teleport punch)
 FFA9DBA0 csubzero_df_lp      # classic Sub-Zero D F +LP (move_table_3 2Ah; the ice ball)
@@ -2442,7 +2449,7 @@ FFB4C060 proj_hit_shake      # 0Ah: object 114h with shake 80008h
 FFB48B10 sektor_fatality_fx  # 0Ch: shake 90009h, objects FFB48DC0, processes 201h
 FFB48060 reaction_fx_proc    # 0Eh: (react_kombo_14/15/16/19/uppercut) kill 116h, then random chances ...
 FFB4E9B0 missile_puff_2      # 0Fh
-FFB46730 misc_spawner_18     # 14h: process 18h ... then pieces at random speed
+FFB46730 body_explode_spawner # 14h: process 18h ... then pieces at random speed
 FFB458A0 body_explode_flash  # 15h: (kano_fatality_a ...) sounds 0, 1, shake C0012h, pieces_spray FFB45B30, screen_flash
 FFB456D0 body_explode        # 18h: (stryker_fatality_b and other fatalities) sounds 0, 1, shake C0012h, pieces_spray FFB45B30
 FFB437C0 misc_shake_burst    # 1Ah: shake 6000Ah, process 100h, three pieces
@@ -2450,7 +2457,7 @@ FFB43690 blood_pieces_spray  # 1Bh: blood_effect, pieces_spray FFB45B30
 FFB44C10 misc_image_62       # 16h: sound 62h, image FFD70A90 centred
 FFB44700 misc_image_95       # 1Ch: sound 95h, image FFD78C70
 FFB4BCD0 morph_smoke_puff    # 1Eh: object 10Dh at z 51h + 86h..90h up, shake 80008h (morphs, teleports, babality, friendship)
-FFB45FA0 misc_spawner_19     # 1Fh: process 18h/19h, then pieces at random positions (smoke_round_start, kode_unlock)
+FFB45FA0 puff_spawner        # 1Fh: process 18h/19h, then pieces at random positions (smoke_round_start, kode_unlock)
 FFB42880 jax_fatality_b_fx   # 21h: processes 201h at y 900000h + 10h steps
 FFB421E0 cyrax_fatality_a_fx # 22h: body_explode-like (sounds 0, 1, shake C0012h, pieces_spray FFB45B30)
 FFB42060 cyrax_fatality_b_fx # 23h
@@ -2609,16 +2616,16 @@ FFAD0340 realm_ship2_respawn # realm_ship_killed's process: realm_ship2_create a
 FFAD0BC0 realm_formation_sway # realm_enemies_create's process: realm_formation_x +1 every 2 frames to 9Bh, then back; 10B9050 / 10B9060 step ...
 FFAD4130 realm_explosion_anim # realm_explosion's process: object FFD690A0 at A9, images FFD69130 / 1C0 / 250 ... 2 frames each
 FFAD4690 realm_burst_anim    # realm_burst's process: object FFD69370 at A9, images FFD69400 / 490, 2 frames each, removed
-FFAD6B60 ermac_fat_a_victim  # ermac_fatality_a's process (as the victim): camera_follow, react_7A_land, react_pop_up / react_drop_land / ermac_fat_a_slam repeated ...
+FFAD6B60 ermac_fat_a_victim  # ermac_fatality_a's process (as the victim): camera_follow, react_ermac_bdb_hk_land, react_pop_up / react_drop_land / ermac_fat_a_slam repeated ...
 FFADA5F0 stryker_ff_hkbl_victim # stryker_ff_hkbl's process (as the victim): fighter_jump0 (-8.0, -6.0, 0.8000), 20h damage (/4 after 3 hits), FFAF1370
 FFADB2E0 liukang_lk_hold_drop # liukang_lk_hold_air's process (as the victim): unless grounded, fighter_jump (0, 0, 0.6000) via FFAF1130
 FFAEAF50 react_high_punch_block # react_high_punch's block path: block_count limit 6, push 4 ...
 FFAEAF80 react_low_punch_block # react_low_punch's block path: block_count limit 5, push 3; back to the wall: the attacker gets corner_pushback_hop ...
 FFB42610 cyrax_fat_a_fx_low  # cyrax_fatality_a_fx's process: A10 + 20h lines, FFB42670
-FFB434F0 fx_11c_fade         # fx_proc_11c's process: kills process 12h, fade_out_proc (101h), palette_fade_c FFB05330, FFB54100
-FFB461A0 misc_19_puff        # misc_spawner_19's piece: puff_obj z 51h nudged randomly (+-18h, 20h-60h up), yvel -1.0 to -4.0, xvel +-1.8000, FFB469D0
+FFB434F0 mercy_fx_fade         # mercy_fx's process: kills process 12h, fade_out_proc (101h), palette_fade_c FFB05330, FFB54100
+FFB461A0 puff_spawner_piece  # puff_spawner's piece: puff_obj z 51h nudged randomly (+-18h, 20h-60h up), yvel -1.0 to -4.0, xvel +-1.8000, FFB469D0
 FFB46600 jade_df_lk_puff     # jade_df_lk_fx's process: puff_random, anim_play_b FFB4EEB0 (4), deleted
-FFB46870 misc_18_puff        # misc_spawner_18's piece: puff_random, yvel -1.0 to -4.0, xvel +-2.0, anim_play_b FFB4EEB0 (4), deleted
+FFB46870 body_explode_puff   # body_explode_spawner's piece: puff_random, yvel -1.0 to -4.0, xvel +-2.0, anim_play_b FFB4EEB0 (4), deleted
 FFB492F0 sektor_fat_fx_piece_fwd # sektor_fatality_fx's piece: speed 1.0-2.0 forward, then as sektor_fat_fx_piece
 FFB49390 sektor_fat_fx_piece # sektor_fatality_fx's piece: speed 1.0-2.0 back, gravity 0.2000-0.6000, falls to floor_y (+10h), bounces 3 (piece_fall)
 FFB4FA20 piece_fall_land     # pieces_spawn's process (114h): piece_fall to floor_y, then its landing kind (+230h) from FFB4FEB0: piece_land_bounce / _stop / _bounce2 / _slide
@@ -2692,6 +2699,11 @@ FF96E990 colour_scale        # A0 = 15-bit colour, each 5-bit channel x A1 >> 5 
 FFAFFD30 opp_proc_restart    # kill the opponent's fighter process (id 300h, 301h for P2's), restart it at an entry
                              # (opp_process_set_entry), proc +210h bit 2 set (attack_check, FF825C30)
 FFB5F9C0 anim_play_sleep     # anim_play, then process_sleep A1 (victory poses)
+FFB5FB00 fighter_collapse    # falls down for good: landing with proc +210h bit 6 (FF9CD580; partner_enter sets it on the
+                             # fighter tagged out in 2 on 2) and the last step of many fatality victims (scorpion_fat_b_step,
+                             # kabal_fat_b_victim, stryker_fat_a_pieces ...): fighter_palette, free_x, fighter_stop;
+                             # bosses char_case_inline 12h (kahn_collapse / motaro_collapse); others char anim 47h, anim 1Eh's
+                             # last frame, nudge by char_word FFB5FE60, shake_6_6, no shadow
 FFA6AFD0 picker_fighter_proc # fighter select: a fighter's stance object (id 15Fh) beside the picker, animated
 FFB57F60 sound_pick_1F0F     # one of two sounds at random (1F0Fh / 73h ...) (finishers, reactions)
 FFA0AC70 kabal_fat_b_step    # kabal_fatality_b's frame step (FFA0AE60, anim_step, 4 frames)
@@ -2856,7 +2868,7 @@ FF9A11B0 match_wins_show_bb  # (fight_start) match wins at 700BBh
 FF9AFB20 fighters_both       # A? = p1_obj / p2_obj (sektor_fatality_fx)
 FF9B8B40 throw_hold_victim   # (throw_grab_start) push_off_40, opp_stop, its palette, attached object deleted, entry set
 FF812DA0 stage_music         # music per stage (sound_send of FF812F70[stage], FF813120 after round 1), none with kode
-                             # flag 1 (round_setup, fx_proc_11c)
+                             # flag 1 (round_setup, mercy_fx)
 FF815BA0 match_win_count     # the round's winner (round_end 1 / 2) when human: p1/p2_match_wins + 1
 FF81EE80 display_irq_video   # display_irq_regs' part: two register sets, 105xxxx
 FF81EFA0 display_irq_check   # fatal_lockup when the video state is bad
@@ -2900,21 +2912,21 @@ FFB9E5A0 circle_plot         # text_draw_proc_pick's A7 (not a process): plots a
 FFB9E720 circle_fill         # text_draw_proc_pick's A7 when A6 bit 10h (not a process): fills a circle with FILL XY rows (A1 centre)
 FFA9CB40 ermac_db_lp         # Ermac D B +LP (move_table_3 2Ch; action 27h; the fireball, thrown with char 19h's
                              # projectile anim 17h, process FFA9CFB0)
-FFA9CFB0 ermac_fireball_proc # ermac_db_lp's process: unless opp_action_507, forward 13.0, projectile_fly 19h; char sound 0Dh on a hit ...
+FFA9CFB0 ermac_fireball_proc # ermac_db_lp's process: unless opp_jump_kicked, forward 13.0, projectile_fly 19h; char sound 0Dh on a hit ...
 FFAB1FB0 subzero_dbf_hp      # Sub-Zero D B F +HP (subzero_hp's inline check FF9D9E70; move_table_3 6): the ice shower
                              # at +60h (opp_is_right side)
 FFAB1FE0 subzero_dfb_hp      # Sub-Zero D F B +HP (inline check FF9D9F40; move_table_3 7): the ice shower at -60h
 FFAAB6A0 cyrax_ff_hk         # Cyrax F F +HK with LK held (cyrax_hk's inline check FF9D97F0, mask 204000h;
                              # move_table_3 10h): bomb, table FFAABCB0
 FFAAB6E0 cyrax_hk_vs_607     # cyrax_hk with the opponent's action 607h (move_table_3 0Fh): bomb, table FFAABCF0
-FFA5A120 cyrax_bl_air        # cyrax_bl's second check (height 30h; move_table_2 9): move_begin_air, action 209h
-FFAC58C0 jax_lk_hold         # jax_lk_up's release check (move_table_1 7): action 113h
+FFA5A120 cyrax_bl_air        # cyrax_bl's second check (height 30h; move_table_2 9): move_begin_air, action 209h; D F +BL on the ground with the opponent in the air (rising, or 30h+ above its ground) (seen: moves/cyrax_bl_air)
+FFAC58C0 jax_lk_hold         # jax_lk_up's release check (move_table_1 7): action 113h; then 604h (seen: moves/jax_lk_hold, LK held 250 frames)
 FFAC94D0 close_hp_special    # close_hp's check (move_table_1 3): the opponent's damage halved (call_as_opponent)
 FFAA5380 kabal_spin_hit      # kabal_bbb_rn (the spin): not vs a boss, attack 13h each frame; a hit: sound 207h, the
                              # victim spun at Kabal's position
 FFAA0A20 spear_rope_obj      # scorpion_bb_lp: the spear's rope object aligned to Scorpion (-D0h, 12h)
 FFB2E440 cpu_special_28      # CPU: move_dispatch_3 28h (or 16h)
-FFA50540 mileena_ff_air      # mileena_ff_lkhp in the air: attack 15h, action 627h, the dive kick (xvel 0.5 / A.0 ...)
+FFA50540 mileena_ff_air      # mileena_ff_lkhp in the air: attack 15h, action 627h, the dive kick (xvel 0.5 / A.0 ...); seen (moves/mileena_fflk)
 FFA520D0 scorpion_tele_air   # scorpion_db_hp: the teleport's air part (push_off_3, free x cleared, ...)
 FFA52390 scorpion_tele_hit   # scorpion_db_hp: attack 17h on landing, the victim knocked
 FFAB2E30 jax_bf_hplplk_hit   # jax_bf_hplplk / jax_ffbb_hplplk: anim 24h steps, side process, knocked back 4.0
@@ -2929,45 +2941,45 @@ FFB3E720 misc_2B_sounds      # misc 2Bh (no spawn site seen): sound_send 43h, 63
 FFB3F600 sound_68_69_6a      # sounds 68h, 69h, 6Ah 40h frames apart
 # Session 75: cpu_react handlers (table FFB2BF20 per char -> per action high byte -> low byte), named by the
 # opponent action(s) they answer (first one in the name); kahn_ / motaro_ for chars 19h / 18h
-FFB1B6D0 kahn_vs_14          # cpu_react for action 14
-FFB1BAF0 kahn_vs_11C         # cpu_react for action 11C
-FFB1BBB0 kahn_vs_62F         # cpu_react for action 62F
-FFB1BC40 kahn_vs_620         # cpu_react for action 620
-FFB1D650 motaro_vs_235       # cpu_react for action 235
-FFB1D800 motaro_vs_32F       # cpu_react for action 32F
-FFB1DA30 motaro_vs_33E       # cpu_react for action 33E
-FFB1DC90 motaro_vs_32D       # cpu_react for action 32D
-FFB1DF40 motaro_vs_120       # cpu_react for action 120
-FFB1E120 motaro_vs_12F       # cpu_react for action 12F
-FFB1E170 motaro_vs_122       # cpu_react for action 122
-FFB1E220 motaro_vs_123       # cpu_react for action 123
-FFB30400 cpu_vs_225          # cpu_react for action 225
-FFB305C0 cpu_vs_D            # cpu_react for action D
-FFB30C80 cpu_vs_B            # cpu_react for action B
-FFB31690 cpu_vs_26           # cpu_react for action 26
-FFB324A0 cpu_vs_11D          # cpu_react for action 11D
-FFB32D00 cpu_vs_1F           # cpu_react for action 1F
-FFB32DE0 cpu_vs_15           # cpu_react for action 15
-FFB33D20 cpu_vs_62E          # cpu_react for action 62E
-FFB33D40 cpu_vs_234          # cpu_react for action 234
-FFB33E20 cpu_vs_622          # cpu_react for action 622
-FFB33E80 cpu_vs_62C          # cpu_react for action 62C
-FFB33F40 cpu_vs_23C          # cpu_react for action 23C
-FFB34010 cpu_vs_232          # cpu_react for action 232
-FFB34100 cpu_vs_231          # cpu_react for action 231
-FFB341B0 cpu_vs_235          # cpu_react for action 235
-FFB34340 cpu_vs_62A          # cpu_react for action 62A
-FFB343F0 cpu_vs_224          # cpu_react for action 224
-FFB348E0 cpu_vs_227          # cpu_react for action 227
-FFB34A30 cpu_vs_230          # cpu_react for action 230
-FFB34C20 cpu_vs_222          # cpu_react for action 222
-FFB34C50 cpu_vs_228          # cpu_react for action 228
-FFB35FA0 cpu_vs_12D          # cpu_react for action 12D
-FFB36DD0 cpu_vs_121          # cpu_react for action 121
-FFB37970 cpu_vs_39           # cpu_react for action 39
-FFB37B70 cpu_vs_36           # cpu_react for action 36
-FFB380C0 cpu_vs_38           # cpu_react for action 38
-FFB39000 cpu_vs_3B           # cpu_react for action 3B
+FFB1B6D0 kahn_vs_liukang_fflp # 14h: Liu Kang F F +LP+LK (liukang_ff_lplk)
+FFB1BAF0 kahn_vs_stryker_bfhp # 11Ch: Stryker B F +HP (stryker_bf_hp)
+FFB1BBB0 kahn_vs_sheeva_du_end # 62Fh: the end of Sheeva D U (sheeva_du)
+FFB1BC40 kahn_vs_boss_hit    # 620h: hit by a boss blow (react_motaro_attack_1 / react_kahn_attack_2)
+FFB1D650 motaro_vs_60C       # 60Ch: landing from a jump attack (jump_kick / jump_punch) (cpu_react's lists run into each other: 0xxh entry 2Bh+ = 1xxh, 1xxh 21h+ = 2xxh, 2xxh 20h+ = 6xxh; Motaro: 1xxh = 2xxh, 2xxh 1Ah+ / 3xxh = 6xxh; session 78)
+FFB1D800 motaro_vs_boss_hit  # 620h: the opponent hit by a boss blow (react_motaro_attack_1 / react_kahn_attack_2)
+FFB1DA30 motaro_vs_sheeva_du_end # 62Fh: the end of Sheeva D U
+FFB1DC90 motaro_vs_61E_622_627 # 61Eh (mileena_bbd_hkhp / stryker_ff_hkbl), 622h (tele_upper_hit_chk), 627h (mileena_ff_air)
+FFB1DF40 motaro_vs_jump_attack # 200h / 201h: jump kick / jump punch
+FFB1E120 motaro_vs_sheeva_du # 20Fh: Sheeva D U
+FFB1E170 motaro_vs_special   # 202h-219h except 203h, 20Fh: the 2xxh specials
+FFB1E220 motaro_vs_203       # 203h (sindel_bbf_hk, move2_0B_air)
+FFB30400 cpu_vs_605          # 605h (jade_df_lk, nightwolf_charge); seen in make cpuvs
+FFB305C0 cpu_vs_cyrax_ffhk   # Dh: Cyrax F F +HK (cyrax_ff_hk, action Dh)
+FFB30C80 cpu_vs_sindel_air_dflk # Bh: Sindel D F +LK in the air (sindel_df_lk, action Bh)
+FFB31690 cpu_vs_csubzero_dblk # 26h: classic Sub-Zero D B +LK (csubzero_db_lk, action 26h)
+FFB324A0 cpu_vs_ermac_bdbhk  # 11Dh: Ermac B D B +HK (ermac_bdb_hk, action 11Dh)
+FFB32D00 cpu_vs_kitana_air_fan # 1Fh: Kitana F F +HP+LP in the air (kitana_ff_hplp, action 1Fh; 1Eh on the ground)
+FFB32DE0 cpu_vs_liukang_air_fireball # 15h: Liu Kang F F +LP+LK / +HP+LK in the air (liukang_ff_lplk/hplk, action 15h)
+FFB33D20 cpu_vs_throw_leap_land # 62Eh: a thrown victim landing (throw_leap_land)
+FFB33D40 cpu_vs_614          # 614h (stryker_fb_lp)
+FFB33E20 cpu_vs_tele_upper_rise # 622h: Sektor/Smoke F F +LK rising (tele_upper_hit_chk)
+FFB33E80 cpu_vs_jax_ffhklk_end # 62Ch: the end of Jax F F +HK+LK (jax_ff_hklk)
+FFB33F40 cpu_vs_61C          # 61Ch (nightwolf_df_hp); seen in make cpuvs
+FFB34010 cpu_vs_612          # 612h (liukang_ff_hklk); seen in make cpuvs
+FFB34100 cpu_vs_611_62D      # 611h (sonya_bbd_hk), 62Dh (kano_fdf_hklk); seen in make cpuvs
+FFB341B0 cpu_vs_615_623      # 615h (kahn_no_override), 623h (spear_pull_in); seen in make cpuvs (623h)
+FFB34340 cpu_vs_ermac_bdbhk_end # 62Ah: the end of Ermac B D B +HK (ermac_bdb_hk)
+FFB343F0 cpu_vs_604          # 604h (action_604: after throwing a projectile) and 629h (stryker_bf_hp); seen in make cpuvs for many chars (cpu_react's lists run into each other: 0xxh entry 2Bh+ = 1xxh, 1xxh 21h+ = 2xxh, 2xxh 20h+ = 6xxh; Motaro: 1xxh = 2xxh, 2xxh 1Ah+ / 3xxh = 6xxh; session 78)
+FFB348E0 cpu_vs_bombed       # 607h: the opponent stunned by Cyrax's bomb (react_cyrax_bb_lk)
+FFB34A30 cpu_vs_610          # 610h; seen in make cpuvs (Sub-Zero)
+FFB34C20 cpu_vs_602_61D_61E  # 602h (kano_cannonball, xvel_damp_8), 61Dh (liukang_lk_hold_air), 61Eh
+FFB34C50 cpu_vs_608_618      # 608h (sonya_leg_grab), 618h (kano_df_hplk); seen in make cpuvs (618h)
+FFB35FA0 cpu_vs_kunglao_ud_hk # 20Ch: Kung Lao U D +HK (kunglao_ud_hk); seen in make cpuvs 09_01
+FFB36DD0 cpu_vs_jump_attack  # 200h / 201h: jump kick / jump punch
+FFB37970 cpu_vs_10E          # 10Eh: uppercut
+FFB37B70 cpu_vs_jump_up_attack # 10Bh / 10Ch: jump-up kick (jump_up_kick) / kunglao_du_attack; seen in make cpuvs
+FFB380C0 cpu_vs_10D          # 10Dh: sweep (B+LK)
+FFB39000 cpu_vs_110          # 110h (sonya_leg_grab)
 # Session 75: anim_step commands (words 0-0Fh in a script; table FF9BA690). 0 ends the script.
 FF9BAF50 anim_cmd_goto       # 1: A9 = the next long (jump in the script)
 FF9BAF80 anim_cmd_flip_x     # 2: obj_flip_x
@@ -3011,7 +3023,7 @@ FF808AB0 start_press_10      # game_state 10h: FF811BE0
 FF809270 start_side_new      # side state 0: credits_short_start; in fighter select (4) -> FFA67A30, else FF809570
 FF809360 start_side_2        # side state 2: by play_mode (FF809430 credits_short_continue, start_2on2, tournament_proc)
 FF809430 start_side_2_normal
-FF808D10 start_side_3        # side state 3: by play_mode (FF808DE0 / FF808EE0)
+FF808D10 start_side_3        # side state 3: by play_mode (FF808DE0 / FF808EE0); both check for random_select_proc
 FF808DE0 start_side_3_normal
 FF808EE0 start_side_3_2on2
 FF80B050 team_round_draw     # team_fighter_down case 2: kode battle -> time_is_up, else health_outcome
@@ -3145,7 +3157,7 @@ FFAECE30 react_quake         # opp process entry from sheeva_stomp / jax_lk_hold
 FFAF21A0 anim_play_repeat    # anim_play A10 times (A9 kept), returns through the process stack
 FFAB4DD0 proj_flip_keep      # copies opp obj/proc from A6's process, obj_flip_x then obj_nudge so the object keeps its place
 FFA05D80 smoke_fat_a_fall    # (loop) anim_tick, gravity 8000h until ground_y, then a sound (8/9 alternating) and xvel halved; returns by JUMP A10
-FFA255A0 fatality_pieces_loop # stryker_fatality_a / nightwolf_fatality_b: palette_temp FFDCD590, A11 times: spawn_misc_proc 14h (misc_spawner_18), kill process 18h, anim_play 4
+FFA255A0 fatality_pieces_loop # stryker_fatality_a / nightwolf_fatality_b: palette_temp FFDCD590, A11 times: spawn_misc_proc 14h (body_explode_spawner), kill process 18h, anim_play 4
 FFA33EF0 fatality_objs_create # (fatality_blood_proc) sound_group_9, no shadow, up to 14h objects from the char_long list FF8C3F00 aligned to A8, z 14h down
 FFB112B0 blood_spray_drop    # process from blood_hit / blood_high_kick: blood_drop_create2 16 px up, random yvel up, xvel forward 3..5, anim FFB133B0
 FFAD51D0 realm_star_create   # one realm_stars star: box object B0Bh at random x 0..18Fh, y 0..FDh, yvel 2..4
@@ -3182,7 +3194,7 @@ FFB11F10 blood_drop_spawn_flip # blood_drop_spawn with blood_drop_proc_flip: pro
 FFB28430 cpu_crouch_now      # action 302h, stop, face, crouch anim 4 (anim_play 1)
 FFB28680 cpu_block_now       # face_opponent, block_begin, hold the block 80h frames ...
 FFB36280 cpu_ans_wait_face   # cpu_vs_cyrax_fdbl answer: wait up to 10h frames for facing_opponent, cpu_turn if not, stance 10h
-FFB36E30 cpu_ans_121         # cpu_vs_121 answer: opponent coming / within 40h / attacking -> cpu_block_now, else cpu_projectile_go; airborne low opponent -> FFB372E0
+FFB36E30 cpu_ans_121         # cpu_vs_jump_attack answer: opponent coming / within 40h / attacking -> cpu_block_now, else cpu_projectile_go; airborne low opponent -> FFB372E0
 FFB2A0C0 cpu_crouch_upper    # stance 10h, crouch, sleep 8, uppercut unless the opponent is finishable
 FFB27FB0 cpu_jump_away_or_at # edge distances: cpu_jump_back_do toward the far wall else cpu_jump_at (swapped by side)
 FFB37A10 cpu_ans_crouch_block # crouch, hold the block 80h, then try uppercut / sweep
@@ -3263,7 +3275,7 @@ FFA0AD40 kabal_fat_b_play_b  # anim_play_b on the A10 object (A11 its script), t
 FFA0AE60 kabal_fat_b_step_b  # anim_step_b on the A10 object (A11 its script)
 FFB31DF0 cpu_cond_near_F0    # cpu_run_until condition: C (FFB29B40) when x_distance < F0h
 FFB31F50 cpu_cond_near_B0    # cpu_run_until condition: C when x_distance < B0h, else FFB33950
-FFAD8880 react_78_tick       # (loop step) sleep 1, anim_tick, +310h frames left; 0 -> loc_FFAF2300 (the reaction's end)
+FFAD8880 react_csubzero_db_lk_tick # (loop step) sleep 1, anim_tick, +310h frames left; 0 -> loc_FFAF2300 (the reaction's end)
 FFAD89D0 side_x07_find       # process_find 807h (side 1) / 707h (side 2)
 FFACBDE0 jump_attack_grab_pos # air grab: opponent flags_set_4 (unless +230h), on the ground, moved onto the opponent, flipped, nudged -40h
 FFAA0D00 spear_nudge_pair    # obj_nudge (0, A1) on the A10 and A11 objects, sleep 2, through the process stack
@@ -3334,7 +3346,7 @@ FFB374B0 cpu_cond_opp_50A_air # cpu_run_until condition: C when the opponent's a
 FFB36AE0 cpu_ans_wait_block  # wait up to 30h frames for FFB29920 (opponent doing a 2xxh special ...), then cpu_block_now
 FFAEE600 react_history_add   # the part of react_common after hit_count_inc (+360h into the hit history ...)
 FFAEEBA0 opp_hit_history_add # on the opponent: +360h = A7, react_history_add (liukang_lk_hold_air, sonya_leg_grab)
-FFAD7980 react_7A_land       # (ermac_fat_a_victim, react_7A) anim 20h + sound group 2 (react_anim_20), yvel -2.0, obj_shake 30003h
+FFAD7980 react_ermac_bdb_hk_land # (ermac_fat_a_victim, react_ermac_bdb_hk) anim 20h + sound group 2 (react_anim_20), yvel -2.0, obj_shake 30003h
 FFAD7A70 react_anim_20       # char_anim_at 20h, sound group 2
 FFAC0B00 jade_glow_wait      # (loop step) sleep 3; the A10 process's +210h bit 2 still set -> JUMP A11, else its palette back and FFAC7710
 FFAC0C00 jade_glow_pal_back  # fighter_palette for the A10 process
@@ -3442,7 +3454,7 @@ FF816650 endurance_clear     # 10622D0, 10622B0 (the endurance list) and human_s
 FF812330 count_if_1          # A0 + 1 when A1 == 1 (humans_playing)
 FF8079C0 image_blit_regs_b   # A3 = image +20h, A4 = (A4 & FFFFh) | +40h, A2 = +0 (bg_block_obj)
 FFB389C0 cpu_vs_roundhouse_2 # (cpu_vs_roundhouse, low skill...) opponent 104h (LK) -> cpu_crouch_block; attack 8 coming -> FFB28310 else cpu_sweep
-FFB34E90 cpu_cond_opp_low_air # C when opp_height <= 40h (cpu_vs_228's wait)
+FFB34E90 cpu_cond_opp_low_air # C when opp_height <= 40h (cpu_vs_608_618's wait)
 FFB1BE90 kahn_cond_opp_620   # cpu_wait_until_2 condition: opponent action 620h -> FFB20920 else FFB20940
 FFB1BF20 kahn_chance_4B      # random_permille 4Bh
 FFAFEEC0 do_attack_behind    # move_sweep: move_begin, draw_behind, then do_attack's body
@@ -3484,7 +3496,7 @@ FF9E0FA0 hp_lp_held_exactly  # buttons_held_exactly HP+LP (10010h / 101000h) (pr
 FF9D8230 fin_in_range_50     # finisher input check: x_distance <= 50h, then the mercy / finisher checks
 FF9D8290 fin_mercy_given     # finisher input check: mercy_given (FF9F1AC0) set (animalities), then the no_finishers / no_blood checks
 FF9F1AC0 mercy_given_test    # check_pass when mercy_given
-FF96D410 palette_fade_c      # palette fader with step table FF96DBE0 (fx_11c_fade)
+FF96D410 palette_fade_c      # palette fader with step table FF96DBE0 (mercy_fx_fade)
 FF96D140 palette_fade_b      # palette fader with step table FF96DF80 (fade_in_screen, streaks_screen)
 FF96C1E0 palette_fade_ramp   # palette fader with step table FF96C250 (2B4h down by 8)
 FF96BC30 screen_fade_out     # fade_out_all, then sleep A10 frames (0: none), FF96EB70
@@ -3501,7 +3513,7 @@ FFA4E3E0 anim_play_3_ret     # anim_play 3, returns through A11 (jax_friendship)
 FFA3F000 kill_id_9           # process_kill_id 9 (cyrax / smoke animality)
 FFA3EEA0 opp_no_shadow2      # flags_no_shadow as the opponent
 FFA3EE60 opp_camera_follow   # camera_follow as the opponent
-FFA9CF10 opp_action_507      # C when the opponent's action is 507h (ermac_db_lp: a faster fireball)
+FFA9CF10 opp_jump_kicked      # C when the opponent's action is 507h (ermac_db_lp: a faster fireball)
 FFA84C30 tower_table_get     # A0 = long A11 of the table at A0
 FFA84860 tower_flash_step    # obj_set_palette, sleep 2, JUMP A10
 FFA6DDA0 team_pal_step       # obj_set_palette, sleep 2, through the process stack
@@ -3684,27 +3696,27 @@ FFB36DB0 cpu_ans_block       # cpu_block_now (cpu_vs_stryker_ffhk's answer)
 FFB36610 cpu_ans_block_2     # cpu_block_now (cpu_vs_scorpion_dbhp's answer)
 FFA93F90 obj_insert_stub     # JA obj_insert_a8 (vs_kode_icons)
 FF8172B0 round_setup_nop     # RETS (round_setup)
-FFB4CEC0 misc_07_burst       # misc_proc_table 07h (dptr_FFB5E080, +230h = the spawner): id 10Ch, six ptr_FFB4D160 processes ...
-FFB4DAB0 misc_10_spark       # misc_proc_table 10h (proj_dir_flip): id 10Bh, object FFB4DF90 at A10 nudged by A11, z 51h
+FFB4CEC0 robot_sparks       # misc_proc_table 07h (dptr_FFB5E080, +230h = the spawner): id 10Ch, six ptr_FFB4D160 processes ...
+FFB4DAB0 proj_flip_spark     # misc_proc_table 10h (proj_dir_flip): id 10Bh, object FFB4DF90 at A10 nudged by A11, z 51h
 FFB42650 misc_20_pieces      # misc_proc_table 20h (cyrax_anml_victim, jax_fat_a_anim): three piece_proc (A10 0, 200000h, 400000h)
-FFB417A0 misc_24_twice       # misc_proc_table 24h (kunglao_fat_a_close_in): FFB41880 now and after 18h frames
-FFB41880 misc_24_spawn       # process 201h trc_FFB419D0, FFB41C10 ...
+FFB417A0 kunglao_fat_a_fx    # misc_proc_table 24h (kunglao_fat_a_close_in): FFB41880 now and after 18h frames
+FFB41880 kunglao_fat_a_fx_proc # process 201h trc_FFB419D0, FFB41C10 ...
 FFB40E60 misc_25_rain        # misc_proc_table 25h (shake_burst_25): after 20h frames trc_FFB41050, then trc_FFB41330 every 0Ah frames
-FFB40C20 misc_26_spray       # misc_proc_table 26h (kabal_fat_a_victim): pieces_spray FFB45B30, shake 60010h, sounds 0 and 1
-FFB407D0 misc_28_pieces      # misc_proc_table 28h (shang_fat_a_victim): piece_proc processes at 70FFE0h, 70FFF0h, 700000h ...
-FFB3E160 misc_2C_spray       # misc_proc_table 2Ch (sonya_fat_b_victim): misc_20_pieces, pieces_spray FFB3E2B0
-FFB3D6C0 misc_2E_spray       # misc_proc_table 2Eh (cyrax_fat_b_explode): pieces_spray FFB3D790
-FFB3C700 misc_31_parts       # misc_proc_table 31h (mileena_fat_b_sparks): objects from FFB3CFE0 aligned and nudged (-40h, 40h), each a trc_FFB3C980 process
-FFB3C980 misc_31_part_fly    # a part: ground_y = floor_y - random 6, xvel back 0.A..3.A, obj_move_set ...
+FFB40C20 kabal_fat_a_spray   # misc_proc_table 26h (kabal_fat_a_victim): pieces_spray FFB45B30, shake 60010h, sounds 0 and 1
+FFB407D0 shang_fat_a_pieces  # misc_proc_table 28h (shang_fat_a_victim): piece_proc processes at 70FFE0h, 70FFF0h, 700000h ...
+FFB3E160 sonya_fat_b_spray   # misc_proc_table 2Ch (sonya_fat_b_victim): misc_20_pieces, pieces_spray FFB3E2B0
+FFB3D6C0 cyrax_fat_b_spray   # misc_proc_table 2Eh (cyrax_fat_b_explode): pieces_spray FFB3D790
+FFB3C700 mileena_fat_b_parts # misc_proc_table 31h (mileena_fat_b_sparks): objects from FFB3CFE0 aligned and nudged (-40h, 40h), each a trc_FFB3C980 process
+FFB3C980 mileena_fat_b_part_fly # a part: ground_y = floor_y - random 6, xvel back 0.A..3.A, obj_move_set ...
 FFB3BE00 throw_praise        # misc_proc_table 32h (throw_begin): after 45h frames a random "OUTSTANDING THROW !" / "SUPERB THROW !" ... with its sound, 40h frames
-FFB5E080 spawn_misc_07       # spawn_misc_proc 7, its +230h = this process
+FFB5E080 robot_dizzy_sparks       # spawn_misc_proc 7, its +230h = this process; Sektor's / Cyrax's entry (7, 8) of round_end_finish_him's char_jump_nz table FFB5DD60 while dizzy (seen: moves/robot_dizzy, P2 poked to Cyrax: blue sparks)
 FFB3EF80 misc_2B_drop        # (misc_2B_sounds) yvel A0, sleep 2, then gravity 3000h until ypos >= 4Dh ...
 FFB4B4C0 banner_scale_pos    # finish_her_banner: x = C7h - (A11 / (A9 & FFFFh)) / 2, y = 4Eh - (A10 / (A9 >> 16)) / 2 (centred while scaling)
 FFB4CCC0 bomb_blast_spark    # cyrax_bomb_blast(_2): id 10Bh, object FFB4DF90 at A10's position nudged (0, 30h), z 4Eh ...
 FFB73A00 diag_random_word    # diag_procs_start: 10BA570h = 7FFFh, then every 6 frames a random word of FFB73BF0 (random_seed & 1Fh)
 FFB50AC0 piece_land_hop      # piece_land_stop: xvel random back, obj_move_set Dh 4000h 2, then yvel 0 ...
 FFB47F10 health_fill_step    # health_fill_proc: p1_health (and 105EC90h) = min(A8, A10), p2 = min(A8, A11)
-FFB46AE0 puff_random         # puff_obj z 51h nudged random +-20h, 0..70h up, inserted (jade_df_lk_fx, misc_spawner_18)
+FFB46AE0 puff_random         # puff_obj z 51h nudged random +-20h, 0..70h up, inserted (jade_df_lk_fx, body_explode_spawner)
 FFB419D0 misc_24_pieces      # three piece_proc (A10 100000h, 300000h, 500000h)
 FFB50330 piece_land_bits     # piece_land_bounce: object FFD6FFD0 at A10, process 113h loc_FFB50250 (A9 FFB51490), ground_y copied
 FFB41050 misc_25_drops       # FFB41200 three times 14h frames apart, sounds 24h, 25h ...
@@ -3749,7 +3761,7 @@ FFB79950 menu_layout_next_y  # A13 +120h += +130h (next line's y)
 FFB73F30 diag_pal_cycle      # every frame: pal_queue_add 10BA550 (colour Bh, 4)
 FFB606C0 ejb_code_last       # next byte of A10 'D': pop A0, jump A11 (ejb_menu_enter)
 FFB54E90 danger_step         # ypos += A1, sleep 6, back to the caller (danger_proc)
-FFB41C10 misc_24_spray       # pieces_spray FFB41CD0
+FFB41C10 kunglao_fat_a_spray # pieces_spray FFB41CD0
 FFB81310 menu_box_get        # A0 / A1 (half width) / A2 / A3 = A13 +150h, +1C0h, +160h, +1A0h
 FFB7D530 menu_box_mid        # menu_box_xy, menu_box_wh, A6 = (A4 + A6) / 2, A5 = A6 (old)
 FFB7A220 audit_line_y        # A9's y = A13 +120h
@@ -3835,10 +3847,14 @@ FF9929E0 objs_list1_yvel     # every object of obj_list1: yvel = A1
 FF9AEBA0 opp_anim_step_a10   # anim_step on the opponent (A13 +170h) with A8 = A10, A11 kept through A9
 FFA5CE20 sindel_bbf_fast     # sindel_bbf_hk: |xvel| >= 6.0 and A13 +270h not 1 / 2 ...
 FFA5D060 sindel_bbf_accel    # xvel += A11, held at FFF80000h (-8.0) ...
-FFA5EDE0 sonya_bbd_hit       # sonya_bbd_hk: push_off_timer 3, every 7th call (A13 +250h) hit_sound_mid ...
+FFA5EDE0 sonya_bbd_hit       # sonya_bbd_hk: push_off_timer 3, every 7th call (A13 +250h) hit_sound_mid ...; seen: moves/close_sonya_bbdhk
 FFA5F080 sonya_bbd_opp_action # opponent's action (+1F0h) = 61Ah
 FFA70220 credits_screen_text # text FFA70370 (FFA70430 in game_state 3), credits_text, text_print
 FFA70060 credits_screen_proc # FFA70220, then redraw when credits_get changes (obj_list1 freed)
+FFA704F0 unref_tower_screen code # dead: its first instruction jumps to its own return (MMFM A12,A7 / EXGPC at FFA70F40); the
+                             # body: tower_screen_b, sound FFB5A110 36h, then by round_end / 10622D0: tower_scroll_up,
+                             # tower_wait_button, tower_scroll_wait (process 100h), the 105D870 / 105D8A0 scroll to 310h
+FFA70510 unref_tower_screen_body code # the dead code after unref_tower_screen's JR
 FFA70F70 tower_wait_button   # A0 frames (A13 +1E0h), cut short when tower_button_down
 FFA71080 tower_button_down   # C when a button (IN0 7070h) or IN 187FFA0 330000h is down
 FFA715B0 tower_objs_stop     # yvel 0 for A8 / A9 / A10, A8 y = A11, A9 / A10 y = their +20h
@@ -3871,7 +3887,7 @@ FFB25280 cpu_wait_proj_out   # cpu_wait_until_2 cpu_proj_out_check, up to 50h fr
 FFB28530 cpu_try_hk          # attack_test(0): would hit -> cpu_hk
 FFB2B070 cpu_walk_till_facing # face_opponent, cpu_walk_fwd_start, frames until facing_opponent ...
 FFB33B70 cpu_proj_geometry   # own_projectile_proc: A2 / A4 its image's size, A3 the object's x, A6 its +F0h ...
-FFB4D890 misc_07_spawner_is  # C when the spawner (A13 +230h) process's PC (+E0h) is loc_FFB5DC70
+FFB4D890 robot_sparks_check  # C when the spawner (A13 +230h) process's PC (+E0h) is loc_FFB5DC70
 FFB580D0 sound_pick_2b       # pick_random_inline of 2 (react_kombo_18)
 FFB67C60 initials_wait_release # each frame until no button of A13 +310h is down (IN0 187FF80) ...
 FFB67DD0 initials_end_check  # A11 = 1Ah (the END square): sound 1Ch, pop A0, jump A1
@@ -3936,8 +3952,8 @@ FF9AC9F0 credits_text_start  # credits_text_pick case: text FF9ADC50 when credit
 FF9ACA80 credits_text_free   # credits_text_pick case: text FF9ADD20
 FFA5C160 move2_0B_air        # move_table_2 0Bh (no stub, no input): move_begin_air, anim_alt 2, action 203h (as sindel_bbf_hk) ...
 FFAAE440 move3_08_proj       # move_table_3 8 (no stub, no input): action 7, char_anim_play 30024h (a projectile throw) ...
-FFB30170 cpu_vs507_mileena   # cpu_vs_507 for Mileena: move_dispatch_2 1Ah (mileena_bbd_hkhp)
-FFB348B0 cpu_vs507_liukang   # cpu_vs_507 for Liu Kang (also FFB34660): cpu_move_2 Dh (liukang_lk_hold)
+FFB30170 cpu_vs_jump_kicked_mileena   # cpu_vs_jump_kicked for Mileena: move_dispatch_2 1Ah (mileena_bbd_hkhp)
+FFB348B0 cpu_vs_jump_kicked_liukang   # cpu_vs_jump_kicked for Liu Kang (also FFB34660): cpu_move_2 Dh (liukang_lk_hold)
 FFB4FF90 piece_land_drop     # piece landing kind 8 (FFB4FEB0): obj_stop, yvel 1.8, ...
 FFB596E0 sound_slot_send     # sound_slot_play kind 1: sound_send(A3 >> 8)
 FFB59730 sound_slot_set_0    # kind 2: slot word 0 = A3 >> 8
@@ -3955,55 +3971,59 @@ FF94BEF0 pit3_fatality_camera # The Pit 3 stage fatality (react_uppercut, stage 
                              # following A11's x (CALL A5: camera_speeds_clear / layers_right_2 / layers_left_2), view y with A11's yvel * 9/8 until shake_obj's top
 FF954C60 obj_edge_xvel_proc  # MOVI A7 at FF954B30 (CALLA  process_create DSJS   A11,loc_FF954A10)
 FF95FB00 subway_fatality_train # The Subway stage fatality (FFAE4270, stage 0; seen: st_00): the train's objects from list FF960120 (images FF960370, stage_obj_alloc) running over the victim ...
-FF9B40D0 sindel_bbf_fast_cb  # MOVI A6 at FFA5CF20 (MOVE   A11,A11 JRN    loc_FFA5CFA0)
+FF9B40D0 opp_is_left         # C when the opponent is not to the right (not opp_is_right); sindel_bbf_hk
 FF9BF600 advisory_text data       # MOVI A8 at FF9BF420 (MOVI   5000C8h,A9 GETPC  A7)
 FFA2D5F0 mileena_anim_fx_proc # MOVI A7 at FFA2D4F0 (CALLA  process_create MOVE   *A13(140h),*A0(140h),1)
 FFA34810 smoke_animality_proc # MOVI A7 at FFA34710 (CALLA  opp_set_entry MOVI   60h,A0)
-FFA72890 start_side_3_2on2_proc # MOVI A7 at FF8091E0 (CALLA  process_set_entry )
+FFA72890 random_select_proc  # START with UP held in fighter select (start_side_3_normal / _2on2: the side's picker process at
+                             # loc_FFA6C7C0 with its square (+2D0h) = Fh Kitana / 12h Scorpion, the starting squares):
+                             # 'RANDOM SELECT' text (FFA732C0 P1 / FFA73400 P2), pal_cycle_proc 1Ch, then a random char
+                             # 0..15h (hidden ones only when unlocked), the cursor walked there by script FFA73540 / FFA73800
+                             # (seen in 2 on 2: build/moves2/rand2on2_1250, Up+Start at 1250)
 FFA9E3E0 mileena_sais_proc   # MOVI A7 at FFA9E260 (CALLA  spawn_side_proc MOVE   A8,*A0(C0h),1)
 FFA9E430 mileena_sais_proc2  # MOVI A7 at FFA9DF70 (CALLA  spawn_side_proc MOVE   A8,*A0(C0h),1)
-FFAABCB0 cyrax_ff_hk_cb      # MOVI A11 at FFAAB6A0 (JR     loc_FFAAB710 )
-FFAABCF0 cyrax_hk_vs_607_cb  # MOVI A11 at FFAAB6E0 ( 0:)
+FFAABCB0 cyrax_bomb_aim_half # cyrax_ff_hk's A11: cyrax_aim_xvel halved, then cyrax_bomb_aim's body
+FFAABCF0 cyrax_bomb_aim      # cyrax_hk_vs_607's A11: cyrax_aim_xvel, id 20h, xvel forward, ground_y = floor_y - 15h, anim rate 3, alt anim 4, yvel 0 ...
 FFAAD9A0 sindel_df_lk_proc   # MOVI A7 at FFAAD680 (CALLR  spawn_side_proc MOVE   A11,*A13(190h),1)
-FFAADDC0 sindel_df_lk_proc_cb # MOVI A6 at FFAADD10 (GETPC  A7 ADDI   60h,A7)
+FFAADDC0 sindel_air_fb_floor # sindel_df_lk_proc's A6: once within 88h of floor_y, clamp there, proc_stack_reset, char sound 3 ...
 FFAAE5D0 move3_08_proj_proc  # MOVI A7 at FFAAE530 (CALLR  spawn_side_proc MOVI   18h,A1)
-FFABD520 jax_backbreaker     # MOVI A7 at FF9D45E0 (JR     loc_FF9D8550 )
-FFABE800 jax_backbreaker_cb  # MOVI A6 at FFABDBC0 (GETPC  A7 ADDI   60h,A7)
+FFABD520 jax_backbreaker     # Jax BL in the air near an airborne opponent (MOVI A7 at FF9D45E0): action 403h (seen: moves/jax_backbreaker)
+FFABE800 jax_backbreaker_opp_yvel # jax_backbreaker's A6: the opponent's yvel = ours
 FFABE860 jax_backbreaker_opp_proc # MOVI A7 at FFABE0E0 (CALLA  opp_set_entry MOVI   18h,A0)
-FFABE9A0 jax_backbreaker_opp # MOVI A0 at FFABD980 (CALLA  call_as_opponent CALLA  opp_to_me)
+FFABE9A0 jax_backbreaker_victim_anim # (as the opponent) char anim 1Eh at its last frame
 FFABEFF0 throw_char_table data    # MOVI A0 at FFABECB0 (CALLA  char_word MOVE   A0,A9)
-FFAC6ED0 jax_ff_lplk_opp     # MOVI A0 at FFAC6B10 (CALLA  call_as_opponent MOVI   100h,A1)
-FFAC6F10 jax_ff_lplk_cb      # MOVI A10 at FFAC64B0 (GETPC  A7 ADDI   60h,A7)
+FFAC6ED0 jax_ff_lplk_blood   # (as the opponent) blood_effect 1
+FFAC6F10 jax_ff_lplk_hold_pos # jax_ff_lplk's A10: opp_to_me_flip, then opp_nudge_xy by the opponent's action (table FFAC7000)
 FFACDAB0 realm_win_proc      # MOVI A7 at FFACDA40 (CALLA  process_create RETS)
 FFAD3A40 realm_spawner_proc  # MOVI A7 at FFAD1590 ( 0:)
 FFAD4A90 realm_burst_proc    # MOVI A7 at FFAD49F0 (MOVE   A4,A9 CALLA  process_create)
 FFAD4BC0 realm_burst_piece   # MOVI A7 at FFAD4AD0 (CALLA  process_create MOVI   1h,A0)
 FFADA030 spear_victim_hit    # spear_proc's opponent entry: hit_react_begin, pushed 4.0 (FFAEE340)
-FFADD600 react_crouch_lp_cb  # MOVI A5 at FFADD2E0 (MOVI   react_knock_proc,A7 CALLR  hit_react_begin)
+FFADD600 react_crouch_lp_knock # react_crouch_lp's A5: hit_sound_hard, sound group 6, corner_pushback 3, knocked up (x 3.8, yvel -6.0, anim 1Eh)
 FFADF840 bell_tower_fatality_cb # The Bell Tower stage fatality's air callback (react_uppercut, stage 7; seen: st_07): above E0h the victim is moved to x 258h and falls back through the floors (floor debris: belltower_debris_*) ...
 FFAE1D40 bell_tower_fatality_shake # The Bell Tower stage fatality (FFAE0330): after 3 frames, shake_screen and sounds 6 times 23h frames apart, then sound 0Bh
 FFAE2F30 pit3_fatality_sound22 # The Pit 3 stage fatality (FFAE2CD0): sound_call 22h six times, 10h frames apart
 FFAE3020 pit3_fatality_sound23 # The Pit 3 stage fatality (FFAE2D50): sound_call 23h three times, 10h frames apart
 FFAEB1F0 block_low_punch_proc # MOVI A7 at FFAF08A0 (CALLR  block_react_begin MOVK   2h,A11)
 FFAEB2E0 block_high_punch_proc # MOVI A7 at FFAEF7F0 (CALLR  block_react_begin MOVI   40000h,A0)
-FFAEBFA0 react_crouch_lk_cb  # MOVI A5 at FFADDB20 (MOVI   react_knock_proc,A7 CALLR  hit_react_begin)
+FFAEBFA0 react_crouch_lk_knock # react_crouch_lk's A5: corner_pushback 1, then react_knock_hard
 FFAED6B0 ice_clone_touch_proc # MOVI A7 at FFA612D0 (CALLA  opp_process_set_entry SETC)
-FFB1C3F0 cpu_far_behind_opp  # MOVI A0 at FFB1C390 (JA     call_as_opponent )
-FFB1DEC0 motaro_vs_32D_cb    # MOVI A11 at FFB1DD70 (MOVI   40h,A10 GETPC  A7)
-FFB29120 cpu_vs_207_cond     # MOVI A11 at FFB36830 (GETPC  A7 ADDI   60h,A7)
-FFB2EEE0 cpu_air_default_cb  # MOVI A11 at FFB2ECE0 (GETPC  A7 ADDI   60h,A7)
-FFB2F6A0 cpu_air_cyrax_cb    # MOVI A11 at FFB2F5E0 (GETPC  A7 ADDI   60h,A7)
-FFB2F820 cpu_air_kunglao_cb  # MOVI A11 at FFB2F760 (GETPC  A7 ADDI   60h,A7)
-FFB2FA40 cpu_air_sindel_cb   # MOVI A11 at FFB2F910 (GETPC  A7 ADDI   60h,A7)
-FFB2FD60 cpu_air_nightwolf_cb # MOVI A11 at FFB2FC30 (GETPC  A7 ADDI   60h,A7)
-FFB30380 cpu_air_kano_cb     # MOVI A11 at FFB30020 (GETPC  A7 ADDI   60h,A7)
+FFB1C3F0 cpu_far_behind_test # cpu_far_ahead's test seen from the opponent (call_as_opponent from cpu_far_behind)
+FFB1DEC0 motaro_cond_opp_falling # C when the opponent's yvel >= 0 (motaro_vs_61E_622_627's wait)
+FFB29120 cpu_vs_square_wave_cond # MOVI A11 at FFB36830 (GETPC  A7 ADDI   60h,A7)
+FFB2EEE0 cpu_cond_opp_slow_y # C when |opponent yvel| <= 2.0 (cpu_air_default's cpu_walk_turn condition)
+FFB2F6A0 cpu_cond_opp_slow_y_1 # C when |opponent yvel| <= 1.0 (cpu_air_cyrax)
+FFB2F820 cpu_cond_opp_low_falling # C when the opponent is not rising and opp_height <= 70h (cpu_air_kunglao)
+FFB2FA40 cpu_cond_within_B0  # C when x_distance <= B0h (cpu_air_sindel)
+FFB2FD60 cpu_cond_within_70  # C when x_distance <= 70h (cpu_air_nightwolf)
+FFB30380 cpu_cond_within_80  # C when x_distance <= 80h (cpu_air_kano)
 FFB339B0 cpu_projectile_mid_cb # MOVI A11 at FFB33870 (MOVI   20h,A10 GETPC  A7)
 FFB35550 cpu_vs_subzero_dblp_cond # MOVI A11 at FFB35470 (MOVI   80h,A10 GETPC  A7)
-FFB36140 cpu_vs_12D_cond     # MOVI A11 at FFB36000 (MOVI   30h,A10 GETPC  A7)
-FFB385A0 cpu_vs_10F_11B_cb   # MOVI A11 at FFB384E0 (GETPC  A7 ADDI   60h,A7)
-FFB39690 cpu_opp_kano_charge_opp # MOVI A0 at FFB395D0 (CALLA  call_as_opponent CMPI   48h,A1)
+FFB36140 cpu_vs_kunglao_ud_hk_cond     # MOVI A11 at FFB36000 (MOVI   30h,A10 GETPC  A7)
+FFB385A0 cpu_cond_beyond_A0  # C when x_distance > A0h (cpu_vs_stun_move)
+FFB39690 lk_press_age_opp    # frames_since_press(lk_press_frame), run through call_as_opponent (cpu_opp_kano_charge)
 FFB43C80 misc_shake_burst_proc # MOVI A7 at FFB43840 (CALLA  process_create MOVI   400000h,A10)
-FFB4D160 misc_07_burst_proc  # MOVI A7 at FFB4CF40 (CALLA  process_create MOVE   *A13(230h),*A0(230h),1)
+FFB4D160 robot_spark_proc  # MOVI A7 at FFB4CF40 (CALLA  process_create MOVE   *A13(230h),*A0(230h),1)
 FFB76140 diag_restart_proc   # MOVI A7 at FFBA2030 (CALLA  process_create MOVI   8h,A0)
 FFB77950 factory_settings_yes # the yes action of the factory-settings menu_screen (FFB77630): spoils the adjustment checksum (1408B00), adj_verify fails -> cmos_factory_reset, text
 FFB7B030 audit_time_str data      # MOVI A8 at FFB7ACE0 (CALLA  str_copy )
@@ -4046,21 +4066,21 @@ FFB2F030 cpu_air_shang_nightwolf # cpu_air_shang: shang_morph_nightwolf, then cp
 FFB2F0C0 cpu_air_shang_sonya # shang_morph_sonya, then the air answer
 FFB2F150 cpu_air_shang_kabal # shang_morph_kabal, then the air answer
 FFB2F1D0 cpu_air_shang_sindel # shang_morph_sindel, then the air answer
-FFB30620 cpu_vs_D_ans        # cpu_vs_D's answer: cpu_run_in
+FFB30620 cpu_vs_cyrax_ffhk_ans # cpu_vs_cyrax_ffhk's answer: cpu_run_in
 FFB30820 cpu_vs_kunglao_bflp_ans # cpu_try_sweep, then by distance (C0h) ...
 FFB30980 cpu_vs_sektor_fdbhp_ans # cpu_try_sweep, x_distance < E0h: cpu_run_in ...
 FFB30B50 cpu_vs_proj_dist    # own_projectile_proc: its x minus ours ...
-FFB30CE0 cpu_vs_B_ans        # by distance: < C0h FFB30F70, > F0h FFB26250 ...
+FFB30CE0 cpu_vs_sindel_air_dflk_ans # by distance: < C0h FFB30F70, > F0h FFB26250 ...
 FFB311A0 cpu_vs_stryker_dbhp_ans # cpu_try_sweep, x_distance < 110h: FFB31B70, else cpu_run_in
 FFB312A0 cpu_vs_subzero_dfhp_ans # cpu_try_sweep, wait up to 30h frames for cpu_proj_out_check ...
 FFB32B70 cpu_vs_reptile_bb_ff_ans # by distance (B0h, F0h) ...
 FFB353A0 cpu_vs_subzero_dblp_ans # the character's projectile (cpu_projectile_ids) via move_dispatch_3 ...
 FFB358C0 cpu_vs_sheeva_du_ans # run_begin, face_opponent, 10h frames ...
-FFB35B80 cpu_vs_204_21A_ans  # x_distance < 70h: FFB35CC0 ...
-FFB36000 cpu_vs_12D_ans      # cpu_wait_until cpu_vs_12D_cond, 30h frames ...
-FFB36690 cpu_vs_207_ans      # x_distance <= FCh: wait 40h frames for cpu_cond_facing ...
+FFB35B80 cpu_vs_rising_kick_ans # x_distance < 70h: FFB35CC0 ...
+FFB36000 cpu_vs_kunglao_ud_hk_ans      # cpu_wait_until cpu_vs_kunglao_ud_hk_cond, 30h frames ...
+FFB36690 cpu_vs_square_wave_ans # x_distance <= FCh: wait 40h frames for cpu_cond_facing ...
 FFB37800 cpu_vs_stryker_fblp_ans # cpu_skill_2plus, by distance (80h) ...
-FFB382A0 cpu_vs_38_ans       # JR FFB25FE0
+FFB382A0 cpu_vs_10D_ans       # JR FFB25FE0
 FFB38B30 cpu_vs_sheeva_bdbhk_ans # cpu_try_hk, then FFB24040
 FFB38BD0 cpu_vs_kunglao_fdfrn_ans # cpu_skill <= 3: wait C0h / 70h ...
 FFB38E70 cpu_vs_kano_dfhp_ans # x_distance < 90h: cpu_block_now; cpu_answer_chance: cpu_projectile ...
