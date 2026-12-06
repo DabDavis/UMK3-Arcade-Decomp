@@ -1346,3 +1346,51 @@ FFAE5E70 level_change_start  # an uppercut on stage 0 / 6 / 0Ch (FFADF0D0): proc
                              # --bot --tower 2 run: uppercut at frame 8325, stage 0Ch -> 0Dh at 8380)
 FF94CE50 level_change_proc   # sound 3E1h, camera_speeds_clear, an object centred on the victim ... (the knock
                              # through to the next level; it sets stage = A7)
+
+# Session 55: the per-character fatality entries (move_fatality_a table FF9F8760, move_fatality_b FF9F8A60;
+# long per char, char_jump). Most start with fatality_begin; the code after it is the fatality itself.
+FF9F8D60 scorpion_fatality_a # move_fatality_a entry
+FF9FA530 csubzero_fatality_a # move_fatality_a entry
+FF9FB050 ermac_fatality_b    # move_fatality_b entry; also hsmoke_b
+FF9FB310 ermac_fatality_a    # move_fatality_a entry
+FF9FB600 mileena_fatality_b  # move_fatality_b entry
+FF9FBF40 mileena_fatality_a  # move_fatality_a entry
+FF9FD2E0 scorpion_fatality_b # move_fatality_b entry
+FF9FE490 reptile_fatality_b  # move_fatality_b entry
+FF9FED90 reptile_fatality_a  # move_fatality_a entry
+FFA00F10 jade_fatality_b     # move_fatality_b entry
+FFA01EE0 jade_fatality_a     # move_fatality_a entry
+FFA02C80 kitana_fatality_b   # move_fatality_b entry
+FFA037C0 kitana_fatality_a   # move_fatality_a entry
+FFA03AA0 smoke_fatality_b    # move_fatality_b entry
+FFA04950 smoke_fatality_a    # move_fatality_a entry
+FFA06030 liukang_fatality_b  # move_fatality_b entry
+FFA06760 liukang_fatality_a  # move_fatality_a entry
+FFA06D60 shang_fatality_b    # move_fatality_b entry
+FFA07A80 shang_fatality_a    # move_fatality_a entry
+FFA08530 sheeva_fatality_a   # move_fatality_a entry
+FFA09100 sheeva_fatality_b   # move_fatality_b entry
+FFA09E50 kabal_fatality_b    # move_fatality_b entry
+FFA0B480 kabal_fatality_a    # move_fatality_a entry
+FFA0C370 kunglao_fatality_b  # move_fatality_b entry
+FFA0D7A0 kunglao_fatality_a  # move_fatality_a entry
+FFA0DFC0 cyrax_fatality_b    # move_fatality_b entry
+FFA0F290 cyrax_fatality_a    # move_fatality_a entry
+FFA0FA40 jax_fatality_b      # move_fatality_b entry
+FFA10DC0 jax_fatality_a      # move_fatality_a entry
+FFA15010 sektor_fatality_b   # move_fatality_b entry
+FFA15390 sindel_fatality_b   # move_fatality_b entry
+FFA15CA0 sindel_fatality_a   # move_fatality_a entry
+FFA17310 stryker_fatality_b  # move_fatality_b entry
+FFA17EF0 stryker_fatality_a  # move_fatality_a entry
+FFA186B0 subzero_fatality_b  # move_fatality_b entry
+FFA199B0 subzero_fatality_a  # move_fatality_a entry
+FFA1A1E0 nightwolf_fatality_b # move_fatality_b entry
+FFA1A750 nightwolf_fatality_a # move_fatality_a entry
+FFA1B140 sonya_fatality_b    # move_fatality_b entry
+FFA1C340 sonya_fatality_a    # move_fatality_a entry
+FFA1E360 kano_fatality_b     # move_fatality_b entry
+FFA22CD0 kano_fatality_a     # move_fatality_a entry
+FFA23CB0 sektor_fatality_a   # move_fatality_a entry
+FFB29EE0 fatality_shared     # human Smoke a, Noob a and b, classic Sub-Zero b: no own code (calls FFB2AD00)
+FFA0FAB0 jax_fatality_b_body # after fatality_begin: push_off_500, the opponent idles (FFA108D0), anim 4 ... (make finishers ran it)

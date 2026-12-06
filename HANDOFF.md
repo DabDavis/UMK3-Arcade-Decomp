@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 54, 2026-12-05; session 54 pushed)
-- Decomp: 845 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 55, 2026-12-05; session 55 pushed)
+- Decomp: 889 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1181,5 +1181,18 @@ interpreted steps); 1.6M slices.
   into 10BAC60 and decodes them (not followed further).
 - diag_ram_clear, text_draw_18001.
 - Named 840 -> 845. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 55 (2026-12-05): every character's fatality entries
+- move_fatality_a / _b jump through per-char tables FF9F8760 / FF9F8A60.
+  Named all 43 entries <char>_fatality_a / _b (a / b = which table, not
+  checked against the in-game fatality order). Shared entries: human
+  Smoke's b is Ermac's; human Smoke a, Noob a / b and classic Sub-Zero b
+  go to fatality_shared (FFB29EE0 -> FFB2AD00).
+- Found from the executed-code ranking: FFA0FAB0 (100 addresses run in
+  make finishers) is jax_fatality_b_body, the code after fatality_begin
+  (fatality_begin returns to its caller's next instruction).
+- Named 845 -> 889. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
