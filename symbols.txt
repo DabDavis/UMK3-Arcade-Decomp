@@ -805,7 +805,7 @@ FFB164C0 kahn_attack_1       # do_attack anim 11h, attack id 1
 FFB16690 kahn_attack_0       # do_attack anim 0Eh, attack id 0
 FFAA45D0 kahn_projectile     # move_table_3 1Dh (kahn_think via FFB16200): anim 17h, a side proc flies at A.0
 FFAA4120 motaro_projectile   # move_table_3 1Fh (motaro_think via FFB14CF0): anim 6, side proc at A.0
-FFA54820 move_slide          # Reptile +LP+BL+LK (move_table_2 21); action 210h, xvel 8.0 at the opponent (B.0 for classic Sub-Zero): move_table_2
+FFA54820 move_slide          # Reptile +LP+BL+LK (move_table_2 15h); action 210h, xvel 8.0 at the opponent (B.0 for classic Sub-Zero): move_table_2
                              # 10h (Sub-Zero) and 15h (Reptile, classic Sub-Zero), LP+BL+LK; seen from the CPU
 # Blood drops (blood_effect's pieces): an object per drop with a random up speed, falling until
 # floor_y - 1Dh. Seen in batches of 3+ on every uppercut-type hit in the bot run.
@@ -1061,7 +1061,8 @@ FFB23830 cpu_special_try     # skill < 3: FFB23910; else cpu_special_2
 FFB23890 cpu_special_2       # char_word(FFB23980) = a move_table_2 index (FFFFh: cpu_walk_in), via FFB39F60
 FFB25F00 cpu_walk_in_40      # cpu_walk_to 40h, 40h frames
 FFB22730 cpu_step_in         # cpu_walk_to 4Ah, 30h frames, then FFB25C90 or FFB25DA0
-FFAA6350 subzero_iceball     # move_table_3 0Ch = Sub-Zero's projectile (cpu_projectile_ids): anim 30024h; hit check 13h
+FFAA6350 subzero_iceball     # Sub-Zero D F +LP (LP list FF9E52B0, stub FF9D7B70; seen: action 1Ah at frame 2630 of
+                             # tools/inputs/subzero_iceball.txt) = move_table_3 0Ch, his projectile (cpu_projectile_ids): anim 30024h; hit check 13h
 FFAA6CD0 subzero_iceball_hit # process on the hit (spawn_side_proc): the ball's object put on the opponent, flipped
 
 # Session 41: the CPU's close attacks and the player's close moves they share.
@@ -1404,16 +1405,16 @@ FFA5D640 nightwolf_charge    # Nightwolf F F +LK (move_dispatch_2): action 214h,
 FFA53430 stryker_ff_hkbl     # Stryker F F +HK+BL (move_dispatch_2): action 211h, anim 1, speed C.0
 FFA5A7B0 sektor_smoke_ff_lk  # Sektor's / Smoke's F F +LK (move_dispatch_2): action 208h, in the air, anim 0Dh
 # move_dispatch_2 handlers matched to make specials inputs (stub MOVK/MOVI n,A0 -> move_table_2 entry n).
-FFA508A0 jade_df_lk          # Jade D F +LK: action 217h (move_table_2 24)
-FFA514F0 reptile_bf_lk       # Reptile B F +LK: action 216h (23)
-FFA51D10 scorpion_db_hp      # Scorpion D B +HP: action 215h, in the air (22)
-FFA527F0 kabal_bf_lk         # Kabal B F +LK: action 213h (19)
-FFA52FD0 stryker_fb_lp       # Stryker F B +LP: action 212h (18)
-FFA55000 sheeva_stomp        # Sheeva B D B +HK: action 118h (20) - her real stomp (see session 40 / 41)
-FFA555A0 sheeva_du           # Sheeva D U: action 20Fh (15)
-FFA56850 liukang_ff_hklk     # Liu Kang F F +HK+LK: action 20Eh (14)
-FFA58560 sonya_kitana_207    # Sonya F B +HP and Kitana D B +HP: action 207h (12)
-FFA5F720 jax_ff_hklk         # Jax F F +HK+LK: action 205h (3)
+FFA508A0 jade_df_lk          # Jade D F +LK: action 217h (move_table_2 18h)
+FFA514F0 reptile_bf_lk       # Reptile B F +LK: action 216h (move_table_2 17h)
+FFA51D10 scorpion_db_hp      # Scorpion D B +HP: action 215h, in the air (move_table_2 16h)
+FFA527F0 kabal_bf_lk         # Kabal B F +LK: action 213h (move_table_2 13h)
+FFA52FD0 stryker_fb_lp       # Stryker F B +LP: action 212h (move_table_2 12h)
+FFA55000 sheeva_stomp        # Sheeva B D B +HK: action 118h (move_table_2 14h) - her real stomp (see session 40 / 41)
+FFA555A0 sheeva_du           # Sheeva D U: action 20Fh (move_table_2 Fh)
+FFA56850 liukang_ff_hklk     # Liu Kang F F +HK+LK: action 20Eh (move_table_2 Eh)
+FFA58560 sonya_kitana_207    # Sonya F B +HP and Kitana D B +HP: action 207h (move_table_2 Ch)
+FFA5F720 jax_ff_hklk         # Jax F F +HK+LK: action 205h (move_table_2 3h)
 
 # Session 58: special-move handlers in move_table_1 / _3 matched to make specials inputs (build/tmp/stubs.py:
 # stub MOVK/MOVI/CLR A0 + JR to FF9D74A0 / FF9D79C0 / FF9D8100 -> table entry; inline match_input_seq checks
@@ -1469,3 +1470,6 @@ FFAAF520 sektor_fdb_hp       # Sektor F D B +HP (move_table_3 Ah), actions 8 604
 FFAAF5F0 sektor_ff_lp        # Sektor F F +LP (move_table_3 9h), actions 9 604
 FFAB2070 subzero_df_hp       # Subzero D F +HP (move_table_3 5h), actions 6
 FFAB37F0 sonya_df_lp         # Sonya D F +LP (move_table_3 1h), actions 2 604
+FFA5FF90 subzero_db_lp       # Sub-Zero D B +LP (LP list FF9E52B0, stub FF9D7550 -> move_table_2 4): action 202h (seen)
+FF9D5840 subzero_slide_check # his LP / BL / LK handlers first: LP+BL+LK held exactly (30020h) -> stub FF9D7750 =
+                             # move_table_2 10h (move_slide); not seen (the test input only blocked)

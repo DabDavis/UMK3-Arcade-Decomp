@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 59, 2026-12-05; session 59 pushed)
-- Decomp: 954 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 60, 2026-12-05; session 60 pushed)
+- Decomp: 956 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1249,5 +1249,23 @@ interpreted steps); 1.6M slices.
 - Still not covered: Shang's morph stubs (all go to shang_morph) and the
   throw stub.
 - Named 943 -> 954. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 60 (2026-12-05): Sub-Zero's LP list, index fix
+- Sub-Zero's LP handler (subzero_lp) is "custom code" to moves.py: it
+  first runs subzero_slide_check (LP+BL+LK held -> move_slide), then scans
+  the list FF9E52B0, which moves.py did not read, so make specials never
+  tried it. Entries: D B +LP (stub FF9D7550 -> move_table_2 4,
+  subzero_db_lp, action 202h) and D F +LP (stub FF9D7B70 -> move_table_3
+  0Ch = subzero_iceball, action 1Ah). Both seen with edited copies of
+  build/specials/04_00.txt; the D F +LP one is kept as
+  tools/inputs/subzero_iceball.txt. So session 40's subzero_iceball is
+  right. The slide test input only blocked (not seen).
+- Fix: session 57's move_table_2 indices were decimal; now hex like
+  session 58's (e.g. jade_df_lk 18h, sheeva_stomp 14h).
+- Possible tools/moves.py improvement: read the list a "custom code"
+  handler loads into A14 before special_move_scan.
+- Named 954 -> 956. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
