@@ -1587,3 +1587,32 @@ FFAB51E0 projectile_end      # kill the object's process (+20h), delete it, proc
 FFAC0970 jade_glow_proc      # process 11Fh from jade_bf_hk (B F +HK): A9 = 0Ah flashes of palette FFB07DF0 on her;
                              # while it lives opp_jade_glow makes projectiles miss her (seen: created at frame 2630 of
                              # make specials 10_03; the miss itself not seen)
+
+# Session 68: background streaming. 8 layers (bg_layer_table); each layer has a
+# list of modules (a module = a sorted array of 40h-bit blocks: +0 flags/palette,
+# +10h x, +20h y, +30h image index). Blocks that come into the view window get an
+# object in the layer's list (bg_obj_lists), and their byte in bg_block_flags gets
+# bit 7; blocks out of the window lose the object.
+FF947900 stage_bg_load       # A11 = stage: stage_bg_setup(stage_bg_table[A11]), then process 7 bg_stream_proc
+FF9501F0 stage_bg_table      # longs per stage: background description
+FF9480F0 stage_bg_setup      # A0 = description: clear the 8 layers' first flags; backdrop colour (105D7E0, unless 1BCh),
+                             # shake_y / 105F470, floor_y, FF9B62A0 (unless FFFEh), 105F480, 105F490, call the stage's init
+                             # routine, 105F4A0, world_layers, then the module lists (1 = layer unused, FFFF end, FFFE pairs)
+FF947A10 bg_stream_proc      # process 7: bg_stream every 8 frames
+FF947A90 bg_stream           # each of the 8 layers in bg_layer_table (stop at an empty one): bg_layer_window
+FF947C30 bg_layer_window     # window = the layer's x (16.16 integer part) and scroll_y, then bg_layer_stream
+FF947CD0 bg_layer_table      # 8 x (bg_block_flags part, &scroll_y, &layer_x[i], &bg_module_lists[i])
+FF966C60 bg_layer_stream     # window A3..A4 widened by 28h x / 8 y: bg_cull the layer's objects, then bg_modules_spawn
+FF966E80 bg_modules_spawn    # each module (x, y; 8000h / 8001h = placed after / at the previous one): if it overlaps
+                             # the window, bg_module_spawn
+FF967250 bg_module_spawn     # bg_block_search for the window's left (-FAh), then each block in the window without bit 7: bg_block_obj
+FF9669A0 bg_block_search     # binary search in blocks A1..A2 (40h bits each) for the first with x >= A0 (0: none)
+FF967840 bg_block_obj        # obj_alloc an object for the block (position, image, palette_get FF968C50, flags 8002h/8003h),
+                             # set bit 7 in its flag byte, obj_insert_list into the layer's list. C: no free object
+FF967DA0 bg_cull             # walk the object list at A8: an object outside the window gets palette_release, its
+                             # block's bit 7 cleared, and goes back to obj_free
+FF966600 bg_clear            # empty bg_obj_lists, clear bg_block_flags, every bg_module_lists entry -> FF966980 (end),
+                             # FF9B62A0(0), camera_speeds_clear
+0105DB10 bg_obj_lists        # 8 object lists (20h bits apart, layer 0 at 105DBF0 just below obj_list0)
+01063340 bg_block_flags      # 8 x C80h bits: a byte per block, bit 7 = has an object
+01069760 bg_module_lists     # 8 longs: the layers' module lists

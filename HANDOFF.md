@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 67, 2026-12-05; session 66 pushed)
-- Decomp: 1023 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 68, 2026-12-05; session 67 pushed a2aedea)
+- Decomp: 1034 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1368,5 +1368,23 @@ interpreted steps); 1.6M slices.
   num_to_str / hex_to_str (into num_str_buf 10B9210), text_line_width,
   text_justify (A14 1 = centre, 2 = right), font_spacing.
 - Named 1006 -> 1023 (plus 5 data symbols). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 68 (2026-12-05): background streaming
+- FF967250 (ranked 3rd) is part of the background block streaming.
+  stage_bg_load (FF947900, A11 = stage) runs stage_bg_setup on
+  stage_bg_table[stage] (backdrop colour, shake_y, floor_y, the stage's init
+  routine, world_layers, module lists) and starts process 7 bg_stream_proc,
+  which every 8 frames runs bg_stream: for each of 8 layers
+  (bg_layer_table FF947CD0) the window from layer_x / scroll_y, bg_cull
+  (objects out of the window freed), bg_modules_spawn -> bg_module_spawn
+  (bg_block_search, then bg_block_obj for each block in view whose byte in
+  bg_block_flags lacks bit 7). Layer objects live in bg_obj_lists
+  (105DB10..105DBF0, just below obj_list0). bg_clear empties it all.
+- Seen: two_player_normals frame 911 stage_bg_load from FFA64340, then
+  bg_block_obj with A8 stepping through bg_block_flags (1063359...). bg_cull
+  freeing nothing there (the view hardly moves); not seen run.
+- Named 1023 -> 1034 (plus 3 data symbols). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
