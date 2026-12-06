@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 65, 2026-12-05; session 65 pushed)
-- Decomp: 1000 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 66, 2026-12-05; session 66 pushed)
+- Decomp: 1006 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1339,5 +1339,17 @@ interpreted steps); 1.6M slices.
 - FF967250 (ranked 4th) is inside the background tile drawing around
   FF9669A0; not read yet.
 - Named 997 -> 1000. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 66 (2026-12-05): projectile helpers, Jade's glow
+- projectile_hit (FFAB5AF0) / projectile_hit_box (FFAB5F70): no hit if
+  opp_is_motaro (char 18h) or opp_jade_glow (Jade with a process 11Fh
+  holding her obj at +C0h), else attack_check / attack_check_box.
+  obj_offscreen (FFAB5860), projectile_end (FFAB51E0).
+- jade_glow_proc FFAC0970: process 11Fh from jade_bf_hk (B F +HK), 0Ah
+  palette flashes. Seen created at frame 2630 of make specials 10_03 (the
+  projectile miss itself not seen: nothing was thrown at her).
+- Named 1000 -> 1006. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).

@@ -1546,3 +1546,15 @@ FFA9F0C0 spear_fly           # each frame: the rope's length = |spear x - throwe
                              # object goes and (thrower still in FFA9EC60) spear_pull; off screen (FFAB5860): deleted
 FFA9FCF0 spear_pull          # the thrower's action 11Ah after a hit: pulling the opponent in (seen: 1D 604 11A in the
                              # make specials action list, Smoke 0E_00 and Scorpion 12_01)
+
+# Session 66: projectile helpers (the spear's, shared by the projectile moves).
+FFAB5AF0 projectile_hit      # A0 = attack: no hit (NC) if the opponent is Motaro (opp_is_motaro) or a glowing Jade
+                             # (opp_jade_glow), else attack_check
+FFAB5F70 projectile_hit_box  # the same, then attack_check_box
+FFAB5CC0 opp_is_motaro       # C if the opponent's char is 18h (Motaro: projectiles go through / reflect)
+FFAB5040 opp_jade_glow       # C if the opponent is Jade (10h) and a process 11Fh (jade_glow_proc) has her obj at +C0h
+FFAB5860 obj_offscreen       # C when A8 has left the screen on the side it moves to (scroll_x_px, +18Fh wide)
+FFAB51E0 projectile_end      # kill the object's process (+20h), delete it, process_die
+FFAC0970 jade_glow_proc      # process 11Fh from jade_bf_hk (B F +HK): A9 = 0Ah flashes of palette FFB07DF0 on her;
+                             # while it lives opp_jade_glow makes projectiles miss her (seen: created at frame 2630 of
+                             # make specials 10_03; the miss itself not seen)
