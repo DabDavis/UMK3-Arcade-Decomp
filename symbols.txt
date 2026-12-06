@@ -1349,48 +1349,53 @@ FF94CE50 level_change_proc   # sound 3E1h, camera_speeds_clear, an object centre
 
 # Session 55: the per-character fatality entries (move_fatality_a table FF9F8760, move_fatality_b FF9F8A60;
 # long per char, char_jump). Most start with fatality_begin; the code after it is the fatality itself.
-FF9F8D60 scorpion_fatality_a # move_fatality_a entry
+# Inputs from build/finishers/*.moves; all ran in make finishers (build/pcs/finishers.pcs) except Ermac's,
+# Mileena's, classic Sub-Zero's and fatality_shared (no finisher runs for those characters).
+FF9F8D60 scorpion_fatality_a # move_fatality_a entry; input F F D U +RN
 FF9FA530 csubzero_fatality_a # move_fatality_a entry
 FF9FB050 ermac_fatality_b    # move_fatality_b entry; also hsmoke_b
 FF9FB310 ermac_fatality_a    # move_fatality_a entry
 FF9FB600 mileena_fatality_b  # move_fatality_b entry
 FF9FBF40 mileena_fatality_a  # move_fatality_a entry
-FF9FD2E0 scorpion_fatality_b # move_fatality_b entry
-FF9FE490 reptile_fatality_b  # move_fatality_b entry
-FF9FED90 reptile_fatality_a  # move_fatality_a entry
-FFA00F10 jade_fatality_b     # move_fatality_b entry
-FFA01EE0 jade_fatality_a     # move_fatality_a entry
-FFA02C80 kitana_fatality_b   # move_fatality_b entry
-FFA037C0 kitana_fatality_a   # move_fatality_a entry
-FFA03AA0 smoke_fatality_b    # move_fatality_b entry
-FFA04950 smoke_fatality_a    # move_fatality_a entry
-FFA06030 liukang_fatality_b  # move_fatality_b entry
-FFA06760 liukang_fatality_a  # move_fatality_a entry
-FFA06D60 shang_fatality_b    # move_fatality_b entry
-FFA07A80 shang_fatality_a    # move_fatality_a entry
-FFA08530 sheeva_fatality_a   # move_fatality_a entry
-FFA09100 sheeva_fatality_b   # move_fatality_b entry
-FFA09E50 kabal_fatality_b    # move_fatality_b entry
-FFA0B480 kabal_fatality_a    # move_fatality_a entry
-FFA0C370 kunglao_fatality_b  # move_fatality_b entry
-FFA0D7A0 kunglao_fatality_a  # move_fatality_a entry
-FFA0DFC0 cyrax_fatality_b    # move_fatality_b entry
-FFA0F290 cyrax_fatality_a    # move_fatality_a entry
-FFA0FA40 jax_fatality_b      # move_fatality_b entry
-FFA10DC0 jax_fatality_a      # move_fatality_a entry
-FFA15010 sektor_fatality_b   # move_fatality_b entry
-FFA15390 sindel_fatality_b   # move_fatality_b entry
-FFA15CA0 sindel_fatality_a   # move_fatality_a entry
-FFA17310 stryker_fatality_b  # move_fatality_b entry
-FFA17EF0 stryker_fatality_a  # move_fatality_a entry
-FFA186B0 subzero_fatality_b  # move_fatality_b entry
-FFA199B0 subzero_fatality_a  # move_fatality_a entry
-FFA1A1E0 nightwolf_fatality_b # move_fatality_b entry
-FFA1A750 nightwolf_fatality_a # move_fatality_a entry
-FFA1B140 sonya_fatality_b    # move_fatality_b entry
-FFA1C340 sonya_fatality_a    # move_fatality_a entry
-FFA1E360 kano_fatality_b     # move_fatality_b entry
-FFA22CD0 kano_fatality_a     # move_fatality_a entry
-FFA23CB0 sektor_fatality_a   # move_fatality_a entry
+FF9FD2E0 scorpion_fatality_b # move_fatality_b entry; input D D U +HK
+FF9FE490 reptile_fatality_b  # move_fatality_b entry; input F F U U +HK
+FF9FED90 reptile_fatality_a  # move_fatality_a entry; input B F D +BL
+FFA00F10 jade_fatality_b     # move_fatality_b entry; input B F B F B F +LP / RN RN RN BL RN +RN
+FFA01EE0 jade_fatality_a     # move_fatality_a entry; input U U D F +HP
+FFA02C80 kitana_fatality_b   # move_fatality_b entry; input RN RN BL BL LK +LK
+FFA037C0 kitana_fatality_a   # move_fatality_a entry; input B D F F +HK
+FFA03AA0 smoke_fatality_b    # move_fatality_b entry; input D D F U +U+BL+RN
+FFA04950 smoke_fatality_a    # move_fatality_a entry; input U U F D +D+BL+RN
+FFA06030 liukang_fatality_b  # move_fatality_b entry; input U D U U +BL+RN
+FFA06760 liukang_fatality_a  # move_fatality_a entry; input F F D D +LK
+FFA06D60 shang_fatality_b    # move_fatality_b entry; input RN BL RN BL ^LP+BL+RN
+FFA07A80 shang_fatality_a    # move_fatality_a entry; input D F F D ^LP
+FFA08530 sheeva_fatality_a   # move_fatality_a entry; input F D D F +LP
+FFA09100 sheeva_fatality_b   # move_fatality_b entry; input B F F ^HK
+FFA09E50 kabal_fatality_b    # move_fatality_b entry; input RN BL BL BL HK +HK
+FFA0B480 kabal_fatality_a    # move_fatality_a entry; input D D B F +BL
+FFA0C370 kunglao_fatality_b  # move_fatality_b entry; input F F B D +HP
+FFA0D7A0 kunglao_fatality_a  # move_fatality_a entry; input RN BL RN BL +D+HP
+FFA0DFC0 cyrax_fatality_b    # move_fatality_b entry; input D D U D +HP+BL
+FFA0F290 cyrax_fatality_a    # move_fatality_a entry; input D D F U +RN+BL
+FFA0FA40 jax_fatality_b      # move_fatality_b entry; input RN BL RN RN LK +LK
+FFA10DC0 jax_fatality_a      # move_fatality_a entry; input U D F U ^BL
+FFA15010 sektor_fatality_b   # move_fatality_b entry; input F F F B +BL
+FFA15390 sindel_fatality_b   # move_fatality_b entry; input RN RN BL RN BL +BL
+FFA15CA0 sindel_fatality_a   # move_fatality_a entry; input RN BL BL RN BL +BL+RN
+FFA17310 stryker_fatality_b  # move_fatality_b entry; input D F D F +BL+RN
+FFA17EF0 stryker_fatality_a  # move_fatality_a entry; input F F F +LK
+FFA186B0 subzero_fatality_b  # move_fatality_b entry; input BL BL RN BL RN +RN
+FFA199B0 subzero_fatality_a  # move_fatality_a entry; input B B D B +RN
+FFA1A1E0 nightwolf_fatality_b # move_fatality_b entry; input B B D ^HP
+FFA1A750 nightwolf_fatality_a # move_fatality_a entry; input U U B F +BL
+FFA1B140 sonya_fatality_b    # move_fatality_b entry; input U U B D +D+BL+RN
+FFA1C340 sonya_fatality_a    # move_fatality_a entry; input B F D D +RN
+FFA1E360 kano_fatality_b     # move_fatality_b entry; input F D D F ^LP
+FFA22CD0 kano_fatality_a     # move_fatality_a entry; input LP BL BL HK +HK
+FFA23CB0 sektor_fatality_a   # move_fatality_a entry; input LP RN RN BL +BL
 FFB29EE0 fatality_shared     # human Smoke a, Noob a and b, classic Sub-Zero b: no own code (calls FFB2AD00)
 FFA0FAB0 jax_fatality_b_body # after fatality_begin: push_off_500, the opponent idles (FFA108D0), anim 4 ... (make finishers ran it)
+FFB519B0 shadow_trail_proc   # misc proc 1 (kahn_charge, kahn_leap, FFA5D640): while A11 moves (xvel != 0), every 3 frames
+                             # a copy of its current frame at its position in a shadow palette (FFB52580; Kahn
+                             # FFB52990), each with its own process FFB52500; ids by side (104h/106h P1, 11Dh.. P2)
