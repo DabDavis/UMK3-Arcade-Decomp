@@ -1414,3 +1414,46 @@ FFA555A0 sheeva_du           # Sheeva D U: action 20Fh (15)
 FFA56850 liukang_ff_hklk     # Liu Kang F F +HK+LK: action 20Eh (14)
 FFA58560 sonya_kitana_207    # Sonya F B +HP and Kitana D B +HP: action 207h (12)
 FFA5F720 jax_ff_hklk         # Jax F F +HK+LK: action 205h (3)
+
+# Session 58: special-move handlers in move_table_1 / _3 matched to make specials inputs (build/tmp/stubs.py:
+# stub MOVK/MOVI/CLR A0 + JR to FF9D74A0 / FF9D79C0 / FF9D8100 -> table entry). Actions from the --watch runs.
+FFA4E930 kano_fdf_hklk       # Kano F D F +HK+LK (move_table_2 1Ch), actions 21A 62D
+FFA9E7F0 smoke_bb_lp         # Smoke B B +LP (move_table_3 1Eh), actions 1D 604
+FFA9E830 scorpion_bb_lp      # Scorpion B B +LP (move_table_3 24h), actions 1D 604
+FFAA1360 reptile_ff_hp       # Reptile F F +HP (move_table_3 23h), actions 23 604
+FFAA1C40 reptile_ff_hplp     # Reptile F F +HP+LP (move_table_3 28h), actions 22; also reptile F F +LP+HP
+FFAA1D30 reptile_bb_hplp     # Reptile B B +HP+LP (move_table_3 22h), actions 21; also reptile B B +LP+HP
+FFAA2340 jade_bbf_lp         # Jade B B F +LP (move_table_3 27h), actions 20 604
+FFAA2360 jade_bf_lk          # Jade B F +LK (move_table_3 26h), actions 20 604
+FFAA2390 jade_bf_hp          # Jade B F +HP (move_table_3 25h), actions 20 604
+FFAA23D0 jade_bf_lp          # Jade B F +LP (move_table_3 21h), actions 20 604
+FFAA3240 kitana_ff_hplp      # Kitana F F +HP+LP (move_table_3 20h), actions 1E 604; also kitana F F +LP+HP
+FFAA4BC0 kabal_bbb_rn        # Kabal B B B +RN (move_table_3 1Ch), actions 1C
+FFAA5890 sindel_ff_lp        # Sindel F F +LP (move_table_3 1Bh), actions 1B 604
+FFAA6FF0 stryker_db_lp       # Stryker D B +LP (move_table_3 1Ah), actions 19 604
+FFAA7060 stryker_db_hp       # Stryker D B +HP (move_table_3 19h), actions 18 604
+FFAA7920 sheeva_df_hp        # Sheeva D F +HP (move_table_3 18h), actions 17 604
+FFAA8450 liukang_ff_lplk     # Liukang F F +LP+LK (move_table_3 17h), actions 14 604
+FFAA85C0 liukang_ff_hplk     # Liukang F F +HP+LK (move_table_3 16h), actions 13 604
+FFAA9290 shang_bb_hp         # Shang B B +HP (move_table_3 13h), actions 10 604
+FFAA92D0 shang_bbf_hp        # Shang B B F +HP (move_table_3 14h), actions 11 604
+FFAA9310 shang_bbff_hp       # Shang B B F F +HP (move_table_3 15h), actions 12 604
+FFAA9E70 shang_fbb_lk        # Shang F B B +LK (move_table_3 12h), actions F
+FFAAAD70 kabal_bb_hp         # Kabal B B +HP (move_table_3 11h), actions E 604
+FFAAEB00 cyrax_bb_lk         # Cyrax B B +LK (move_table_3 Bh), actions A 604
+FFAB1920 nightwolf_db_lp     # Nightwolf D B +LP (move_table_3 4h), actions 5 604
+FFAB2920 jax_ffbb_hplplk     # Jax F F B B +HP+LP+LK (move_table_3 3h), actions 4
+FFAB2CC0 jax_bf_hplplk       # Jax B F +HP+LP+LK (move_table_3 2h), actions 3 604
+FFAB3E60 kano_db_hplk        # Kano D B +HP+LK (move_table_3 0h), actions 1 604
+FFAC00E0 stryker_bf_hp       # Stryker B F +HP (move_table_1 Bh), actions 11C
+FFAC0600 reptile_ud_hk       # Reptile U D +HK (move_table_1 1Bh), actions 30A 10B
+FFAC0820 jade_bf_hk          # Jade B F +HK (move_table_1 1Ah), actions -
+FFAC0C80 kitana_bbb_hp       # Kitana B B B +HP (move_table_1 19h), actions 11B
+FFAC4360 kano_df_hplk        # Kano D F +HP+LK (move_table_1 Ah), actions 117 618
+FFAC55F0 smoke_uu_rnbl       # Smoke U U +RN+BL (move_table_1 8h), actions -
+FFAC5E40 jax_ff_lplk         # Jax F F +LP+LK (move_table_1 6h), actions 112 61B
+FFAC7A70 kano_df_lplk        # Kano D F +LP+LK (move_table_1 5h), actions 111
+FFAC8480 kunglao_fdf_rn      # Kunglao F D F +RN (move_table_1 0h), actions 119
+FFAC89A0 sindel_fff_hp       # Sindel F F F +HP (move_table_1 1h), actions 10F
+FFAC9580 nightwolf_df_hp     # Nightwolf D F +HP (move_table_1 2h), actions 115 61C
+FFAC99D0 nightwolf_bbb_hk    # Nightwolf B B B +HK (move_table_1 4h), actions 402 60E

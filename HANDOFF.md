@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 57, 2026-12-05; session 57 pushed)
-- Decomp: 903 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 58, 2026-12-05; session 58 pushed)
+- Decomp: 943 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1222,5 +1222,18 @@ interpreted steps); 1.6M slices.
   session 40 had looked for. Stubs that reach the table another way
   (e.g. Sektor's F F +LK) were not decoded.
 - Named 890 -> 903. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 58 (2026-12-05): every make specials handler named
+- tools/special_stubs.py decodes each make specials stub (MOVK / MOVI /
+  CLR A0, then JR to FF9D74A0 / FF9D79C0 / FF9D8100 = move_dispatch_1 /
+  2 / 3) to its table entry; with build/tmp/move_actions.txt present it
+  adds the actions seen. 40 handlers named <char>_<input> (e.g.
+  kano_db_hplk = Kano's projectile, move_table_3 0; scorpion_bb_lp and
+  smoke_bb_lp both set action 1Dh). Not covered: Shang's morph stubs
+  (shang_morph), the inline-sequence stubs (MOVI n,A0; MOVI x,A1;
+  MOVI table,A11) and the throw stub.
+- Named 903 -> 943. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
