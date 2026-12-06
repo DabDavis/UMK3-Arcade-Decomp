@@ -1536,3 +1536,13 @@ FFA57360 liukang_lk_hold     # Liu Kang ^LK (release list FF9EBB40, pre FF9F1F60
 FFA575F0 liukang_lk_hold_air # the per-frame air routine: after 6 frames attack_check 12h each frame; on a hit
                              # fighter_stop, dark_flash, opponent's entry FFA584C0. Ran in traced runs (the CPU Liu Kang; make specials
                              # cannot hold a button)
+
+# Session 65: the spear (from the executed-code ranking).
+FFA9EDA0 spear_proc          # Scorpion's spear process (scorpion_bb_lp; offset 0): the spear object (char_anim_alt_segment
+                             # 9, attached_obj_create, draw FFAA0A00) at the thrower, xvel copied, then spear_fly
+FFA9ED50 spear_proc_smoke    # Smoke's (smoke_bb_lp): the same with offset (-48h, 15h)
+FFA9F0C0 spear_fly           # each frame: the rope's length = |spear x - thrower x| (DFh max for Scorpion, else FFh);
+                             # unless the opponent's action is 402h, the hit check FFAB5AF0 (14h); on a hit the spear
+                             # object goes and (thrower still in FFA9EC60) spear_pull; off screen (FFAB5860): deleted
+FFA9FCF0 spear_pull          # the thrower's action 11Ah after a hit: pulling the opponent in (seen: 1D 604 11A in the
+                             # make specials action list, Smoke 0E_00 and Scorpion 12_01)

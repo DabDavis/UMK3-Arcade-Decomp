@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 64, 2026-12-05; session 64 pushed)
-- Decomp: 997 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 65, 2026-12-05; session 65 pushed)
+- Decomp: 1000 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1325,5 +1325,19 @@ interpreted steps); 1.6M slices.
   0Dh, action 20Dh) and its air routine liukang_lk_hold_air FFA575F0
   (ranked high from the CPU Liu Kang in attract_long / bot_tower3).
 - Named 961 -> 997. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 65 (2026-12-05): the spear
+- FFA9EDA0 (ranked 2nd) is Scorpion's spear process: spear_proc
+  (spear_proc_smoke for Smoke, offset -48h, 15h), its loop spear_fly
+  (rope length, hit check FFAB5AF0 with 14h, off-screen check FFAB5860)
+  and spear_pull (the thrower's action 11Ah after a hit; in the make
+  specials action list for both B B +LP runs).
+- FFAB5AF0 / FFAB5860 left unnamed (shared projectile helpers; read them
+  with the other projectiles).
+- FF967250 (ranked 4th) is inside the background tile drawing around
+  FF9669A0; not read yet.
+- Named 997 -> 1000. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
