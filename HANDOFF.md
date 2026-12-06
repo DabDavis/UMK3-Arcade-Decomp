@@ -2,9 +2,9 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 75, 2026-12-05; session 74 pushed 88516f2, session 75 pushed)
-- Decomp: 2255 of 3224 functions have names (+7 unref_; about 330 of them mechanical, see
-  session 75), counted as
+## Start here (state after session 76, 2026-12-05; session 75 pushed a6ba4fa, session 76 committed locally)
+- Decomp: all 3224 functions have names (session 76 finished the pass; many of
+  the last ~900 are short or mechanical, see sessions 75 and 76), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. Session 75 changed flow.py:
   a process-stack call's return point (GETPC / ADDI 60h / MOVE A7,-*A12 / JA x)
   that a trace reached is now a loc_ continuation, not a trc_ function, so the
@@ -34,9 +34,10 @@ Commit and push only when asked. Never commit ROM-derived data (build/ is ignore
      projectile hit), FFABBBB0/FFABC930 (throw: hop back / 62Eh landing for 1Ah).
   2. The CPU opponent (FFB20CB0-FFB3Axxx, 337 functions): cpu_think's
      branches, the per-character answers (FFB26F00, FFB22690), FFB29000.
-  3. Keep going down the most-called unnamed functions (session 27 method:
-     sort flow.funcs by callers): FFB397A0, FFB2BBF0's handlers, FF9B3440,
-     FFB71630, FFAA8220.
+  3. Every function has a name now. Next: improve the weakest names (the
+     mechanical _pN / _proc / _cb / _ans / _k ones and those whose comment
+     ends in "..."), reading each in a run with --at; and the 15 unknown
+     register jumps.
   4. Optional bot work (only if tower testing needs it): pre-emptive block vs
      the CPU's 116h walk-in strings, projectile answers, choosing the
      fighter/tower.
@@ -1548,3 +1549,35 @@ interpreted steps); 1.6M slices.
   mechanical: _pN processes, cpu_vs_N, pre_*). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted),
   abcheck 130M two_player_normals identical (97.8%), several times.
+
+## Session 76 (2026-12-05): naming pass finished (2255 -> 3224 of 3224)
+- Executed code first (build/tmp/s76/next.sh: unnamed functions the traces
+  reached, most-run first), then the untraced sub_, ptr_ and dptr_ ones.
+- Tables walked for names: move_dispatch_1/2/3 stubs (do_<handler>, e.g.
+  do_kano_cannonball; move_table_2 0Bh and move_table_3 8 have handlers but
+  no stub: move2_0B_air, move3_08_proj), Shang Tsung's morph stubs
+  (shang_morph_<char>), the button-press move lists (<char>_<button>,
+  <char>_up / _down for the stick), misc_proc_table kinds 07h-32h
+  (misc_NN_*; 32h is throw_praise, "OUTSTANDING THROW !"), the cpu_vs_*
+  answers (cpu_vs_X_ans), cpu_air_shang's morphs, close_hp_buttons
+  conditions, sound_slot_play kinds, round_end_jump case 4, unref_sabotage's
+  cases, the EJB cast menu (ejb_cast_<char>), the test menu's item handlers
+  (by the item text before each handler: dip_switch_test, cpu_board_test,
+  burn_in_test, crosshatch_test, color_bars_test, red/green/blue_screen,
+  reset_high_scores ...; text bytes 80h+ are text_macro_strings tokens), the
+  adjustment editor (adj_value_up/down, adj_value_clamp, adj_digits_*,
+  adj_draw_*), coin handling (coin_in_attract -> coin_attract_start,
+  credits_store, coin_units_*), diagnostics (register-only code: diag_*).
+- Mechanical name suffixes this session: ptr_ code got <referrer>_proc (a
+  process entry), _cb (a callback passed in A6/A10/A11), _opp (run through
+  call_as_opponent); cpu answers _ans; per-table entries by index. Guesses
+  are marked "..." or "?" in their comments.
+- Some "functions" are data the disassembler took for code: stage_next_data,
+  throw_praise_data, adj_items_data(2), finish_him/her_frames,
+  boss_grab_table, throw_char_table, advisory_text, audit_time_str,
+  coin_book_str, diag_text_a, finish_him/her_img.
+- Fix: FFB5A350 is the sound board reset pulse (187FF90 30h -> 20h:
+  sound_reset_pulse), not a coin counter.
+- flow: problems 0. Checked: make recomp, 60M unchanged (recompiled and
+  interpreted), abcheck 130M two_player_normals identical (97.8%), several
+  times during the session and after the last names.
