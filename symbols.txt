@@ -1662,3 +1662,32 @@ FFB97B20 credits_get         # A0 = credits (CMOS byte 1401AA0)
 FFB986F0 credits_short_start # C = fewer credits than adjustment 0Bh (never with free play, adjustment 12h)
 FFB98870 credits_short_continue # the same against adjustment 0Ch
 FFB93450 credits_line_draw   # print the credits line (block FFB95950, or FFB95A10 when obj_list1 is empty)
+
+# Session 71: coins and the other cabinet switches (switch_event_table entries for IN2: event 80 + bit).
+# Coin slots: 1 left (IN2 bit 0), 2 centre (bit 7), 3 right (bit 1), 4 fourth (bit 8), 5 bill validator (bit 15);
+# adjustments 2, 3, 4, 5, 18h give each slot's coin units.
+FFB95F10 coin_left           # process 8C00h: coin_switch with slot 1, adjustment 2, coin_slot_state + 0
+FFB95F90 coin_center         # process 8C02h: slot 2, adjustment 3
+FFB96090 coin_right          # process 8C04h: slot 3, adjustment 4
+FFB95E90 coin_fourth         # process 8C06h: slot 4, adjustment 5
+FFB96010 coin_bill           # process 8C0Ch: slot 5, adjustment 18h
+FFB96100 coin_switch         # not in game_state 8 or after a slam (process 8C08h) or with 0 units: state byte = 1, wait up to
+                             # 100h frames for coin_debounce to call it good (2: go on) or bad (4: mark 8, drop it); then the
+                             # coin meters (10BA8A0, process 8C0Ah FFB92430), cmos_stat_inc(slot), coin_units_add, then by
+                             # game_state (table FFB96D20): attract -> FFB96AD0 (sound, coin_sound, credits screen
+                             # FFB92B00), else coin_sound
+FFB99500 coin_debounce       # from display_irq every frame, for the 5 slots: a pulse must end (IN2 bit released 4 frames
+                             # running) within 2Bh frames -> state 2, else 4; FFB99BE0 = the slots' IN2 bits
+FFB97080 coin_units_add      # A8 coin units -> credits (adjustments 6 / 7 / 8, CMOS 1401AD0 / 1401AF0), if below the maximum
+FFB97780 credits_room        # C = credits below the maximum (adjustment 11h)
+FFB96C60 coin_sound          # sound 1Ah, then FF9A2560
+FFB95BF0 service_credit      # IN2 bit 6 (service): one credit (cmos_stat 6 / 7), through coin_units_add
+FFB99CD0 slam_tilt           # IN2 bit 3: cmos_stat_inc(2Dh), kill the coin processes, coins ignored for 40h frames
+FF808420 p1_start            # IN2 bit 2 (event 82): start_press for P1
+FF808470 p2_start            # IN2 bit 5: start_press for P2
+FF8084B0 start_press         # switch on game_state (15h cases; FF808830: not already playing, credits_short_start, ...)
+FF81AC30 volume_buttons      # IN2 bits 11 / 12 (the volume buttons): unless in game_state 8, game_state 8 and volume_adjust
+FFB74050 volume_adjust       # the "VOLUME ADJUST" screen ("USE JOYSTICKS OR VOLUME BUTTONS TO ADJUST VOLUME", MAX / MIN)
+FFB718B0 test_button         # IN2 bit 4 (event 84): the test menu (seen: test_menu_0.txt frame 602); returns at once if IN2
+                             # bit 13 reads 0
+010BA800 coin_slot_state     # 5 slots, bytes: +0 state (1 new, 2 good, 4 too long, 8 rejected), +5 the timer, +0Ah release frames

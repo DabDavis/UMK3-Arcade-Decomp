@@ -2,8 +2,8 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 70, 2026-12-05; session 69 pushed 67ae679)
-- Decomp: 1060 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
+## Start here (state after session 71, 2026-12-05; session 70 pushed d9cecb6)
+- Decomp: 1076 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
   flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
   totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
   dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
@@ -1417,5 +1417,23 @@ interpreted steps); 1.6M slices.
 - Seen (two_on_two.txt, 70M): loop from frame 712, cursor +82h at 981,
   pick at 1041, mode_pick_shake at 1042.
 - Named 1046 -> 1060. flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
+  130M two_player_normals identical (97.8%).
+
+## Session 71 (2026-12-05): coins and cabinet switches
+- FFB96090 (ranked high) is a coin switch handler. switch_event_table's
+  IN2 entries (event 80 + bit): coins left (bit 0), right (1), centre (7),
+  fourth (8), bill validator (15) -> coin_left/right/center/fourth/bill
+  -> coin_switch (slot, adjustment for its coin units, coin_slot_state
+  10BA800). coin_debounce (from display_irq) times each pulse: released 4
+  frames within 2Bh -> good (2), else 4 / 8. Then coin meters,
+  coin_units_add (credits up to adjustment 11h), and in attract the
+  credits screen. Also service_credit (bit 6), slam_tilt (bit 3),
+  p1_start / p2_start (bits 2 / 5, start_press), test_button (bit 4),
+  volume_buttons (bits 11 / 12 -> volume_adjust, "VOLUME ADJUST").
+- Seen: two_on_two.txt coins at frames 701, 718, 734, 750 (left), 766
+  (right); state 1 -> 2 eight frames later; the first goes through the
+  attract branch. test_menu_0.txt: test_button at frame 602.
+- Named 1060 -> 1076 (plus 1 data symbol). flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
