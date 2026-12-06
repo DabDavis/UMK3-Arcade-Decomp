@@ -2,15 +2,17 @@
 
 Commit and push only when asked. Never commit ROM-derived data (build/ is ignored).
 
-## Start here (state after session 74, 2026-12-05; session 73 pushed c856b77, session 74 not pushed)
-- Decomp: 1400 of 4201 functions have real names (389 after session 31) (+7 unref_), counted as
-  flow.funcs names not of the form prefix_XXXXXXXX. NOTE: the "Named N -> M"
-  totals in sessions 27-30 (811 ... 984) wrongly counted the auto labels
-  dptr_/ptr_/tbl_/vec_ as named; the per-session gains are roughly right,
-  the totals are not. Count with:
+## Start here (state after session 75, 2026-12-05; session 74 pushed 88516f2, session 75 pushed)
+- Decomp: 2255 of 3224 functions have names (+7 unref_; about 330 of them mechanical, see
+  session 75), counted as
+  flow.funcs names not of the form prefix_XXXXXXXX. Session 75 changed flow.py:
+  a process-stack call's return point (GETPC / ADDI 60h / MOVE A7,-*A12 / JA x)
+  that a trace reached is now a loc_ continuation, not a trc_ function, so the
+  function count fell from 4201 to 3224 (same 53377 instructions, same listing
+  addresses, recompiler blocks unchanged). Count with:
   awk -F'\t' 'NR>1 && $3 !~ /^[a-z]+_[0-9A-F]{8}$/' build/umk3_l12.flow.funcs | wc -l
   (names and notes in symbols.txt). Listing: `make all` -> build/umk3_l12.flow.asm.
-  46322 of 53377 listed instructions reached from vectors + run traces
+  46624 of 53377 listed instructions reached from vectors + run traces
   (build/pcs, `make pcs`, now including all four bot towers, 2 on 2, the
   tournament and the EJB menu items; `make treasures` and `make kodes` add
   the treasures and the 48 VS kodes); 15 unknown register jumps.
@@ -1497,3 +1499,52 @@ interpreted steps); 1.6M slices.
 - Named 1086 -> 1400. flow: problems 0.
 - Checked: make recomp, 60M unchanged (recompiled and interpreted), abcheck
   130M two_player_normals identical (97.8%).
+
+## Session 75 (2026-12-05): flow.py continuations + a long naming pass
+- tools/flow.py: a process-stack call's return point (GETPC Rn / ADDI N,Rn
+  / MOVE Rn,-*A12 / JA x returns to GETPC + N) that a run trace reached
+  before the pointer passes is now labelled loc_ (a continuation of the
+  caller), not trc_. Functions 4201 -> 3224; the 53377 listed
+  instructions and their addresses are unchanged; recompiler blocks the
+  same. About 23 old names now sit on such continuations (still labels,
+  no longer counted as functions).
+- Corrections: the close throws come from throw_table FFAB64C0 (one per
+  char; ninja_throw for Scorpion / Reptile / Ermac / classic Sub-Zero);
+  FFAB7E00 / FFAB9810 are kano_throw / sonya_throw (were called
+  motaro_air_throw / kahn_air_throw: air_throw_table has 24 entries only).
+  FFA5F0F0 is kano_cannonball (LK hold-and-release, move_table_2 0), not
+  kano_db_hplk. cpu_jump_in duplicate -> FFB24300 cpu_jump_at.
+- Tables walked for names: stage_bg_table (stage init per stage; stage
+  ids from kode_stage_set's "KOMBAT ZONE" kodes: 0 Subway, 1 Street,
+  3 Rooftop, 4 Kahn's Tower, 5 Bridge, 6 Soul Chamber, 7 Bell Tower,
+  8 Kombat Temple, 9 Graveyard, 0Ah Pit 3, 0Bh River Kombat, 0Ch
+  Scorpion's Lair, 0Dh Kahn's Kave, 0Eh Jade's Desert, 18h Noob's
+  "dorfen"), misc_proc_table (spawn_misc_proc kinds: body_explode,
+  morph_smoke_puff, level-change debris ...), the blood_effect kinds
+  (FFB0E0F0), the hidden fighters' specials by their move-table stubs
+  (Mileena, Ermac, classic Sub-Zero), throw_table, the test-menu screens
+  (menu_title FFB7CEC0: BOOKKEEPING, HARDWARE INFORMATION, GENERAL SOUNDS),
+  attract_demo_table (FFB3A5F0, A0h-bit entries; rain_demo = char 1Ah seen
+  on screen), the winning-streak CMOS table (140C000, streak_*,
+  streaks_screen, initials entry), the CPU finish-him logic
+  (cpu_finish_him, cpu_finisher_pick ...), Kahn's defeat (kahn_beaten,
+  kahn_crumble), banners (fight / finish him / finish her, seen with
+  --snap), parallax layers (layers_left/right_N, stage_layer_ratios).
+- Mechanical names: a process created (process_create with MOVI x,A7)
+  from only one named function is named <creator>_pN (numbered by
+  address; build/tmp/s75/procs.py, not committed). About 200 such names,
+  most inside finishers. They say who starts the process, not what it
+  does; rename freely when one is read.
+- More tables walked later: cpu_react handlers (cpu_vs_<action>, kahn_vs_ / motaro_vs_),
+  the move-list "pre" checks (pre_<char>_<input>), anim_step commands
+  (anim_cmd_*, table FF9BA690) and the routines scripts call (ascr_*),
+  start_press by game_state, the Sub-Zero ice shower and Cyrax bomb inline
+  checks, the danger overlay (danger_proc, seen with --bot --snap),
+  fighter_air_wait / projectile_fly_with callbacks (air_cb_* / proj_cb_*),
+  display-list routines (dl_*), piece landing kinds (piece_land_*).
+  Ermac: D B +LP is the fireball (ermac_db_lp), D B +HP the teleport
+  punch, B D B +HK the slam (the first comments had them swapped).
+- Named 1500 (after the flow.py change) -> 2255 of 3224 (about 330 of them
+  mechanical: _pN processes, cpu_vs_N, pre_*). flow: problems 0.
+- Checked: make recomp, 60M unchanged (recompiled and interpreted),
+  abcheck 130M two_player_normals identical (97.8%), several times.

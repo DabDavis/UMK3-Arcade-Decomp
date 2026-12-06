@@ -641,6 +641,13 @@ def main():
                 if t in an.code:
                     an.labels.setdefault(t, "loc")
                     an.xrefs[t].add(site)
+    # A process-stack call (GETPC Rn ; ADDI N,Rn ; MOVE Rn,-*A12 ; JA x) returns to
+    # GETPC + N: that is a continuation of the caller, not a function, even when a
+    # trace reached it before the pointer passes could label it.
+    for src, v in an.return_points:
+        if an.labels.get(v) == "trc" and v in an.code and not an.callers.get(v):
+            an.labels[v] = "loc"
+            an.xrefs[v].add(src)
     names = {a: label_name(a, k, syms) for a, k in an.labels.items()}
 
     def sym_text(text):
