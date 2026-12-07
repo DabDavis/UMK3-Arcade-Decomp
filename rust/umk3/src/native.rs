@@ -77,6 +77,11 @@ fn is_ram(a: u32) -> bool {
     a.wrapping_sub(0x0100_0000) < 0x40_0000
 }
 
+/// The blitter's registers (and their mirror).
+fn is_dma(a: u32) -> bool {
+    (a & !0x0008_0000).wrapping_sub(0x01a0_0000) < 0x100
+}
+
 /// Memory of the running machine (run --native).
 struct Live<'a> {
     cpu: &'a mut Cpu,
@@ -88,6 +93,9 @@ impl Mem for Live<'_> {
         if IO.contains(&a) {
             self.cpu.io_read(((a >> 4) & 0x1f) as usize)
         } else {
+            if is_dma(a) {
+                self.bus.blit_finish();
+            }
             self.bus.read_word(a)
         }
     }
@@ -138,6 +146,10 @@ struct Probe<'a> {
 
 impl Mem for Probe<'_> {
     fn rd(&mut self, a: u32) -> u16 {
+        if is_dma(a) {
+            // never busy: a wait for the blitter ends at once
+            return self.w.get(&a).copied().unwrap_or_else(|| self.bus.read_word(a)) & 0x7fff;
+        }
         if let Some(&v) = self.w.get(&a) {
             return v;
         }

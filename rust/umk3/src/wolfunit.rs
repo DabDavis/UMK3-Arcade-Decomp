@@ -220,6 +220,16 @@ impl Wolf {
         }
     }
 
+    /// Finish a running blit now (busy bit off, IRQ line on): rewritten
+    /// code that waits for the blitter does not spin, so the blit it waits
+    /// for is done when it looks.
+    pub fn blit_finish(&mut self) {
+        if self.dma_done_at.take().is_some() {
+            self.dma[Self::DMA_COMMAND] &= !0x8000;
+            self.irq = true;
+        }
+    }
+
     /// The scheduler's first timer other than the board's: the screen
     /// timers, the sound manager's update, the blitter, the main CPU's
     /// scanline timer (`line`, the driver has that one) and a pending
