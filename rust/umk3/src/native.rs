@@ -161,6 +161,12 @@ impl Mem for Probe<'_> {
         }
         if is_ram(a) || a >= 0xff80_0000 {
             self.bus.read_word(a)
+        } else if (0x0140_0000..0x0148_0000).contains(&a) {
+            // CMOS: no side effects (kept out of the original's read log)
+            let log = self.bus.hwlog.take();
+            let v = self.bus.read_word(a);
+            self.bus.hwlog = log;
+            v
         } else if (0x0180_0000..=0x0187_ffff).contains(&a) && (a >> 4) % 8 < 4 {
             // the input ports: what the original will read too (unless
             // the bot or an interrupt changes them first)
@@ -285,8 +291,12 @@ struct Stat {
 
 /// Compare the rewrite with the call just completed; the errors found.
 /// `irq_in`: an interrupt came during the call (it keeps state in B
-/// registers, so those are not compared).
-fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Vec<String> {
+/// registers, so those are not compared). None: run again with the
+/// original's reads, the rewrite left somewhere other than the dry run
+/// (which read hardware, e.g. the beam position for random numbers, at
+/// another time): the original went another way and only reached the
+/// dry run's exit later, so nothing comparable (counted as lost).
+fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Option<Vec<String>> {
     let wlog = std::mem::take(&mut bus.wlog).unwrap();
     let iolog = cpu.io_log.as_ref().unwrap();
     let mut pre = HashMap::new();
@@ -307,12 +317,24 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Vec<String> {
     let hw_want: Vec<(u32, u16)> = hw().filter(|e| e.0).map(|e| (e.1, e.2)).collect();
     let (a, b, sp) = ctx_regs(&p.regs);
     let mut mem = CheckMem { bus, pre: &pre, w: HashMap::new(), io, hw_reads, hw_writes: vec![], err: vec![] };
-    let (ca, cb, csp, cst, jump) = {
+    let (ca, cb, csp, cst, jump, to) = {
         let mut c = Ctx::new(a, b, sp, p.st, &mut mem);
         (p.f.run)(&mut c);
-        (c.a, c.b, c.sp, c.st, c.jump)
+        let to = match c.jump {
+            Some(j) => j,
+            None => {
+                let sp = c.sp;
+                c.rl(sp)
+            }
+        };
+        (c.a, c.b, c.sp, c.st, c.jump, to)
     };
     let csp = if jump.is_some() { csp } else { csp.wrapping_add(0x20) };
+    if to != p.exit_pc {
+        bus.wlog = Some(wlog);
+        bus.hwlog = Some(hwlog);
+        return None;
+    }
     let mut err = std::mem::take(&mut mem.err);
     if !mem.io.is_empty() {
         err.push(format!("original made {} more I/O reads", mem.io.len()));
@@ -354,7 +376,7 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Vec<String> {
     }
     bus.wlog = Some(wlog);
     bus.hwlog = Some(hwlog);
-    err
+    Some(err)
 }
 
 pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
@@ -370,6 +392,8 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     m.bus.hwlog = Some(vec![]);
     m.cpu.io_log = Some(vec![]);
     let show: u64 = std::env::var("UMK3_NATIVE_SHOW").map_or(3, |v| v.parse().unwrap());
+    // a call still running after this many instructions is dropped (lost)
+    let max_steps: u64 = std::env::var("UMK3_NATIVE_MAXSTEPS").map_or(2_000_000, |v| v.parse().unwrap());
     let mut irq: Vec<u32> = vec![];
     let mut irqs = 0u64;
     let mut irq_cycles = vec![0u64; 8];
@@ -435,7 +459,14 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         while let Some(p) = pend.last() {
             if irq.len() == p.depth && m.cpu.pc == p.exit_pc && sp == p.exit_sp {
                 let p = pend.pop().unwrap();
-                let err = verify(&p, &m.cpu, &mut m.bus, irqs != p.irqs);
+                let Some(err) = verify(&p, &m.cpu, &mut m.bus, irqs != p.irqs) else {
+                    let s = stats.entry(p.f.addr).or_default();
+                    s.lost += 1;
+                    if s.lost <= show && std::env::var_os("UMK3_NATIVE_LOST").is_some() {
+                        println!("lost {} from step {} frame {}: dry run exit {:08X}, went elsewhere", p.f.name, p.step, m.frame.count, p.exit_pc);
+                    }
+                    continue;
+                };
                 let s = stats.entry(p.f.addr).or_default();
                 s.calls += 1;
                 s.cycles += m.cpu.cycles - p.cycles - (irq_cycles[p.depth] - p.irq_cycles);
@@ -450,7 +481,7 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
                         println!("{} {:08X} frame {} call {}{}: {}", p.f.name, p.f.addr, m.frame.count, s.calls, if irq_in { " (irq)" } else { "" }, err.join("; "));
                     }
                 }
-            } else if n - p.step > 2_000_000 {
+            } else if n - p.step > max_steps {
                 // never returned (a process switch?): drop it
                 let p = pend.pop().unwrap();
                 let s = stats.entry(p.f.addr).or_default();
