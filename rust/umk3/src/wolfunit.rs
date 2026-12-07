@@ -37,6 +37,12 @@ use crate::security::Pic;
 use tms34010::Bus;
 
 pub struct Wolf {
+    /// When set, every RAM write as (address, old word, wtag) (umk3 natcheck).
+    pub wlog: Option<Vec<(u32, u16, u8)>>,
+    pub wtag: u8,
+    /// When set, every access outside RAM and program ROM as (write?,
+    /// address, value, wtag) (umk3 natcheck).
+    pub hwlog: Option<Vec<(bool, u32, u16, u8)>>,
     pub rom: Vec<u16>,
     pub ram: Vec<u16>,
     /// Video RAM as MAME's midtunit_video keeps it: each CPU word is two
@@ -160,6 +166,9 @@ impl Wolf {
             irq: false,
             blits: 0,
             stall: 0,
+            wlog: None,
+            wtag: 0,
+            hwlog: None,
             security: Security::Hle(SerialPic::new(528)),
             sound: Sound::Hle(hle::Dcs::new()),
             base: 0,
@@ -409,6 +418,9 @@ impl Bus for Wolf {
     fn write_word(&mut self, a: u32, d: u16) {
         // RAM outside the palette queue pointers (see write_slow).
         if a.wrapping_sub(0x0100_0000) < 0x40_0000 && a.wrapping_sub(0x0106_a060) >= 0x40 {
+            if let Some(l) = self.wlog.as_mut() {
+                l.push((a, self.ram[idx(a, 0x0100_0000)], self.wtag));
+            }
             self.ram[idx(a, 0x0100_0000)] = d;
             return;
         }
@@ -437,6 +449,16 @@ impl Bus for Wolf {
 impl Wolf {
     #[inline(never)]
     fn read_slow(&mut self, a: u32) -> u16 {
+        let v = self.read_slow_inner(a);
+        if let Some(l) = self.hwlog.as_mut() {
+            if a.wrapping_sub(0x0100_0000) >= 0x40_0000 {
+                l.push((false, a, v, self.wtag));
+            }
+        }
+        v
+    }
+
+    fn read_slow_inner(&mut self, a: u32) -> u16 {
         match a {
             0x0000_0000..=0x003f_ffff => {
                 if !self.vram_exact() {
@@ -504,6 +526,11 @@ impl Wolf {
 
     #[inline(never)]
     fn write_slow(&mut self, a: u32, d: u16) {
+        if let Some(l) = self.hwlog.as_mut() {
+            if a.wrapping_sub(0x0100_0000) >= 0x40_0000 {
+                l.push((true, a, d, self.wtag));
+            }
+        }
         match a {
             0x0000_0000..=0x003f_ffff => self.vram_write(a, d),
             0x01a0_0000..=0x01a0_00ff | 0x01a8_0000..=0x01a8_00ff => self.dma_write(a & !0x0008_0000, d),
@@ -515,6 +542,9 @@ impl Wolf {
                     // the CPU runs fast and the 17-entry queue can wrap (wrong
                     // colours). MAME charges 100 cycles per write; so do we.
                     self.stall += 100;
+                }
+                if let Some(l) = self.wlog.as_mut() {
+                    l.push((a, self.ram[idx(a, 0x0100_0000)], self.wtag));
                 }
                 self.ram[idx(a, 0x0100_0000)] = d
             }

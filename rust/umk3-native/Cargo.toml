@@ -1,0 +1,43 @@
+# The umk3 binary with the Rust rewrite of the game code linked in:
+# `umk3 natcheck` and `umk3 run --native`. It needs the umk3-rust repo
+# (github DabDavis/umk3-rust) checked out next to this one:
+#
+#     emu-idea/umk3/        this repo
+#     emu-idea/umk3-rust/   the port
+#
+# Not a member of the main workspace, so the decomp builds without it:
+#
+#     cargo build --release --manifest-path rust/umk3-native/Cargo.toml --target-dir target
+#
+# (with --target-dir target the binary replaces target/release/umk3).
+
+[package]
+name = "umk3-native"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+# The same build script: the recompiled blocks (build/recomp) when present.
+build = "../umk3/build.rs"
+
+[[bin]]
+name = "umk3"
+path = "../umk3/src/main.rs"
+
+[dependencies]
+tms34010 = { path = "../tms34010" }
+adsp2100 = { path = "../adsp2100" }
+pic16c5x = { path = "../pic16c5x" }
+minifb = { version = "0.27", optional = true }
+cpal = { version = "0.15", optional = true }
+umk3-port = { path = "../../../umk3-rust/port" }
+
+[features]
+default = ["window", "port"]
+window = ["dep:minifb", "dep:cpal"]
+port = []
+
+[profile.release]
+debug = 1
+
+[workspace]

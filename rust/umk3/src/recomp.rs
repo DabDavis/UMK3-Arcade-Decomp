@@ -34,6 +34,14 @@ impl Recomp {
         None
     }
 
+    /// Leave the block at `pc` to the driver.
+    #[allow(dead_code)]
+    pub fn remove(&mut self, pc: u32) {
+        if pc >= ROM_BASE {
+            self.table[((pc - ROM_BASE) >> 4) as usize] = None;
+        }
+    }
+
     pub fn lookup(&self, pc: u32) -> Option<Block> {
         if pc < ROM_BASE {
             return None;

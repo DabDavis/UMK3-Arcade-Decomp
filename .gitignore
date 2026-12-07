@@ -5,3 +5,4 @@ build/
 ref/
 __pycache__/
 target/
+rust/umk3-native/Cargo.lock

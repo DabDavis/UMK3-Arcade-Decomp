@@ -17,3 +17,8 @@ cpal = { version = "0.15", optional = true }
 # cargo build --release --no-default-features
 default = ["window"]
 window = ["dep:minifb", "dep:cpal"]
+
+# `port` is set only by rust/umk3-native, which builds this same binary
+# with the rewritten game code (github DabDavis/umk3-rust) linked in.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("port"))'] }

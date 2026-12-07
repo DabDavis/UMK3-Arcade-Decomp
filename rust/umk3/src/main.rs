@@ -27,6 +27,8 @@ mod bot;
 mod dcs;
 mod hle;
 mod input;
+#[cfg(feature = "port")]
+mod native;
 #[cfg(feature = "window")]
 mod play;
 mod recomp;
@@ -99,6 +101,9 @@ struct Opts<'a> {
     bot: bool,
     /// --tower N: the bot's tower on "choose your destiny" (0 Novice .. 3).
     tower: u64,
+    /// --native: run the rewritten functions (umk3-rust) instead of the ROM code.
+    #[cfg_attr(not(feature = "port"), allow(dead_code))]
+    native: bool,
 }
 
 /// The visible picture as MAME's screen has it: x 101-500, y 20-273.
@@ -364,12 +369,17 @@ struct Machine {
     script: Option<input::Script>,
     wav: Option<Wav>,
     bot: Option<bot::Bot>,
+    #[cfg(feature = "port")]
+    natives: Option<native::Natives>,
 }
 
 impl Machine {
     fn new(prog: &str, o: &Opts) -> Self {
         let (cpu, bus) = load(prog, o);
-        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create), bot: o.bot.then(|| bot::Bot::new(o.tower)) }
+        Machine { cpu, bus, frame: Frame::new(o.snap.is_some()), script: o.inputs.map(input::Script::load), wav: o.wav.map(Wav::create), bot: o.bot.then(|| bot::Bot::new(o.tower)),
+            #[cfg(feature = "port")]
+            natives: o.native.then(native::Natives::new),
+        }
     }
 
     /// The driver's work before an instruction: timers, frames, inputs,
@@ -394,6 +404,11 @@ impl Machine {
     /// to the driver's next work. Returns the instructions executed.
     fn advance(&mut self, o: &Opts, rc: Option<&recomp::Recomp>, allowed: u64) -> Result<u64, Fault> {
         self.pre(o);
+        #[cfg(feature = "port")]
+        if let Some((f, n)) = self.natives.as_ref().and_then(|n| n.get(self.cpu.pc).map(|f| (f, n))) {
+            native::call(f, n.cycles(f), &mut self.cpu, &mut self.bus);
+            return Ok(1);
+        }
         if allowed >= recomp::MAX_BLOCK {
             if let Some(r) = rc.filter(|r| r.lookup(self.cpu.pc).is_some()) {
                 self.cpu.io_written = false;
@@ -470,7 +485,15 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
             .collect()
     });
     pokes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
-    let rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
+    #[allow(unused_mut)]
+    let mut rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
+    // Recompiled blocks chain into each other: drop those a rewrite replaces.
+    #[cfg(feature = "port")]
+    if let (Some(r), Some(n)) = (rc.as_mut(), m.natives.as_ref()) {
+        for pc in n.pcs() {
+            r.remove(pc);
+        }
+    }
     // (CMOS?, word index): CMOS 1400000-145FFFF, else RAM.
     let widx: Vec<(bool, usize)> = watch
         .iter()
@@ -571,6 +594,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     if let Some(s) = stats {
         let mut v: Vec<_> = s.into_iter().collect();
         v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+        if let Some(path) = std::env::var_os("UMK3_BLOCKSTATS").filter(|p| p.len() > 1) {
+            let out: String = v.iter().map(|(pc, (e, k))| format!("{pc:08X} {e} {k}\n")).collect();
+            std::fs::write(path, out).expect("UMK3_BLOCKSTATS file");
+        }
         println!("hot start PCs (entries, instructions, per entry):");
         for (pc, (e, k)) in v.iter().take(25) {
             println!("  {pc:08X} {e:>9} {k:>10} {:>6.2}", *k as f64 / *e as f64);
@@ -968,6 +995,7 @@ fn main() -> ExitCode {
         recomp: args.iter().any(|a| a == "--recomp"),
         bot: args.iter().any(|a| a == "--bot"),
         tower: opt("--tower").map_or(0, |v| v.parse().expect("--tower N")),
+        native: args.iter().any(|a| a == "--native"),
         watch: opt("--watch"),
         procs: opt("--procs"),
         at: opt("--at"),
@@ -979,6 +1007,8 @@ fn main() -> ExitCode {
     match args.get(1).map(String::as_str) {
         Some("run") if args.len() >= 3 => run(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         Some("abcheck") if args.len() >= 3 => abcheck(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
+        #[cfg(feature = "port")]
+        Some("natcheck") if args.len() >= 3 => native::natcheck(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3], max, &o),
         #[cfg(feature = "window")]
         Some("play") if args.len() >= 3 => play::play(&args[2], &o, opt("--record"), args.iter().any(|a| a == "--fast")),

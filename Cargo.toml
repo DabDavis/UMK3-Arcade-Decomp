@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["rust/tms34010", "rust/adsp2100", "rust/pic16c5x", "rust/umk3", "rust/recomp"]
+exclude = ["rust/umk3-native"]
 
 [profile.release]
 debug = 1

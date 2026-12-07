@@ -112,6 +112,12 @@ pub struct Cpu {
     /// Set by every write to an I/O register (cleared by whoever watches:
     /// the recompiler's blocks end after one).
     pub io_written: bool,
+    /// When set, every I/O register read as (io_tag, register, value)
+    /// (umk3 natcheck).
+    pub io_log: Option<Vec<(u8, u8, u16)>>,
+    pub io_tag: u8,
+    /// Interrupts taken (umk3 natcheck).
+    pub interrupts: u64,
     convsp: u32,
     convdp: u32,
     pixelshift: u32,
@@ -192,6 +198,9 @@ impl Cpu {
             auto_interrupts: true,
             touched_io: false,
             io_written: false,
+            io_log: None,
+            io_tag: 0,
+            interrupts: 0,
             convsp: 0,
             convdp: 0,
             pixelshift: 0,
@@ -622,15 +631,19 @@ impl Cpu {
 
     // ---------------------------------------------------------- I/O registers
 
-    fn io_read(&mut self, n: usize) -> u16 {
+    pub fn io_read(&mut self, n: usize) -> u16 {
         // Without a screen the timing registers are guesses.
         self.touched_io = self.video.is_none();
-        match n {
+        let v = match n {
             ioreg::HCOUNT => self.hcount(),
             ioreg::REFCNT => ((self.cycles / 16) & 0xfffc) as u16,
             ioreg::INTPEND => self.intpend_read(),
             _ => self.io[n],
+        };
+        if let Some(l) = self.io_log.as_mut() {
+            l.push((self.io_tag, n as u8, v));
         }
+        v
     }
 
     fn io_write(&mut self, bus: &mut impl Bus, n: usize, data: u16) {
@@ -730,6 +743,7 @@ impl Cpu {
 
     /// Push PC and ST, reset ST and jump through `vector`.
     pub fn take_interrupt(&mut self, bus: &mut impl Bus, vector: u32) {
+        self.interrupts += 1;
         if vector == 0xffff_fee0 {
             self.io[ioreg::HSTCTLH] &= !0x0100;
             if self.io[ioreg::HSTCTLH] & 0x0200 == 0 {
