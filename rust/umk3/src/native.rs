@@ -574,3 +574,153 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         ExitCode::FAILURE
     }
 }
+
+/// UMK3_RENDERCHECK: at each frame_task entry, umk3_port::native::frame on
+/// a copy of RAM gives the frame's blits; they are compared (as a multiset)
+/// with the blits the board then starts before the next frame_task.
+#[derive(Default)]
+pub struct RenderCheck {
+    expected: Option<(u64, Vec<[u16; 18]>)>,
+    frames: u64,
+    same: u64,
+    missing: u64,
+    extra: u64,
+    blits: u64,
+    errors: HashMap<u32, u64>,
+    shown: u32,
+    /// RAM after the native frame_task, compared at frame_task's return.
+    after: Option<Vec<u16>>,
+    ram_frames: u64,
+    ram_same: u64,
+    ram_shown: u32,
+    /// VRAM drawn from the native blits only.
+    vram: Option<Vec<u16>>,
+    img_frames: u64,
+    img_same: u64,
+    img_diff: u64,
+}
+
+/// RAM copied, other reads from the bus, writes outside RAM dropped.
+struct Snap<'a> {
+    ram: Vec<u16>,
+    bus: &'a mut Wolf,
+}
+
+impl Mem for Snap<'_> {
+    fn rd(&mut self, a: u32) -> u16 {
+        match a {
+            0x0100_0000..=0x013F_FFFF => self.ram[((a - 0x0100_0000) >> 4) as usize],
+            _ => self.bus.read_word(a),
+        }
+    }
+    fn wr(&mut self, a: u32, d: u16) {
+        if let 0x0100_0000..=0x013F_FFFF = a {
+            self.ram[((a - 0x0100_0000) >> 4) as usize] = d;
+        }
+    }
+}
+
+impl RenderCheck {
+    pub fn frame(&mut self, bus: &mut Wolf, frame: u64) {
+        let got = bus.blit_log.replace(Vec::new()).unwrap_or_default();
+        if let Some((f, exp)) = self.expected.take() {
+            self.frames += 1;
+            self.blits += exp.len() as u64;
+            let mut g = got.clone();
+            g.sort_unstable();
+            let mut missing = vec![];
+            for b in &exp {
+                match g.binary_search(b) {
+                    Ok(i) => {
+                        g.remove(i);
+                    }
+                    Err(_) => missing.push(*b),
+                }
+            }
+            self.missing += missing.len() as u64;
+            self.extra += g.len() as u64;
+            if missing.is_empty() && g.is_empty() {
+                self.same += 1;
+            } else if self.shown < 8 {
+                self.shown += 1;
+                println!("render frame {f}: expected {} got {}, missing {} extra {}", exp.len(), got.len(), missing.len(), g.len());
+                for b in missing.iter().take(3) {
+                    println!("  missing {b:04X?}");
+                }
+                for b in g.iter().take(3) {
+                    println!("  extra   {b:04X?}");
+                }
+            }
+        }
+        let mut regs = bus.dma;
+        let mut snap = Snap { ram: bus.ram.clone(), bus };
+        let r = umk3_port::native::frame::frame(&mut snap, &mut regs);
+        self.after = Some(snap.ram);
+        match r {
+            Ok(v) => {
+                // Compare the previous frames' drawing first (the board's DMA has finished it by now).
+                let vr = self.vram.get_or_insert_with(|| snap.bus.vram.clone());
+                // The page on screen: the one the frame does not draw into.
+                let back = snap.bus.ram[((0x0105_D7D0u32 - 0x0100_0000) >> 4) as usize] as usize & 0x1FF;
+                let front = if back >= 0x100 { 0 } else { 0x100 };
+                let span = front * 512..(front + 254) * 512;
+                let d = vr[span.clone()].iter().zip(&snap.bus.vram[span]).filter(|(a, b)| a != b).count() as u64;
+                if std::env::var("UMK3_RENDERDUMP").ok().and_then(|v| v.parse::<u64>().ok()) == Some(frame) {
+                    for (name, img) in [("native", &*vr), ("board", &snap.bus.vram)] {
+                        let mut out = format!("P6 512 1024 255\n").into_bytes();
+                        for (i, &p) in img.iter().enumerate().take(512 * 1024) {
+                            let o = vr[i] != snap.bus.vram[i];
+                            let v = (p & 0xFF) as u8;
+                            out.extend_from_slice(&[v, if o { 0 } else { v }, (p >> 8) as u8]);
+                        }
+                        std::fs::write(format!("build/tmp/rs/rd_{name}.ppm"), out).unwrap();
+                    }
+                    println!("render frame {frame}: dumped, {d} pixels differ");
+                }
+                self.img_frames += 1;
+                self.img_diff += d;
+                if d == 0 {
+                    self.img_same += 1;
+                }
+                let r = |a: u32| snap.bus.ram[((a - 0x0100_0000) >> 4) as usize] as u32;
+                if r(umk3_port::native::frame::ERASE_ON) != 0 {
+                    umk3_port::native::frame::erase_page(vr, r(0x0105_D7C0) | r(0x0105_D7D0) << 16);
+                }
+                for b in &v {
+                    umk3_port::native::draw::execute(b, &snap.bus.gfx, vr);
+                }
+                self.expected = Some((frame, v))
+            }
+            Err(pc) => {
+                let n = self.errors.entry(pc).or_default();
+                if *n == 0 {
+                    println!("render frame {frame}: no rewrite at {pc:08X}");
+                }
+                *n += 1;
+            }
+        }
+    }
+
+    /// At frame_task's return (FF81E5E0): RAM against the native run's.
+    pub fn returned(&mut self, bus: &Wolf, frame: u64) {
+        let Some(a) = self.after.take() else { return };
+        self.ram_frames += 1;
+        let d: Vec<usize> = (0..a.len()).filter(|&i| a[i] != bus.ram[i] && !(0xF_0000..0x10_0000).contains(&(i * 16)) && !(0x1_0000..0x1_F700).contains(&(i * 16))).collect();
+        if d.is_empty() {
+            self.ram_same += 1;
+        } else if self.ram_shown < 8 {
+            self.ram_shown += 1;
+            let s: Vec<String> = d.iter().take(12).map(|&i| format!("{:08X} {:04X} want {:04X}", 0x0100_0000 + i * 16, a[i], bus.ram[i])).collect();
+            println!("render frame {frame}: RAM {} words differ: {}", d.len(), s.join("; "));
+        }
+    }
+
+    pub fn report(&self) {
+        println!("render check RAM: {} frames, {} identical", self.ram_frames, self.ram_same);
+        println!("render check VRAM: {} frames, {} identical, {:.1} differing pixels a frame", self.img_frames, self.img_same, self.img_diff as f64 / self.img_frames.max(1) as f64);
+        println!(
+            "render check: {} frames, {} identical; {} blits expected, {} missing, {} extra; no rewrite: {:08X?}",
+            self.frames, self.same, self.blits, self.missing, self.extra, self.errors
+        );
+    }
+}

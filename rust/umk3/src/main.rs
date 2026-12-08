@@ -511,7 +511,15 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let mut jumps: Option<std::collections::BTreeMap<(u32, u32), u64>> = o.jumps.map(|_| Default::default());
     let mut pokes = parse_pokes(o);
     #[allow(unused_mut)]
-    let mut rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
+    #[cfg(feature = "port")]
+    let mut rcheck = std::env::var_os("UMK3_RENDERCHECK").map(|_| native::RenderCheck::default());
+    #[cfg(feature = "port")]
+    if rcheck.is_some() {
+        m.bus.blit_log = Some(Vec::new());
+    }
+    #[cfg(not(feature = "port"))]
+    let rcheck: Option<()> = None;
+    let mut rc = if rcheck.is_none() && pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
     // Recompiled blocks chain into each other: drop those a rewrite replaces.
     #[cfg(feature = "port")]
     if let (Some(r), Some(n)) = (rc.as_mut(), m.natives.as_ref()) {
@@ -541,6 +549,18 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
             if pc >= 0xFF80_0000 {
                 let w = ((pc - 0xFF80_0000) >> 4) as usize;
                 b[w / 64] |= 1 << (w % 64);
+            }
+        }
+        #[cfg(feature = "port")]
+        if pc == 0xFF80_49B0 {
+            if let Some(r) = rcheck.as_mut() {
+                r.frame(&mut m.bus, m.frame.count);
+            }
+        }
+        #[cfg(feature = "port")]
+        if pc == 0xFF81_E5E0 {
+            if let Some(r) = rcheck.as_mut() {
+                r.returned(&m.bus, m.frame.count);
             }
         }
         if at.contains(&pc) {
@@ -613,6 +633,10 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         for (pc, (e, k)) in v.iter().take(25) {
             println!("  {pc:08X} {e:>9} {k:>10} {:>6.2}", *k as f64 / *e as f64);
         }
+    }
+    #[cfg(feature = "port")]
+    if let Some(r) = rcheck.as_ref() {
+        r.report();
     }
     let Machine { cpu, mut bus, mut wav, .. } = m;
     println!("ran {steps} instructions, PC={:08X} cycles={} blits={}", cpu.pc, cpu.cycles, bus.blits);

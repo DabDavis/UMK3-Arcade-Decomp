@@ -76,6 +76,8 @@ pub struct Wolf {
     pub irq: bool,
     /// Blits started (statistics).
     pub blits: u64,
+    /// Every blit started (the 18 registers), when set (UMK3_RENDERCHECK).
+    pub blit_log: Option<Vec<[u16; 18]>>,
     /// Cycles to charge the current instruction (see `take_stall`).
     stall: u64,
     pub security: Security,
@@ -165,6 +167,7 @@ impl Wolf {
             dma_done_at: None,
             irq: false,
             blits: 0,
+            blit_log: None,
             stall: 0,
             wlog: None,
             wtag: 0,
@@ -396,6 +399,9 @@ impl Wolf {
         }
         let pixels = blitter::execute(&self.dma, &self.gfx, &mut self.vram);
         self.blits += 1;
+        if let Some(l) = self.blit_log.as_mut() {
+            l.push(self.dma);
+        }
         self.dma_done_at = Some(self.now as Time * AS_PER_CYCLE + pixels as Time * AS_PER_BLIT_PIXEL);
     }
 
