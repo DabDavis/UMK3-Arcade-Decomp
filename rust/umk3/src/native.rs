@@ -147,8 +147,16 @@ struct Probe<'a> {
 impl Mem for Probe<'_> {
     fn rd(&mut self, a: u32) -> u16 {
         if is_dma(a) {
-            // never busy: a wait for the blitter ends at once
-            return self.w.get(&a).copied().unwrap_or_else(|| self.bus.read_word(a)) & 0x7fff;
+            // never busy: a wait for the blitter ends at once (kept out of
+            // the original's read log: a dry run inside a checked call
+            // would add a read the original did not make)
+            if let Some(&v) = self.w.get(&a) {
+                return v & 0x7fff;
+            }
+            let log = self.bus.hwlog.take();
+            let v = self.bus.read_word(a);
+            self.bus.hwlog = log;
+            return v & 0x7fff;
         }
         if let Some(&v) = self.w.get(&a) {
             return v;
@@ -187,6 +195,11 @@ impl Mem for Probe<'_> {
 /// A dry run that polled hardware too long (its loop waits for a value the
 /// probe does not give): the call is not checked.
 struct ProbeGaveUp;
+
+/// A check whose rewrite kept reading hardware after the original's reads
+/// ran out (reported as bad, with the first errors).
+struct CheckGaveUp;
+const CHECK_MAX_ERRORS: usize = 64;
 
 /// Where the rewrite leaves: (PC, SP) after its RETS or jump (None: the
 /// dry run gave up).
@@ -246,6 +259,11 @@ impl Mem for CheckMem<'_> {
             Some((b, v)) if b == a => v,
             other => {
                 self.err.push(format!("hardware read {a:08X} where the original read {other:X?}"));
+                if self.err.len() >= CHECK_MAX_ERRORS {
+                    // a wait loop polling past the original's reads (0xffff
+                    // reads as busy) never ends: stop instead of growing err
+                    std::panic::panic_any(CheckGaveUp);
+                }
                 0xffff
             }
         }
@@ -317,7 +335,7 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Option<Vec<St
     let hw_want: Vec<(u32, u16)> = hw().filter(|e| e.0).map(|e| (e.1, e.2)).collect();
     let (a, b, sp) = ctx_regs(&p.regs);
     let mut mem = CheckMem { bus, pre: &pre, w: HashMap::new(), io, hw_reads, hw_writes: vec![], err: vec![] };
-    let (ca, cb, csp, cst, jump, to) = {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut c = Ctx::new(a, b, sp, p.st, &mut mem);
         (p.f.run)(&mut c);
         let to = match c.jump {
@@ -328,6 +346,18 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Option<Vec<St
             }
         };
         (c.a, c.b, c.sp, c.st, c.jump, to)
+    }));
+    let (ca, cb, csp, cst, jump, to) = match r {
+        Ok(v) => v,
+        Err(e) if e.downcast_ref::<CheckGaveUp>().is_some() => {
+            let mut err = std::mem::take(&mut mem.err);
+            err.truncate(4);
+            err.push(format!("gave up after {CHECK_MAX_ERRORS} errors (still reading hardware)"));
+            bus.wlog = Some(wlog);
+            bus.hwlog = Some(hwlog);
+            return Some(err);
+        }
+        Err(e) => std::panic::resume_unwind(e),
     };
     let csp = if jump.is_some() { csp } else { csp.wrapping_add(0x20) };
     if to != p.exit_pc {
@@ -383,7 +413,7 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let nat = Natives::new();
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |i| {
-        if i.payload().downcast_ref::<ProbeGaveUp>().is_none() {
+        if i.payload().downcast_ref::<ProbeGaveUp>().is_none() && i.payload().downcast_ref::<CheckGaveUp>().is_none() {
             hook(i)
         }
     }));

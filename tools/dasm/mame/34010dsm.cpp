@@ -564,7 +564,8 @@ offs_t tms34010_disassembler::disassemble(std::ostream &stream, offs_t pc, const
 		case 0x01e0:
 			if (op & 0x200)
 			{
-				util::stream_format(stream, "MOVE   @");
+				// 07E0: MOVB @SAddr,Rd (MAME printed MOVE)
+				util::stream_format(stream, "MOVB   @");
 				print_long_parm(stream, pos, params);
 				stream << ",";
 				print_des_reg(stream);
