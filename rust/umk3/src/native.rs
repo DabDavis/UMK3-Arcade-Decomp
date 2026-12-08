@@ -671,7 +671,7 @@ impl RenderCheck {
         }
         let mut regs = bus.dma;
         let mut snap = Snap { ram: bus.ram.clone(), bus };
-        let r = umk3_port::native::frame::frame(&mut snap, &mut regs);
+        let r = umk3_port::native::frame::frame(&mut snap, &mut regs, 0).map(|(blits, _tags)| blits);
         self.after = Some(snap.ram);
         match r {
             Ok(v) => {
