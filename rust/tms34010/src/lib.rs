@@ -114,6 +114,8 @@ pub struct Cpu {
     pub io_written: bool,
     /// When set, every I/O register read as (io_tag, register, value)
     /// (umk3 natcheck).
+    /// I/O register accesses (tag, register, value); writes have bit 7 of
+    /// the register set.
     pub io_log: Option<Vec<(u8, u8, u16)>>,
     pub io_tag: u8,
     /// Interrupts taken (umk3 natcheck).
@@ -648,6 +650,10 @@ impl Cpu {
 
     fn io_write(&mut self, bus: &mut impl Bus, n: usize, data: u16) {
         self.touched_io = self.video.is_none();
+        if let Some(l) = self.io_log.as_mut() {
+            // writes are logged with bit 7 of the register number set
+            l.push((self.io_tag, n as u8 | 0x80, data));
+        }
         self.io_written = true;
         let old = self.io[n];
         self.io[n] = data;

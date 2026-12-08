@@ -228,6 +228,11 @@ struct CheckMem<'a> {
     pre: &'a HashMap<u32, u16>,
     w: HashMap<u32, u16>,
     io: VecDeque<(u8, u16)>,
+    /// The CPU's I/O registers after the original ran (the graphics
+    /// state a rewritten graphics instruction reads; see rd).
+    cpu_io: [u16; 32],
+    /// The rewrite's I/O register writes.
+    io_writes: Vec<(u8, u16)>,
     /// The original's hardware reads, to replay; the rewrite's hardware writes.
     hw_reads: VecDeque<(u32, u16)>,
     hw_writes: Vec<(u32, u16)>,
@@ -244,6 +249,12 @@ impl Mem for CheckMem<'_> {
         }
         if IO.contains(&a) {
             let n = ((a >> 4) & 0x1f) as u8;
+            // CONTROL, CONVDP, PSIZE: the original's graphics instructions
+            // (PIXBLT, FILL, ...) read them inside the CPU, unlogged; the
+            // rewrites (umk3-port gsp.rs) read them as memory.
+            if matches!(n, 0x0B | 0x14 | 0x15) && self.io.front().is_none_or(|&(m, _)| m != n) {
+                return self.cpu_io[n as usize];
+            }
             return match self.io.pop_front() {
                 Some((m, v)) if m == n => v,
                 other => {
@@ -271,6 +282,8 @@ impl Mem for CheckMem<'_> {
     fn wr(&mut self, a: u32, d: u16) {
         if is_ram(a) {
             self.w.insert(a, d);
+        } else if IO.contains(&a) {
+            self.io_writes.push((((a >> 4) & 0x1f) as u8, d));
         } else {
             self.hw_writes.push((a, d));
         }
@@ -328,13 +341,14 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Option<Vec<St
             irq.insert(a);
         }
     }
-    let io = iolog[p.iostart..].iter().filter(|e| e.0 as usize == p.depth).map(|e| (e.1, e.2)).collect();
+    let io = iolog[p.iostart..].iter().filter(|e| e.0 as usize == p.depth && e.1 & 0x80 == 0).map(|e| (e.1, e.2)).collect();
+    let io_want: Vec<(u8, u16)> = iolog[p.iostart..].iter().filter(|e| e.0 as usize == p.depth && e.1 & 0x80 != 0).map(|e| (e.1 & 0x7f, e.2)).collect();
     let hwlog = bus.hwlog.take().unwrap();
     let hw = || hwlog[p.hwstart..].iter().filter(|e| e.3 as usize == p.depth);
     let hw_reads = hw().filter(|e| !e.0).map(|e| (e.1, e.2)).collect();
     let hw_want: Vec<(u32, u16)> = hw().filter(|e| e.0).map(|e| (e.1, e.2)).collect();
     let (a, b, sp) = ctx_regs(&p.regs);
-    let mut mem = CheckMem { bus, pre: &pre, w: HashMap::new(), io, hw_reads, hw_writes: vec![], err: vec![] };
+    let mut mem = CheckMem { bus, pre: &pre, w: HashMap::new(), io, cpu_io: cpu.io, io_writes: vec![], hw_reads, hw_writes: vec![], err: vec![] };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut c = Ctx::new(a, b, sp, p.st, &mut mem);
         (p.f.run)(&mut c);
@@ -371,6 +385,9 @@ fn verify(p: &Pending, cpu: &Cpu, bus: &mut Wolf, irq_in: bool) -> Option<Vec<St
     }
     if !mem.hw_reads.is_empty() {
         err.push(format!("original made {} more hardware reads", mem.hw_reads.len()));
+    }
+    if mem.io_writes != io_want {
+        err.push(format!("I/O writes {:X?} want {:X?}", mem.io_writes, io_want));
     }
     if mem.hw_writes != hw_want {
         err.push(format!("hardware writes {:X?} want {:X?}", mem.hw_writes, hw_want));
