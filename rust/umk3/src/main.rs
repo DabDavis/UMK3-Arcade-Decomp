@@ -10,6 +10,11 @@
 //!       CPU, sound CPU and scheduler state after every recompiled run, and
 //!       memory once a frame.
 //!
+//!   umk3 dcscheck SND.bin LATCHLOG [--phase N] [--wav OUT]   (feature port)
+//!       The native DCS sound board (umk3-rust's translated sound program)
+//!       against the ADSP-2105 interpreter, fed the command bytes of a latch
+//!       log (UMK3_LATCHLOG), compared after every byte and half buffer.
+//!
 //!   umk3 compare PROG.bin TRACE [--max N] [--cmos CMOS.bin] [--gfx GFX.bin] [--snap DIR [--every N]]
 //!       Lockstep check against a MAME trace that logs the full register
 //!       state before every instruction (tools/cpu_compare.sh makes one):
@@ -25,6 +30,8 @@ mod audio;
 mod blitter;
 mod bot;
 mod dcs;
+#[cfg(feature = "port")]
+mod dcscheck;
 mod hle;
 mod input;
 #[cfg(feature = "port")]
@@ -1044,6 +1051,8 @@ fn main() -> ExitCode {
         Some("abcheck") if args.len() >= 3 => abcheck(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
         #[cfg(feature = "port")]
         Some("natcheck") if args.len() >= 3 => native::natcheck(&args[2], args.get(3).filter(|s| !s.starts_with("--")).map_or(1_000_000, |s| s.parse().unwrap()), &o),
+        #[cfg(feature = "port")]
+        Some("dcscheck") if args.len() >= 4 => dcscheck::dcscheck(&args[2], &args[3], &args),
         Some("compare") if args.len() >= 4 => compare(&args[2], &args[3], max, &o),
         #[cfg(feature = "window")]
         Some("play") if args.len() >= 3 => play::play(&args[2], &o, opt("--record"), args.iter().any(|a| a == "--fast")),
@@ -1051,6 +1060,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: umk3 run PROG.bin [STEPS] [--cmos F] [--gfx F] [--inputs F] [--snap DIR [--every N]]\n\
                  \x20      umk3 abcheck PROG.bin [STEPS] [run options]   (recompiled vs interpreted, lockstep)\n\
+                 \x20      umk3 dcscheck SND.bin LATCHLOG [--phase N] [--wav OUT]   (native sound board vs interpreter)\n\
                  \x20      umk3 compare PROG.bin TRACE [--max N] [--cmos F] [--gfx F] [--inputs F]\n\
                  \x20      umk3 play PROG.bin --gfx F [--snd F] [--cmos F] [--nvram F] [--inputs F | --record F] [--fast] [--recomp]\n\
                  \x20      (--snd F: sound ROM image; run also takes --bot [--tower N], --wav OUT, --watch ADDR[+N][,..], --procs FRAME[,..], --at ADDR[,..], --poke A=V@F[,..], --pcs OUT, --jumps OUT, --dsw HEX)"
