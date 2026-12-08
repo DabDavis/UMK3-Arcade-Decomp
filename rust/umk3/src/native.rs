@@ -388,6 +388,7 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
         }
     }));
     let mut m = Machine::new(prog, o);
+    let mut pokes = crate::parse_pokes(o);
     m.bus.wlog = Some(vec![]);
     m.bus.hwlog = Some(vec![]);
     m.cpu.io_log = Some(vec![]);
@@ -402,6 +403,7 @@ pub fn natcheck(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     for n in 0..steps {
         let k0 = m.cpu.interrupts;
         m.pre(o);
+        crate::apply_pokes(&mut m, &mut pokes);
         if m.cpu.interrupts != k0 {
             // taken before this instruction: PC and ST pushed
             irq.push((m.cpu.regs[15] as u32).wrapping_add(0x40));

@@ -450,6 +450,46 @@ fn recomp_or_exit(o: &Opts) -> Option<recomp::Recomp> {
     r
 }
 
+/// --poke A=V@F[,..]: (frame, pointer or 0, address or offset, value),
+/// latest frame first.
+pub(crate) fn parse_pokes(o: &Opts) -> Vec<(u64, u32, u32, u16)> {
+    let mut pokes: Vec<(u64, u32, u32, u16)> = o.poke.map_or(vec![], |v| {
+        v.split(',')
+            .map(|p| {
+                let (av, f) = p.split_once('@').expect("--poke A=V@F");
+                let (a, val) = av.split_once('=').expect("--poke A=V@F");
+                let hex = |x: &str| u32::from_str_radix(x.trim_start_matches("0x"), 16).expect("--poke HEX=HEX@DEC");
+                let (ptr, a) = match a.strip_prefix('[').and_then(|r| r.split_once("]+")) {
+                    Some((ptr, off)) => (hex(ptr) & !15, hex(off)),
+                    None => (0, hex(a)),
+                };
+                (f.parse().expect("--poke A=V@F"), ptr, a, hex(val) as u16)
+            })
+            .collect()
+    });
+    pokes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    pokes
+}
+
+/// Apply the pokes whose frame has come (parse_pokes order).
+pub(crate) fn apply_pokes(m: &mut Machine, pokes: &mut Vec<(u64, u32, u32, u16)>) {
+    while pokes.last().is_some_and(|p| m.frame.count >= p.0) {
+        let (f, ptr, a, v) = pokes.pop().unwrap();
+        let a = if ptr == 0 {
+            a
+        } else {
+            let i = ((ptr - 0x0100_0000) >> 4) as usize;
+            (m.bus.ram[i] as u32 | (m.bus.ram[i + 1] as u32) << 16).wrapping_add(a)
+        } & !15;
+        // CMOS (1400000-145FFFF) directly, without the write-enable latch.
+        match a {
+            0x0140_0000..=0x0145_ffff => m.bus.cmos[((a - 0x0140_0000) >> 4) as usize] = v,
+            _ => m.bus.ram[((a - 0x0100_0000) >> 4) as usize] = v,
+        }
+        println!("poke {a:08X}={v:04X} frame {f}");
+    }
+}
+
 fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     let mut m = Machine::new(prog, o);
     let mut nvram = o.nvram.map(|p| Nvram::new(p, &m.bus));
@@ -469,22 +509,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
     // One bit per program-ROM word executed (--pcs).
     let mut pcs: Option<Vec<u64>> = o.pcs.map(|_| vec![0u64; 0x10_0000 / 64]);
     let mut jumps: Option<std::collections::BTreeMap<(u32, u32), u64>> = o.jumps.map(|_| Default::default());
-    // (frame, pointer or 0, address or offset, value), latest frame first.
-    let mut pokes: Vec<(u64, u32, u32, u16)> = o.poke.map_or(vec![], |v| {
-        v.split(',')
-            .map(|p| {
-                let (av, f) = p.split_once('@').expect("--poke A=V@F");
-                let (a, val) = av.split_once('=').expect("--poke A=V@F");
-                let hex = |x: &str| u32::from_str_radix(x.trim_start_matches("0x"), 16).expect("--poke HEX=HEX@DEC");
-                let (ptr, a) = match a.strip_prefix('[').and_then(|r| r.split_once("]+")) {
-                    Some((ptr, off)) => (hex(ptr) & !15, hex(off)),
-                    None => (0, hex(a)),
-                };
-                (f.parse().expect("--poke A=V@F"), ptr, a, hex(val) as u16)
-            })
-            .collect()
-    });
-    pokes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    let mut pokes = parse_pokes(o);
     #[allow(unused_mut)]
     let mut rc = if pokes.is_empty() && watch.is_empty() && at.is_empty() && pcs.is_none() && jumps.is_none() { recomp_or_exit(o) } else { None };
     // Recompiled blocks chain into each other: drop those a rewrite replaces.
@@ -534,21 +559,7 @@ fn run(prog: &str, steps: u64, o: &Opts) -> ExitCode {
                         *j.entry((site, m.cpu.pc)).or_default() += 1;
                     }
                 }
-                while pokes.last().is_some_and(|p| m.frame.count >= p.0) {
-                    let (f, ptr, a, v) = pokes.pop().unwrap();
-                    let a = if ptr == 0 {
-                        a
-                    } else {
-                        let i = ((ptr - 0x0100_0000) >> 4) as usize;
-                        (m.bus.ram[i] as u32 | (m.bus.ram[i + 1] as u32) << 16).wrapping_add(a)
-                    } & !15;
-                    // CMOS (1400000-145FFFF) directly, without the write-enable latch.
-                    match a {
-                        0x0140_0000..=0x0145_ffff => m.bus.cmos[((a - 0x0140_0000) >> 4) as usize] = v,
-                        _ => m.bus.ram[((a - 0x0100_0000) >> 4) as usize] = v,
-                    }
-                    println!("poke {a:08X}={v:04X} frame {f}");
-                }
+                apply_pokes(&mut m, &mut pokes);
                 if proc_frames.last().is_some_and(|&f| m.frame.count >= f) {
                     proc_frames.pop();
                     list_processes(&mut m.bus, m.frame.count);
