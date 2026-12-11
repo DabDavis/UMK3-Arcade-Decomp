@@ -11,6 +11,8 @@
 //! to get through the attract, credits, select, tower and result screens.
 //! On "choose your destiny" it moves right `tower` times first (--tower N,
 //! 0 = the leftmost, Novice) and then picks.
+//! UMK3_BOTWINS=N: after N matches won the pads are left alone (the bot loses,
+//! and the continue screen, game over and attract go by).
 //! Addresses are from symbols.txt. UMK3_BOTLOG=1 logs the CPU's actions and
 //! the hits P1 takes.
 
@@ -98,6 +100,8 @@ pub struct Bot {
     tower: u64,
     /// Frame the current game_state started (choose your destiny 0Dh, the 0Bh wait).
     destiny_start: u64,
+    /// Matches left to win (UMK3_BOTWINS), then hands off.
+    wins_left: Option<u32>,
 }
 
 fn word(bus: &Wolf, a: u32) -> u16 {
@@ -128,6 +132,7 @@ impl Bot {
             plan_kind: WALK,
             tower,
             destiny_start: 0,
+            wins_left: std::env::var("UMK3_BOTWINS").ok().and_then(|v| v.parse().ok()),
         }
     }
 
@@ -147,6 +152,9 @@ impl Bot {
                     word(bus, P2 + CHAR),
                     word(bus, CPU_SKILL)
                 );
+                if word(bus, P1 + WINS) == 2 {
+                    self.wins_left = self.wins_left.map(|n| n.saturating_sub(1));
+                }
             }
             self.last_state = state;
             self.plan.clear();
@@ -160,6 +168,7 @@ impl Bot {
             }
         }
         let p1 = match state {
+            _ if self.wins_left == Some(0) => Pad(0),
             2 => self.fight(bus, frame),
             // State 0Bh is also Shao Kahn's defeat (kahn_crumble): a start there cuts
             // the ending short, so wait 1800 frames in it first (session 79).
